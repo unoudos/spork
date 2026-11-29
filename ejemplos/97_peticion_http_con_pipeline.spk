@@ -1,0 +1,9 @@
+usuarios = fetch_json("https://jsonplaceholder.typicode.com/users")
+
+resumen = usuarios
+  | filter -> { contains(_.email, ".com") }
+  | sort_by -> { _.name }
+  | map -> { "#{_.name} — #{_.email}" }
+  | join("\n")
+
+print(resumen)

@@ -1,0 +1,18 @@
+path_join("carpeta", "archivo.txt")
+path_base("ruta/archivo.txt")    # "archivo.txt"
+path_dir("ruta/archivo.txt")     # "ruta"
+path_ext("archivo.txt")          # ".txt"
+path_extension("archivo.txt")    # alias
+path_stem("archivo.txt")         # "archivo"
+path_name("archivo.txt")         # alias de stem
+path_noextension("ruta/a.txt")   # "a" (solo el nombre, sin carpeta ni extensión)
+path_absolute("archivo.txt")     # ruta absoluta
+path_relative("ruta/a", "ruta")  # "../a"
+path_exists_q("archivo.txt")     # true/false
+path_combine("a", "b", "c")      # "a/b/c"
+script_dir()   # directorio del .spk actual
+pwd()          # directorio actual
+cd("nueva/ruta")
+mkdir("nueva/carpeta")
+dir_list(".")
+dir_exists_q("carpeta")

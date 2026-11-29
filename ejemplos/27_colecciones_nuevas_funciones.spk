@@ -1,0 +1,28 @@
+personas = [
+  { nombre: "Ana",    edad: 30 },
+  { nombre: "Bea",    edad: 17 },
+  { nombre: "Carlos", edad: 40 },
+]
+
+# reject — contrario de filter
+adultos   = personas | filter  -> { _.edad >= 18 }
+menores   = personas | reject  -> { _.edad >= 18 }
+
+# pluck — extraer campo de cada elemento
+nombres   = personas | pluck("nombre")       # ["Ana", "Bea", "Carlos"]
+
+# pick / omit — subconjunto de hash
+completo  = { nombre: "Ana", edad: 30, email: "a@b.com" }
+publico   = pick(completo, "nombre", "email")    # { nombre: "Ana", email: "a@b.com" }
+sin_email = omit(completo, "email")              # { nombre: "Ana", edad: 30 }
+
+# assoc / dissoc — inmutabilidad
+original  = { x: 1, y: 2 }
+movido    = assoc(original, "x", 99)     # { x: 99, y: 2 }  — original sin tocar
+sin_y     = dissoc(original, "y")        # { x: 1 }
+
+# reduce seguro (no explota con array vacío)
+nums = [1, 2, 3, 4, 5]
+suma = reduce(nums, ->(a, b) { a + b })          # 15
+suma = reduce(nums, ->(a, b) { a + b }, 0)       # 15 con valor inicial
+vacio = reduce([], ->(a, b) { a + b })           # nil (no explota)

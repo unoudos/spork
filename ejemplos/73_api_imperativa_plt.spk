@@ -1,0 +1,19 @@
+import "web"
+import "plot"
+
+# Matplotlib-style: figure → subplot → datos → show
+plt.figure({ figsize: [800, 400], title: "Análisis" })
+
+# Subplot 1x2 — dos gráficos en fila
+plt.subplot(1, 2, 1)
+plt.bar(["Ene","Feb","Mar"], [120, 190, 150])
+plt.title("Barras")
+plt.xlabel("Mes")
+plt.ylabel("€")
+
+plt.subplot(1, 2, 2)
+plt.plot([0, 1, 2, 3, 4], [0, 1, 4, 9, 16])
+plt.title("Cuadrática")
+
+plt.tight_layout()
+plt.show()   # renderiza en el canvas del HTML

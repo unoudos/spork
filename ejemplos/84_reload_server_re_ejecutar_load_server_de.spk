@@ -1,0 +1,22 @@
+app "Dashboard" {
+  page Home "/" {
+    state { datos = [] }
+
+    load_server {
+      datos = from_json(http_get("https://api.ejemplo.com/datos"))
+    }
+
+    for d in datos { p(d["nombre"]) }
+
+    # El usuario puede forzar una actualización sin esperar el timer
+    button("🔄 Actualizar") {
+      reload_server()
+    }
+
+    # Combinar con server_push: el botón fuerza actualización inmediata,
+    # server_push mantiene los datos frescos en background
+    server_push every 30s {
+      datos = from_json(http_get("https://api.ejemplo.com/datos"))
+    }
+  }
+}

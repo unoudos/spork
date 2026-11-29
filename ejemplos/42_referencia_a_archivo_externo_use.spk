@@ -1,0 +1,8 @@
+# En vez de escribir el código dentro del bloque:
+python { use: "mi_script.py" }
+bun    { use: "helper.ts" }
+rust   { use: "calculo.rs" }
+
+# Útil cuando el script es largo, quieres reutilizarlo en varios .spk,
+# o para que tu editor lo coloree con su propio resaltado de sintaxis.
+# La ruta es relativa al .spk — Spork lee el archivo en tiempo de compilación.

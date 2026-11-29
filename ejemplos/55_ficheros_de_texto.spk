@@ -1,0 +1,9 @@
+contenido = f_read("archivo.txt")
+f_write("archivo.txt", "nuevo")
+f_append("log.txt", "línea\n")
+lineas = f_lines("archivo.txt")
+f_exists_q("archivo.txt")
+f_copy("origen.txt", "destino.txt")
+f_move("viejo.txt", "nuevo.txt")
+f_delete("archivo.txt")
+f_glob("*.txt")       # listar por patrón

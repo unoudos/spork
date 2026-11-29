@@ -1,0 +1,13 @@
+# Versión simple — se convierte en: tokio = "1"
+@crate "tokio" "1"
+
+# Con features TOML inline — se convierte en:
+# tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+@crate "tokio" '{ version = "1", features = ["rt-multi-thread", "macros"] }'
+
+# Múltiples crates apiladas
+@crate "dashu" "0.4"
+@crate "serde" '{ version = "1", features = ["derive"] }'
+wasmc {
+  rust { use dashu::Integer; use serde::Serialize; }
+}

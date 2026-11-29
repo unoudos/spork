@@ -1,0 +1,9 @@
+resultado = max(
+  1,
+  2
+)
+
+personas = [
+  { nombre: "Ana", edad: 30 },
+  { nombre: "Luis", edad: 25 },
+]

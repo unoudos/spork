@@ -1,0 +1,11 @@
+edad = 0
+if edad >= 18 {
+  print("Mayor de edad")
+} elif edad >= 16 {
+  print("Casi mayor")
+} else {
+  print("Menor de edad")
+}
+
+# Ternario
+estado = edad >= 18 ? "adulto" : "menor"

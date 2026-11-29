@@ -1,0 +1,39 @@
+# Monitor en segundo plano: avisa por Telegram cuando cambia un estado.
+#
+# PC:       TELEGRAM_TOKEN=123:ABC TELEGRAM_CHAT=999 spork run --daemon 90_monitor_telegram.spk
+#           spork ps | spork logs 90_monitor_telegram | spork stop 90_monitor_telegram
+# Android:  primera línea "#@kt service" + un 90_monitor_telegram.env con TELEGRAM_TOKEN=… y TELEGRAM_CHAT=…
+#           spork compile kt 90_monitor_telegram.spk  → APK con foreground service (arranca también al encender el móvil)
+# Rust:     "#@rs" como primera línea.
+#
+# Sin secretos en el código: el token y el chat vienen del entorno.
+
+token    = env("TELEGRAM_TOKEN")
+chat     = env("TELEGRAM_CHAT")
+url      = "https://example.com"      # <- lo que quieras vigilar
+fichero  = "ultimo_estado.txt"        # persiste el último estado entre reinicios
+cada_ms  = 60000
+
+def avisar(texto) {
+  http_post("https://api.telegram.org/bot#{token}/sendMessage", { chat_id: chat, text: texto })
+}
+
+def estado() {
+  # Aquí defines "estado": longitud de la respuesta como ejemplo simple.
+  return "len=#{len(http_get(url))}"
+}
+
+anterior = ""
+if f_exists_q(fichero) { anterior = f_read(fichero) }
+
+avisar("Monitor iniciado en #{url}")
+
+loop {
+  actual = estado()
+  if actual != anterior {
+    avisar("Cambio en #{url}: #{anterior} -> #{actual}")
+    f_write(fichero, actual)
+    anterior = actual
+  }
+  sleep(cada_ms)
+}

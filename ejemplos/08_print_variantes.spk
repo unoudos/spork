@@ -1,0 +1,19 @@
+print("Hola")       # → Hola
+print("Mundo")     # → Mundo  (idéntico a print)
+pp({ a: 1, b: 2 }) # → { "a": 1, "b": 2 } con indentación
+
+# end="" — sin salto de línea, igual que Python
+
+for i in range(5) { print(f"{i} ", end="") }   # equivalente
+print("")            # → 0 1 2 3 4
+
+# end con separador
+for i in range(5) { print(f"{i}", end=" | ") }
+print("")            # → 0 | 1 | 2 | 3 | 4 |
+
+# write — equivalente directo a end=""
+for i in range(5) { write("#{i} ") }
+print("")            # → 0 1 2 3 4
+
+# Lo más idiomático — construir el string y un solo print
+print(range(5) | map -> { str(_) } | join(" "))   # → 0 1 2 3 4

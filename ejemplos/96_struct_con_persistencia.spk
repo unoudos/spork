@@ -1,0 +1,21 @@
+struct Contacto {
+  nombre: str
+  email: str
+}
+
+def contacto_a_hash(c: Contacto) {
+  return { nombre: c.nombre, email: c.email }
+}
+
+archivo = "agenda.json"
+
+# Cargar existentes
+agenda = f_exists_q(archivo) ? read_json(archivo) : []
+
+# Añadir nuevos
+push(agenda, contacto_a_hash(Contacto("Victor", "victor@ejemplo.com")))
+push(agenda, contacto_a_hash(Contacto("Ana",    "ana@ejemplo.com")))
+
+# Guardar
+write_json(archivo, agenda)
+print("Guardados #{size(agenda)} contactos")

@@ -1,0 +1,32 @@
+import "web"
+import "three2"
+
+model = null
+
+def setup() {
+  light1 = DirectionalLight(0xffffff, 2.0)
+  light1.position.set(3, 5, 2)
+  scene.add(light1)
+
+  loadModel("modelo.glb")
+}
+
+def onModelLoaded(loaded) {
+  model = loaded
+  model.scale.set(1, 1, 1)
+  scene.add(model)
+}
+
+def onModelError(msg) {
+  print("Error modelo: " + msg)
+}
+
+def onModelProgress(pct) {
+  # pct entre 0.0 y 1.0 — opcional
+}
+
+def draw() {
+  if model != null {
+    model.rotation.y = model.rotation.y + 0.005
+  }
+}

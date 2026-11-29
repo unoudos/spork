@@ -1,0 +1,20 @@
+import "web"
+# @title "Dashboard"
+# @color "#0f766e"
+
+import "plot"
+
+app "Demo" {
+  page Inicio "/" {
+    h1 "📊 Gráficos"
+    chart {
+      type: "line"
+      label: "Ventas"
+      xs: ["Ene","Feb","Mar","Abr","May","Jun"]
+      ys: [120,190,150,220,170,260]
+      title: "Ventas 2024"
+      xlabel: "Mes"
+      ylabel: "€"
+    }
+  }
+}

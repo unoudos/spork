@@ -1,0 +1,7 @@
+chart {
+  type:      "line"
+  xs:        xs_data
+  ys:        ys_data
+  animated:  true        # activa la animación de entrada de Chart.js
+  duration:  800         # ms
+}

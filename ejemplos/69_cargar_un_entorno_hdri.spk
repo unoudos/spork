@@ -1,0 +1,15 @@
+import "web"
+import "three2"
+
+def setup() {
+  # false = no usar el HDRI como fondo visible, solo como mapa de reflejos
+  loadEnvironment("studio.hdr", false)
+}
+
+def onEnvironmentLoaded() {
+  print("Entorno listo")
+}
+
+def onEnvironmentError(msg) {
+  print("Error HDRI: " + msg)
+}

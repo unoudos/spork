@@ -1,0 +1,11 @@
+datos = read_json("config.json")
+write_json("config.json", { v: "1.0" })
+
+filas = read_csv("datos.csv")
+write_csv("salida.csv", filas)
+
+# También inline
+str_json = to_json({ a: 1 })
+obj = from_json('{"a":1}')
+str_csv = to_csv([{ a: 1 }])
+arr = from_csv("a,b\n1,2")

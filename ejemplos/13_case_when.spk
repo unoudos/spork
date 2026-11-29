@@ -1,0 +1,7 @@
+nota = ""
+case nota {
+  when 9..10 { print("Sobresaliente") }
+  when 7..8  { print("Notable") }
+  when 5..6  { print("Aprobado") }
+  else       { print("Suspenso") }
+}

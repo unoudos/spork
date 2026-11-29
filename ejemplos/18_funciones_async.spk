@@ -1,0 +1,12 @@
+async def obtener_datos(url) {
+  datos = await http_get(url)
+  return from_json(datos)
+}
+
+# async fn — equivalente exacto
+async fn obtener_datos(url) {
+  datos = await http_get(url)
+  return from_json(datos)
+}
+
+usuarios = await obtener_datos("https://api.ejemplo.com/users")

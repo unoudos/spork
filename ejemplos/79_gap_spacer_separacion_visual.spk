@@ -1,0 +1,22 @@
+import "web"
+  app "Demo" {
+  page Inicio "/" {
+    h1 "Dashboard de ventas"
+    gap 24
+
+    row {
+      button { text: "Barras"  onClick: { tipo = "bar"  } }
+      button { text: "Línea"   onClick: { tipo = "line" } }
+    }
+    gap 32
+
+    card {
+      chart {
+        type:  tipo
+        label: "Ventas"
+        xs:    ["Ene","Feb","Mar"]
+        ys:    [120, 190, 150]
+      }
+    }
+  }
+}

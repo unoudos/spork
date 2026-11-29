@@ -1,0 +1,4 @@
+html  = http_get("https://example.com")
+resp  = http_post("https://api.ejemplo.com/datos", { nombre: "Victor" })
+datos = fetch_json("https://api.ejemplo.com/items")
+download("https://example.com/imagen.png", "local.png")

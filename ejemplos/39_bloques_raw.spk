@@ -1,0 +1,20 @@
+# bun{}: acceder a las APIs nativas de Bun
+bun {
+  const uuid = crypto.randomUUID()
+  console.log(uuid)
+}
+
+# python{}: llamar a librerías Python desde Spork
+python {
+  import pandas as pd
+  df = pd.read_csv("ventas.csv")
+  total = float(df["importe"].sum())
+}
+print("Total: #{total}")   # la variable total vuelve a Spork
+
+# html{}: HTML literal en apps Visual Spork
+html {
+  <video controls style="width:100%">
+    <source src="video.mp4" type="video/mp4">
+  </video>
+}

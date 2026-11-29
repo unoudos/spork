@@ -1,0 +1,22 @@
+# tap: efecto secundario sin romper el pipeline
+datos = [5, 2, 8, 1, 9]
+resultado = datos
+  | sort
+  | tap -> { print("Ordenado: #{join(_, ", ")}") }
+  | filter -> { _ > 3 }
+
+# each: iterar sin transformar
+[1, 2, 3] | each -> { print(_) }
+
+# Pipeline con objetos
+personas = [
+  { nombre: "Ana",    edad: 30 },
+  { nombre: "Bea",    edad: 17 },
+  { nombre: "Carlos", edad: 40 },
+]
+
+resumen = personas
+  | sort_by -> { _.edad }
+  | filter -> { _.edad >= 18 }
+  | map -> { "#{_.nombre} (#{_.edad})" }
+  | join(", ")

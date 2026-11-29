@@ -1,0 +1,6 @@
+print("sin salto de línea")
+print(f"con salto de línea", end="\n")
+pp({ a: 1 })        # pretty-print
+print_err("error")
+warn("advertencia")
+nombre = input("¿Nombre? ")

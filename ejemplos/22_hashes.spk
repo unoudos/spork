@@ -1,0 +1,18 @@
+h = { nombre: "Victor", edad: 30 }
+h["nombre"]              # "Victor"
+h["ciudad"] = "BCN"      # añadir clave
+keys(h)                  # ["nombre", "edad", ...]
+values(h)                # ["Victor", 30, ...]
+has_key_q(h, "nombre")   # true
+merge(h, { pais: "ES" }) # nuevo hash combinado
+merge_b(h, { pais: "ES" }) # modifica h en sitio
+deep_merge({ a: { x: 1 } }, { a: { y: 2 } })   # merge recursivo
+delete(h, "edad")
+size(h)                  # número de claves
+select_keys(h, ["nombre"])   # { nombre: "Victor" }
+reject_keys(h, ["edad"])     # sin "edad"
+map_values(h, -> { _ * 2 })  # transforma valores
+transform_keys(h, -> { upcase(_) }) # transforma claves
+rename_key(h, "nombre", "name")
+to_a(h)                  # [[k,v], ...]
+dig({ a: { b: { c: 1 } } }, "a", "b", "c")   # 1 — acceso seguro anidado

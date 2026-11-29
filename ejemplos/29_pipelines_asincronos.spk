@@ -1,0 +1,14 @@
+# await_map — map asíncrono (todas las promesas en paralelo)
+urls = ["https://api.ejemplo.com/1", "https://api.ejemplo.com/2"]
+datos = await_map(urls, ->(url) { http_get(url) })
+
+# await_filter — filter asíncrono
+usuarios = [{ id: 1 }, { id: 2 }, { id: 3 }]
+def check_activo(id) { return id != 2 }
+activos = await_filter(usuarios, ->(u) { check_activo(u.id) })
+
+# await_all — esperar todas las promesas
+url1 = "https://api.ejemplo.com/1"
+url2 = "https://api.ejemplo.com/2"
+url3 = "https://api.ejemplo.com/3"
+resultados = await_all([fetch_json(url1), fetch_json(url2), fetch_json(url3)])

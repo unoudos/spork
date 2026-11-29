@@ -1,0 +1,55 @@
+# @title "YouTube a MP3"
+# @windowW 700
+# @windowH 500
+app "YouTube a MP3" {
+  page Home "/" {
+    state {
+      url       = ""
+      carpeta   = ""
+      resultado = ""
+      estado    = "Listo"
+      error     = ""
+    }
+    h1 "YouTube a MP3 ⬇"
+    card {
+      input { label: "URL de YouTube"                bind: url     }
+      input { label: "Carpeta destino (vacío = Downloads)" bind: carpeta }
+      button {
+        text: "Descargar"
+        onClick: -> {
+          if url == "" {
+            error = "Introduce una URL antes de descargar."
+          } else {
+            estado = "Descargando..."
+            error  = ""
+            resultado = await $backend.descargarAudio(url, carpeta)
+            estado = "¡Listo!"
+          }
+        }
+      }
+      if estado != "Listo" { text estado }
+      if error != ""        { text error   }
+      if resultado != ""    { text "✔ Guardado en: #{resultado}" }
+    }
+  }
+}
+
+python {
+  def descargarAudio(url: str, carpeta: str) -> str:
+    from pytubefix import YouTube
+    from pydub import AudioSegment
+    import os
+
+    directorio = carpeta.strip() if carpeta.strip() else os.path.join(
+        os.path.expanduser("~"), "Downloads"
+    )
+    os.makedirs(directorio, exist_ok=True)
+
+    yt = YouTube(url)
+    stream = yt.streams.get_audio_only()
+    descargado = stream.download(output_path=directorio)
+    mp3 = os.path.splitext(descargado)[0] + ".mp3"
+    AudioSegment.from_file(descargado).export(mp3, format="mp3")
+    os.remove(descargado)
+    return mp3
+}

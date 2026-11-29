@@ -1,0 +1,2 @@
+# Ejecutar como ventana desktop (deja también mi_sketch.html junto al .spk)
+spork run mi_sketch.spk

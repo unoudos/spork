@@ -38,10 +38,9 @@ jobs:
         working-directory: run
         run: cargo build --release
 
-      - name: Tests del compilador
+      - name: Tests del compilador (ejemplos en el target ts, compara con tests/golden)
         working-directory: src
-        continue-on-error: true      # primera vuelta: queremos ver qué falla en cada sistema
-        run: bun run test
+        run: bun test_targets.ts --targets ts --jobs 2
 
       - uses: actions/upload-artifact@v4
         with:

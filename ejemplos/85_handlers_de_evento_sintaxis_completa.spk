@@ -1,0 +1,38 @@
+button("Procesar") {
+  # Asignaciones normales — actualizan el estado reactivo
+  resultado = calcular(entrada)
+  activo    = true
+
+  # Condicional
+  if resultado > 100 {
+    alerta = "¡Límite superado!"
+  }
+
+  # Bucle
+  for item in lista {
+    total = total + item["precio"]
+  }
+
+  # Desestructuración
+  x, y = coordenadas
+
+  # Asignación de índice (muta el array reactivamente)
+  lista[0] = "nuevo valor"
+
+  # Try/rescue dentro del handler
+  try {
+    datos = from_json(http_get(url))
+  } rescue e {
+    error = "Error: #{e}"
+  }
+
+  # js{} para DOM directo o APIs del navegador
+  js {
+    document.getElementById("canvas").focus();
+    navigator.clipboard.writeText(resultado);
+  }
+
+  # Llamada al servidor
+  r = await $backend.procesar(entrada)
+  resultado = r["valor"]
+}

@@ -1,0 +1,20 @@
+import "web"
+import "three"
+
+cube = null
+
+def setup() {
+  camera.position.z = 5
+
+  geo  = BoxGeometry(1, 1, 1)
+  mat  = MeshStandardMaterial({ color: 0x6200ee })
+  cube = Mesh(geo, mat)
+  scene.add(cube)
+  scene.add(AmbientLight(0xffffff, 0.8))
+}
+
+def draw(delta) {
+  cube.rotation.y += delta * 1.0
+}
+
+def onResize() { }   # opcional

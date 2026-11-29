@@ -1,0 +1,3 @@
+python { use: "procesar.py" }
+# procesar.py contiene código suelto:
+# resultado = texto.upper().strip()

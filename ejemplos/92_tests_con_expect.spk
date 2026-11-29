@@ -1,0 +1,5 @@
+# test/spk/01_hola.spk
+print("Hola mundo")
+
+# EXPECT:
+# Hola mundo

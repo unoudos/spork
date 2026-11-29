@@ -1,0 +1,6 @@
+python {
+  # uv: pandas==2.2.3, openpyxl
+  import pandas as pd
+  df = pd.read_excel("ventas.xlsx")
+  total = float(df["importe"].sum())
+}

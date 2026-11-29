@@ -1,0 +1,7 @@
+# ❌ false y true son keywords, no sirven como claves literales
+{ false: 3, true: 2 }
+
+# ✅ Acceder con string si el resultado viene de count_by, etc.
+resultado = datos | count_by -> { _ > 0 }
+resultado["true"]
+resultado["false"]

@@ -1,0 +1,3 @@
+nombre = input("¿Cómo te llamas? ")
+print(f"Hola, {nombre}!")
+print("Tienes #{len(nombre)} letras en tu nombre.")

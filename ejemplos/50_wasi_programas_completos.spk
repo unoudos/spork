@@ -1,0 +1,4 @@
+#@wasi-spk
+# Un programa normal de consola, compilado a WebAssembly
+nombre = "mundo"
+print("Hola, #{nombre}, desde WASI")

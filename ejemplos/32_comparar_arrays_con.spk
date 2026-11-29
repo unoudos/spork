@@ -1,0 +1,5 @@
+# ❌ Esto siempre es false — compara referencias
+[1, 2, 3] == [1, 2, 3]
+
+# ✅ Usar to_json para comparar contenido
+to_json([1, 2, 3]) == to_json([1, 2, 3])

@@ -1,0 +1,11 @@
+def saludar(nombre = "mundo") {
+  print("Hola, #{nombre}")
+}
+
+# fn es alias exacto de def
+fn saludar(nombre = "mundo") {
+  print("Hola, #{nombre}")
+}
+
+saludar("Victor")   # → Hola, Victor
+saludar()           # → Hola, mundo

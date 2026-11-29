@@ -1,0 +1,20 @@
+# Librerías propias en libs/ (se buscan subiendo por el árbol)
+import "mi_lib"
+import "sqlite"          # libs/sqlite.spk
+
+# Interfaz web
+import "web"             # apps HTML (ventana vspk o navegador) — nombre preferido
+import "gui"             # lo mismo que "web"; se admite siempre
+
+# Gráficos y juegos (librerías .spk independientes)
+import "q5"              # sketch 2D estilo p5 — define setup()/draw()
+import "three"           # sketch 3D con Three.js (globals expuestos)
+import "three2"          # = three + loadModel()/loadEnvironment() (GLTF/HDRI)
+import "p5sound"         # audio estilo p5
+import "pixi"            # SporkZero: juegos 2D con PixiJS
+import "turtle"          # gráficos tipo Logo sobre Canvas 2D
+import "plot"            # gráficos Chart.js (compatible matplotlib)
+import "tui"             # interfaz de terminal
+
+# URLs externas
+import "https://ejemplo.com/lib.spk"

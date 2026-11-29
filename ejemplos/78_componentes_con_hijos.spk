@@ -1,0 +1,31 @@
+# Componentes con hijos: `slot` marca dónde va el contenido de la llamada (compila con src-web/core, ver 77 para componentes con props)
+import "web"
+
+component Tarjeta(titulo) {
+  card {
+    h3 titulo
+    slot
+  }
+}
+
+component Envoltorio(clase) {
+  div {
+    Tarjeta { titulo: "dentro"
+      slot
+    }
+  }
+}
+
+app "Prueba" {
+  page Inicio "/" {
+    h1 "Inicio"
+    Tarjeta { titulo: "Tareas"
+      p "uno"
+      p "dos"
+    }
+    Tarjeta { titulo: "Vacía" }
+    Envoltorio { clase: "x"
+      p "pasa por dos niveles"
+    }
+  }
+}

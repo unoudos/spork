@@ -1,0 +1,4 @@
+python {
+  def procesar(texto: str) -> str:
+    return texto.upper().strip()
+}

@@ -1,0 +1,16 @@
+import "web"
+import "plot"
+
+app "Multi" {
+  page Inicio "/" {
+    chart {
+      type:     "grouped_bar"
+      xs:       ["Q1","Q2","Q3","Q4"]
+      datasets: [
+        { label: "2023", ys: [100, 120, 115, 140], color: "#0f766e" },
+        { label: "2024", ys: [130, 160, 145, 190], color: "#0284c7" }
+      ]
+      title: "Comparativa anual"
+    }
+  }
+}

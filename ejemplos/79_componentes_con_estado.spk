@@ -1,0 +1,37 @@
+# Componentes con estado propio por instancia (state{} dentro de component) y slot dentro de un if
+import "web"
+
+component Contador(inicio, etiqueta) {
+  state { n = inicio }
+  card {
+    p "#{etiqueta}: #{n}"
+    button { text: "mas"  onClick: { n = n + 1 } }
+    button { text: "cero" onClick: { n = 0 } }
+  }
+}
+
+component Desplegable(titulo) {
+  state { abierto = false }
+  div {
+    button { text: titulo  onClick: { abierto = !abierto } }
+    if abierto {
+      div { slot }
+    }
+  }
+}
+
+app "Prueba2" {
+  state { total = 5 }
+  page Inicio "/" {
+    h1 "Contadores"
+    Contador { inicio: 0 etiqueta: "A" }
+    Contador { inicio: 10 etiqueta: "B" }
+    Contador { inicio: total etiqueta: "C" }
+    Desplegable { titulo: "Ver"
+      p "oculto1"
+    }
+    Desplegable { titulo: "Otro"
+      p "oculto2"
+    }
+  }
+}

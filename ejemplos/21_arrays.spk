@@ -1,0 +1,27 @@
+a = [1, 2, 3, 4, 5]
+push(a, 6)           # añadir al final
+pop(a)               # quitar el último
+shift(a)             # quitar el primero
+unshift(a, 0)        # añadir al inicio
+first(a)             # 1
+last(a)              # 6
+size(a)              # longitud
+a.length             # longitud — propiedad JS
+a.len                # longitud — alias de propiedad
+sort(a)              # ordenar
+uniq(a)              # sin duplicados
+reverse_a(a)         # invertir
+flatten([[1,2],[3]])  # [1,2,3]
+compact([1,nil,2])   # [1,2]
+take(a, 3)           # [1,2,3]
+drop(a, 2)           # [3,4,5]
+slice(a, 1, 3)       # [2,3]
+fill(3, 0)           # [0,0,0]
+rotate(a, 2)         # [3,4,5,1,2]
+shuffle(a)           # orden aleatorio
+sample(a)            # elemento aleatorio
+each_with_index(a, ->(x,i) { print("#{i}: #{x}") })
+chunk(a, 2)          # [[1,2],[3,4],[5]]
+each_slice(a, 2, ->(g) { print(g) })   # llama a la función con cada grupo
+include_q(a, 3)      # true
+index_of(a, 3)       # 2

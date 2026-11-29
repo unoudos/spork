@@ -1,0 +1,22 @@
+import "web"
+  app "Mi App" {
+  page Inicio "/" {
+    h1 "Inicio"
+    link "Ir a contacto" { href: "/contacto" }
+  }
+
+  page Contacto "/contacto" {
+    h1 "Contacto"
+    input { type: "email" placeholder: "tu@email.com" }
+  }
+}
+
+component Tarjeta(titulo, contenido) {
+  card {
+    h3 titulo
+    p contenido
+  }
+}
+
+# Usar el componente
+Tarjeta { titulo: "Hola" contenido: "Mundo" }

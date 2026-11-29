@@ -1,0 +1,8 @@
+# ❌ El parámetro implícito _ solo funciona con un argumento
+[1,2,3] | reduce -> { acc + _ }
+
+# ✅ Parámetros explícitos para funciones de dos argumentos
+[1,2,3] | reduce(->(a, b) { a + b })
+
+# Lo mismo aplica a zip_with
+[1,2,3] | zip_with([4,5,6], ->(x, y) { x + y })
