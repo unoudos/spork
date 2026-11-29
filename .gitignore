@@ -1,0 +1,21 @@
+# otros proyectos con su propio repo o fuera de este
+/vspk/
+/vspk-android/
+/spk3d/
+/old/
+
+# generados
+target/
+node_modules/
+dist/
+/src/sporkc.js
+/run/src/sporkc.js
+*.bak*
+_to_delete/
+*.exe
+*.dll
+*.so
+*.dylib
+*.pdb
+*.log
+.DS_Store

@@ -1,0 +1,4 @@
+bun build spork.ts --outfile sporkc.js --target=bun --minify
+bun build-core.mjs
+
+spork pack pascua.wsk -o pascua.exe

@@ -1,0 +1,44 @@
+# cheerio.spk — Cheerio (jQuery para analizar HTML) en apps web de Spork (.htx / .htv)
+# Uso:
+#   import "web"
+#   import "cheerio"
+#
+#   await cheerio_cargar()                              # una vez, al empezar (necesita internet)
+#   titulos = cheerio_textos(html, "h1")                # texto de cada elemento del selector CSS
+#   enlaces = cheerio_attrs(html, "a", "href")          # un atributo de cada elemento
+#   trozos  = cheerio_html(html, "li.ok")               # HTML interior de cada elemento
+#   n       = cheerio_contar(html, "li")                # cuántos elementos hay
+#   pagina  = await cheerio_descargar("https://example.com")   # baja una página por el proxy de vspk
+html {
+  <script>
+  var __cheerio = null;
+  async function cheerio_cargar() {
+    if (!__cheerio) __cheerio = await import("https://cdn.jsdelivr.net/npm/cheerio@1.0.0/+esm");
+    return true;
+  }
+  function __cheerio$(html) {
+    if (!__cheerio) throw new Error('cheerio: falta "await cheerio_cargar()" al principio del programa');
+    return __cheerio.load(String(html));
+  }
+  function cheerio_textos(html, selector) {
+    var $ = __cheerio$(html);
+    return $(selector).map(function (i, el) { return $(el).text().trim(); }).get();
+  }
+  function cheerio_attrs(html, selector, attr) {
+    var $ = __cheerio$(html);
+    return $(selector).map(function (i, el) { return $(el).attr(attr); }).get();
+  }
+  function cheerio_html(html, selector) {
+    var $ = __cheerio$(html);
+    return $(selector).map(function (i, el) { return $(el).html(); }).get();
+  }
+  function cheerio_contar(html, selector) {
+    return __cheerio$(html)(selector).length;
+  }
+  async function cheerio_descargar(url) {
+    var r = await fetch("/proxy?url=" + encodeURIComponent(url));
+    if (!r.ok) throw new Error("cheerio_descargar " + r.status + ": " + url);
+    return await r.text();
+  }
+  </script>
+}

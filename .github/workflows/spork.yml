@@ -1,0 +1,53 @@
+name: spork multiplataforma
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows-x64 }
+          - { os: ubuntu-24.04,   name: linux-x64 }
+          - { os: macos-latest,   name: macos-arm64 }
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: run }
+
+      - name: Instalar dependencias del compilador
+        working-directory: src
+        run: bun install
+
+      - name: Compilador (core sin Bun)
+        working-directory: src
+        run: bun run build:core
+
+      - name: Compilador (CLI, sporkc.js que embebe el binario)
+        working-directory: src
+        run: bun run build:cli
+
+      - name: CLI (cargo build --release)
+        working-directory: run
+        run: cargo build --release
+
+      - name: Tests del compilador
+        working-directory: src
+        continue-on-error: true      # primera vuelta: queremos ver qué falla en cada sistema
+        run: bun run test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spork-${{ matrix.name }}
+          path: |
+            run/target/release/spork
+            run/target/release/spork.exe
+            run/target/release/sporkw.exe
+          if-no-files-found: ignore
