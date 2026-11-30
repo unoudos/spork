@@ -1037,6 +1037,7 @@ async function main(): Promise<number> {
   if (cmd === '--run-ws' && file) return runWs(file);
   if (cmd === '--print-bundle' && file) return printBundle(file);
   if ((cmd === 'web' || cmd === 'watch') && file) return web(file, rest);
+  if (cmd === 'check') return (await import('./spork_check')).checkCmd([file, ...rest].filter(a => a && !a.startsWith('--')), [file, ...rest].filter(a => a?.startsWith('--')));
   if (cmd === 'fmt') return fmtCmd([file, ...rest].filter(a => a && !a.startsWith('--')), [file, ...rest].filter(a => a?.startsWith('--')));
   if (cmd === 'run' && file === 'web' && rest[0]) return web(rest[0], rest.slice(1));
   if (cmd === 'run' && file === 'gui' && rest[0]) return run(rest[0], rest.slice(1));

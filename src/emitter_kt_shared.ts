@@ -2372,7 +2372,7 @@ export function emitKtExprBase(node: any, opts: KtExprOpts): string {
           return null;
         };
         const ks = pn.map((e: any) => kind(lit(e)));
-        if (ks.length && ks[0] && ks.every((x: string | null) => x === ks[0])) return `mutableMapOf<String, ${ks[0]}>(${pairs.join(', ')})`;
+        if (!node.__anyVals && ks.length && ks[0] && ks.every((x: string | null) => x === ks[0])) return `mutableMapOf<String, ${ks[0]}>(${pairs.join(', ')})`;
       }
       return pairs.length ? `mutableMapOf<String, Any?>(${pairs.join(', ')})` : 'mutableMapOf<String, Any?>()';
     }

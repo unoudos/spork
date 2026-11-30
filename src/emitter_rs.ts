@@ -1,3 +1,4 @@
+import { LM, markLine } from './errmap';
 
 import { emitTyped } from './rs_typed';
 import type { Node, ParamDef } from './core/node';
@@ -884,7 +885,8 @@ export function emitRust(ast: Node, opts?: { strict?: boolean; cwd?: string; fav
           }
           stmts.push(`    let mut __spawn_cmd = std::process::Command::new(__spawn_argv.get(0).cloned().unwrap_or_default());`);
           stmts.push(`    if __spawn_argv.len() > 1 { __spawn_cmd.args(&__spawn_argv[1..]); }`);
-          stmts.push(`    let __spawn_child  = std::rc::Rc::new(std::cell::RefCell::new(__spawn_cmd.spawn().ok()));`);
+          stmts.push(`    let __dll_done = spork_vspk_dll_spawn(&__spawn_argv); let __dll_b = __dll_done.clone(); let __dll_w = __dll_done.clone();`);
+          stmts.push(`    let __spawn_child  = std::rc::Rc::new(std::cell::RefCell::new(if __dll_done.is_some() { None } else { __spawn_cmd.spawn().ok() }));`);
           stmts.push(`    let __spawn_child2 = __spawn_child.clone();`);
           stmts.push(`    let __spawn_child3 = __spawn_child.clone();`);
           stmts.push(`    let __spawn_done   = std::rc::Rc::new(std::cell::RefCell::new(false));`);
@@ -893,6 +895,7 @@ export function emitRust(ast: Node, opts?: { strict?: boolean; cwd?: string; fav
           stmts.push(`        let mut __m = SporkHash::new();`);
           stmts.push(`        __m.insert("wait".to_string(), Any::Func(Rc::new(RefCell::new(`);
           stmts.push(`            move |_a: Vec<Any>| -> Any {`);
+          stmts.push(`                if let Some(d) = &__dll_w { while !d.load(std::sync::atomic::Ordering::SeqCst) { std::thread::sleep(std::time::Duration::from_millis(20)); } }`);
           stmts.push(`                if let Some(mut __c) = __spawn_child2.borrow_mut().take() { let _ = __c.wait(); }`);
           stmts.push(`                *__spawn_done.borrow_mut() = true;`);
           stmts.push(`                Any::Nil`);
@@ -900,6 +903,7 @@ export function emitRust(ast: Node, opts?: { strict?: boolean; cwd?: string; fav
           stmts.push(`        ))));`);
           stmts.push(`        __m.insert("exited".to_string(), Any::Func(Rc::new(RefCell::new(`);
           stmts.push(`            move |_a: Vec<Any>| -> Any {`);
+          stmts.push(`                if let Some(d) = &__dll_b { return Any::Bool(d.load(std::sync::atomic::Ordering::SeqCst)); }`);
           stmts.push(`                if *__spawn_done2.borrow() { return Any::Bool(true); }`);
           stmts.push(`                let mut __b = __spawn_child3.borrow_mut();`);
           stmts.push(`                let __r = match __b.as_mut() {`);
@@ -2015,7 +2019,8 @@ function nsaDecl(n: any, ctx: RustCtx, pad: string, depth: number): string | nul
   }
   return null;
 }
-function emitStmt(node: Node, ctx: RustCtx, depth: number): string {
+function emitStmt(node: Node, ctx: RustCtx, depth: number): string { const r = emitStmt0(node, ctx, depth); return LM.on ? markLine(node, r) : r; }
+function emitStmt0(node: Node, ctx: RustCtx, depth: number): string {
   const n   = node as any;
   const pad = ind(depth);
   if (node.type === 'Call' && n.isMethod && PUSHN.has(n.name) && (n.args as Node[]).length === 1) { const c = nsaPushCode(n, ctx, depth); if (c) return `${pad}${c}`; }
@@ -4626,7 +4631,8 @@ export const RUST_PRELUDE_MAP: Record<string, (args: string[]) => string> = {
     `    let __spawn_argv: Vec<String> = spork_to_vec(&${arrCode}).iter().map(spork_to_str).collect();`,
     `    let mut __spawn_cmd = std::process::Command::new(__spawn_argv.get(0).cloned().unwrap_or_default());`,
     `    if __spawn_argv.len() > 1 { __spawn_cmd.args(&__spawn_argv[1..]); }`,
-    `    let __spawn_child  = std::rc::Rc::new(std::cell::RefCell::new(__spawn_cmd.spawn().ok()));`,
+    `    let __dll_done = spork_vspk_dll_spawn(&__spawn_argv); let __dll_b = __dll_done.clone(); let __dll_w = __dll_done.clone();`,
+    `    let __spawn_child  = std::rc::Rc::new(std::cell::RefCell::new(if __dll_done.is_some() { None } else { __spawn_cmd.spawn().ok() }));`,
     `    let __spawn_child2 = __spawn_child.clone();`,
     `    let __spawn_child3 = __spawn_child.clone();`,
     `    let __spawn_done   = std::rc::Rc::new(std::cell::RefCell::new(false));`,
@@ -4634,6 +4640,7 @@ export const RUST_PRELUDE_MAP: Record<string, (args: string[]) => string> = {
     `    let mut __m = SporkHash::new();`,
     `    __m.insert("wait".to_string(), Any::Func(Rc::new(RefCell::new(`,
     `        move |_a: Vec<Any>| -> Any {`,
+    `            if let Some(d) = &__dll_w { while !d.load(std::sync::atomic::Ordering::SeqCst) { std::thread::sleep(std::time::Duration::from_millis(20)); } }`,
     `            if let Some(mut __c) = __spawn_child2.borrow_mut().take() { let _ = __c.wait(); }`,
     `            *__spawn_done.borrow_mut() = true;`,
     `            Any::Nil`,
@@ -4641,6 +4648,7 @@ export const RUST_PRELUDE_MAP: Record<string, (args: string[]) => string> = {
     `    ))));`,
     `    __m.insert("exited".to_string(), Any::Func(Rc::new(RefCell::new(`,
     `        move |_a: Vec<Any>| -> Any {`,
+    `            if let Some(d) = &__dll_b { return Any::Bool(d.load(std::sync::atomic::Ordering::SeqCst)); }`,
     `            if *__spawn_done2.borrow() { return Any::Bool(true); }`,
     `            let mut __b = __spawn_child3.borrow_mut();`,
     `            let __r = match __b.as_mut() {`,

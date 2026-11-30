@@ -39,6 +39,7 @@ function writeIfChanged(path: string, content: string): void {
 import { findLibSync as findLib } from './spork';
 import { RUST_LIBS } from './rust_libs';
 import { shakeRust } from './deadcode';
+import { LM, stripMarks, saveMap, getMap, translateCompilerErrors } from './errmap';
 import { autoAnnotate, autoArrays } from './rs_autoann';
 
 // ── Colores ───────────────────────────────────────────────────────────────────
@@ -127,7 +128,9 @@ function _findIconRs(spkFile: string, cwd: string, source: string): string | nul
     const abs = resolve(spkDir, hint);
     if (existsSync(abs)) return abs;
   }
-  for (const name of ['icon.ico', 'icon.png', 'icon.jpg', 'icon.jpeg']) {
+  // <nombre del .spk>.ico/.png primero (demo.spk → demo.ico), luego icon.*
+  const stem = basename(spkFile).replace(/\.[^.]+$/, '');
+  for (const name of [`${stem}.ico`, `${stem}.png`, 'icon.ico', 'icon.png', 'icon.jpg', 'icon.jpeg']) {
     const abs = join(spkDir, name);
     if (existsSync(abs)) return abs;
   }
@@ -224,7 +227,7 @@ function resolveImportsRs(source: string, spkDir: string, seen: Set<string>): st
   return libSources + source;
 }
 
-function parseSpk(source: string, spkFile: string) {
+export function parseSpk(source: string, spkFile: string) {
   const spkDir     = dirname(resolve(spkFile));
   const fullSource = resolveImportsRs(source, spkDir, new Set());
   // Dos pasadas: primero descubrir funciones, luego parsear con ellas conocidas
@@ -232,6 +235,9 @@ function parseSpk(source: string, spkFile: string) {
   const userFuncs = collectUserFuncs((ast1 as any).body ?? []);
   const knownFuncs = new Set([...WEB_FUNCTIONS, ...userFuncs]);
   const ast       = new Parser(tokenize(fullSource), knownFuncs, WEB_FUNCTIONS).parse();
+  // las librerías importadas se anteponen al fuente: las líneas del AST pasan a ser las del .spk (las de la librería quedan en 0)
+  { const off = fullSource.slice(0, fullSource.length - source.length).split('\n').length - 1;
+    if (off > 0) { const shift = (x: any): void => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) { x.forEach(shift); return; } if (typeof x.line === 'number') x.line = x.line > off ? x.line - off : 0; for (const k of Object.keys(x)) if (k !== 'line') shift(x[k]); }; shift(ast); } }
   // P(ok: true, …) → posicional (named_args.ts); este camino parsea por su cuenta, sin pasar por load()
   const na: string[] = []; resolveNamedArgs((ast as any).body ?? [], na);
   if (na.length) { console.error('✘ ' + na[0]); process.exit(1); }
@@ -457,6 +463,7 @@ export async function compileToRust(spkFile: string, cwd: string): Promise<{
   const explicitTyped = /^\s*#\s*TYPED:\s*(true|false)\b/im.test(source);
   if (/^\s*#\s*TYPED:\s*false\b/im.test(source)) hybridPass(ast);
   const emitOpts = { strict: strictMode, cwd: dirname(absSpk), native: true };
+  LM.on = true;   // //@L<n> por sentencia → mapa «línea de main.rs → línea del .spk» (se quitan al guardar)
   let result = emitRust(ast as any, emitOpts);
   if (_forceClassic) {
     // reintento tras un error de rustc en el Rust tipado: se emite directamente por la ruta clásica (inferencia local + Any)
@@ -477,6 +484,7 @@ export async function compileToRust(spkFile: string, cwd: string): Promise<{
       }
     } catch (e: any) { warn(`híbrido no disponible: ${e?.message ?? e}`); }
   }
+  LM.on = false;
   result.errors.forEach(e  => err(e));
   result.warnings.forEach(w => warn(w));
 
@@ -510,6 +518,7 @@ export async function compileToRust(spkFile: string, cwd: string): Promise<{
     const cur = existsSync(cp) ? readFileSync(cp, 'utf8') : '';
     if (!cur || /dep:ureq/.test(cur) || /\[dependencies\]\s*\n\s*\[profile\.release\]\s*\nopt-level = 3\s*\nlto\s*= true\s*\n\s*\[\[bin\]\]/.test(cur)) {
       const nm = /^name\s*=\s*"([^"]+)"/m.exec(cur)?.[1] ?? binName;
+      const hasIcon = !!_findIconRs(spkFile, cwd, source) && existsSync(join(rustDir, 'build.rs'));   // icono del .exe (winres) también en Rust tipado
       const mini = `[package]
 name    = "${nm}"
 version = "0.1.0"
@@ -525,10 +534,10 @@ ${/fn __try</.test(result.code) ? '' : 'panic         = "abort"\n'}
 [[bin]]
 name = "${nm}"
 path = "src/main.rs"
-`;
+${hasIcon ? '\n[build-dependencies]\nwinres = "0.1"\n' : ''}`;
       if (cur !== mini) writeFileSync(cp, mini, 'utf8');
       const br = join(rustDir, 'build.rs');
-      try { if (existsSync(br) && readFileSync(br, 'utf8').startsWith('// build.rs — generado por Spork')) unlinkSync(br); } catch { /* sin permiso: queda el build.rs */ }
+      try { if (!hasIcon && existsSync(br) && readFileSync(br, 'utf8').startsWith('// build.rs — generado por Spork')) unlinkSync(br); } catch { /* sin permiso: queda el build.rs */ }
     }
   }
 
@@ -593,7 +602,13 @@ ${depLine}`);
 
   const mainPath = join(srcDir, 'main.rs');
   // # @noconsole → sin ventana de consola en Windows (programas que abren su propia ventana, como Studio)
-  const mainCode = /^#\s*@noconsole\b/m.test(source) ? '#![windows_subsystem = "windows"]\n' + result.code : result.code;
+  // También se activa solo con import "vspk"/"vspk.spk"/"gui" (abren su ventana); `# @console` lo desactiva (para ver println!/pánicos en consola)
+  const noConsole = !/^#\s*@console\b/m.test(source) && (/^#\s*@noconsole\b/m.test(source) || /^\s*import\s+["'](?:vspk(?:\.spk)?|gui|web)["']/m.test(source));
+  let mainCode = result.code;
+  if (noConsole && !mainCode.includes('windows_subsystem')) {
+    const nl = mainCode.indexOf('\n');
+    mainCode = mainCode.startsWith('//') && nl >= 0 ? mainCode.slice(0, nl + 1) + '#![windows_subsystem = "windows"]\n' + mainCode.slice(nl + 1) : '#![windows_subsystem = "windows"]\n' + mainCode;
+  }
   // Rust tipado (rs_typed): se pasa por rustfmt si está disponible, para un código ordenado
   let finalCode = mainCode;
   if (mainCode.startsWith('// Generado por Spork (#@rs-spk)')) {
@@ -602,13 +617,14 @@ ${depLine}`);
       if (f.exitCode === 0) { const t = f.stdout.toString(); if (t.trim()) finalCode = t; }
     } catch { /* sin rustfmt: se deja tal cual */ }
   }
+  { const st = stripMarks(finalCode); finalCode = st.code; saveMap('rs', absSpk, st.map); }
   writeIfChanged(mainPath, finalCode);
 
   // Solo se copia de runtime.rs / prelude.rs lo que este programa usa (SPORK_NO_SHAKE=1 las deja enteras).
   if (!process.env.SPORK_NO_SHAKE) {
     const libs = findRustLibs(dirname(absSpk));
     if (libs.runtime && libs.prelude) {
-      const sh = shakeRust({ 'main.rs': mainCode }, { 'runtime.rs': readFileSync(libs.runtime, 'utf8'), 'prelude.rs': readFileSync(libs.prelude, 'utf8') });
+      const sh = shakeRust({ 'main.rs': stripMarks(mainCode).code }, { 'runtime.rs': readFileSync(libs.runtime, 'utf8'), 'prelude.rs': readFileSync(libs.prelude, 'utf8') });
       writeIfChanged(join(srcDir, 'runtime.rs'), sh['runtime.rs']);
       writeIfChanged(join(srcDir, 'prelude.rs'), sh['prelude.rs']);
     }
@@ -642,6 +658,18 @@ export async function buildRust(spkFile: string, cwd: string): Promise<void> {
 }
 
 // ── runRust — cargo run (debug) ───────────────────────────────────────────────
+
+
+/** cargo build que, si falla, traduce los errores de rustc a líneas del .spk (mapa guardado al emitir). */
+async function cargoBuildMapped(cargo: string, rustDir: string, absSpk: string, spkSource: string, stdin: 'ignore' | 'inherit' = 'ignore'): Promise<number> {
+  const b = Bun.spawn([cargo, 'build', '--release'], { stdin, stdout: 'inherit', stderr: 'pipe', cwd: rustDir });
+  let text = '';
+  const dec = new TextDecoder();
+  const pump = (async () => { for await (const chunk of b.stderr as any) { text += dec.decode(chunk, { stream: true }); process.stderr.write(chunk); } })();
+  const code = await b.exited; await pump;
+  if (code !== 0) { try { const t = translateCompilerErrors('rs', text, getMap('rs', absSpk), absSpk, spkSource); if (t) process.stderr.write(t); } catch { /* el informe es solo ayuda */ } }
+  return code;
+}
 
 export async function runRust(spkFile: string, cwd: string): Promise<void> {
   if (await viaGui(spkFile, cwd, [])) return;
@@ -712,8 +740,7 @@ export async function runRust(spkFile: string, cwd: string): Promise<void> {
 
   if (wantsTerm(_absSpk, _src)) {   // .htx con #@rs: compila nativo y lo ejecuta dentro de la consola HTML
     info('Compilando (release)...');
-    const b = Bun.spawn([cargo, 'build', '--release'], { stdin: 'ignore', stdout: 'inherit', stderr: 'inherit', cwd: result.rustDir });
-    if (await b.exited !== 0) { err('cargo build terminó con error'); return; }
+    if (await cargoBuildMapped(cargo, result.rustDir, _absSpk, _src) !== 0) { err('cargo build terminó con error'); return; }
     writeFileSync(hashPath, currentHash, 'utf8');
     if (await runInTerm(exePath, basename(_absSpk), { ...process.env, SPORK_SCRIPT_DIR: dirname(_absSpk) })) return;
   }
@@ -721,8 +748,7 @@ export async function runRust(spkFile: string, cwd: string): Promise<void> {
   // que ocultaba el problema). Para forzar la ruta clásica (inferencia local + Any) basta poner `# TYPED: false` en el .spk.
   {
     const wasTyped = (() => { try { return readFileSync(result.mainRs, 'utf8').startsWith('// Generado por Spork (#@rs-spk)'); } catch { return false; } })();
-    const b1 = Bun.spawn([cargo, 'build', '--release'], { stdin: 'ignore', stdout: 'inherit', stderr: 'inherit', cwd: result.rustDir });
-    if (await b1.exited !== 0) {
+    if (await cargoBuildMapped(cargo, result.rustDir, _absSpk, _src) !== 0) {
       if (wasTyped && !/^\s*#\s*(TYPED|STRICT)\s*:/im.test(_src)) {
         err('rustc rechazó el Rust tipado generado (fallo del emisor, no de tu programa). Añade `# TYPED: false` al principio del .spk para usar la ruta clásica y avisa del caso.');
       } else {
@@ -1362,13 +1388,7 @@ export async function compileRust(spkFile: string, cwd: string): Promise<void> {
 
   info(`Compilando con cargo build --release...`);
   const t0   = Date.now();
-  const proc = Bun.spawn([cargo, 'build', '--release'], {
-    stdin:  'inherit',
-    stdout: 'inherit',
-    stderr: 'inherit',
-    cwd:    result.rustDir,
-  });
-  const code = await proc.exited;
+  const code = await cargoBuildMapped(cargo, result.rustDir, absSpkC, srcC, 'inherit');
   if (code !== 0) {
     err(`cargo build terminó con código ${code}`);
     return;

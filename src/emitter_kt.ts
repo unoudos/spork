@@ -1,3 +1,4 @@
+import { LM, markLine, stripMarks, saveMap } from './errmap';
 // emitter_kt.ts — Compila Spork a Kotlin nativo (sin WebView)
 //
 // Emite código Kotlin puro (.kt) desde el AST de Spork, igual que
@@ -26,6 +27,7 @@ import { isVisual as isGuiSpk } from './core/emitter_web';
 import { shakeKt } from './deadcode';
 import { KT_PRELUDE_D } from './emitter_kt_prelude_d';
 import { emitKtExprBase, unparen, ktChild, ktCompoundAssign, KT_PRELUDE_FUNCS, isKtFloatLiteral, sanitizeKtId, isBigIntLiteralValue, ktBigIntFromDigits } from './emitter_kt_shared';
+import { trySplit, isFnNode } from './retype_split';
 import { checkTypes } from './core/checker';   // anota cada nodo con su tipo inferido (n.__ty) antes de emitir
 import { collectUserFuncs } from './spork';
 
@@ -94,6 +96,15 @@ export function hasKotlinBlock(source: string): boolean {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── Tipos Spork → Kotlin ──────────────────────────────────────────────────────
+
+// Busca una librería .spk: carpeta del fuente, su libs/, y lo mismo subiendo hasta 3 carpetas (y SPORK_LIBS si existe)
+function ktFindLib(dir: string, libFile: string): string | undefined {
+  const dirs: string[] = [];
+  let d = path.resolve(dir);
+  for (let i = 0; i < 4; i++) { dirs.push(d, path.join(d, 'libs')); const up = path.dirname(d); if (up === d) break; d = up; }
+  if (process.env.SPORK_LIBS) dirs.push(path.resolve(process.env.SPORK_LIBS));
+  return dirs.map(x => path.join(x, libFile)).find(x => fs.existsSync(x));
+}
 
 function sporkTypeToKt(t: string | null | undefined): string {
   if (!t) return 'Any?';
@@ -1107,14 +1118,68 @@ private fun temp_file(prefix: Any?, suffix: Any?): String =
     java.io.File.createTempFile(prefix.toString(), suffix.toString()).absolutePath
 private fun f_delete(path: Any?) { java.io.File(path.toString()).delete() }
 // spawn — lanza un proceso y devuelve un objeto con .exited()
-private class SporkProc(private val proc: Process) {
-    fun exited(): Boolean = !proc.isAlive
-    fun wait_exit(): Int = proc.waitFor()
+private class SporkProc(private val proc: Process?, private val th: Thread? = null) {
+    fun exited(): Boolean = if (th != null) !th.isAlive else !proc!!.isAlive
+    fun wait_exit(): Int { if (th != null) { th.join(); return 0 }; return proc!!.waitFor() }
+}
+// vspk en el propio proceso: si spawn([vspk.exe, x.htv]) y hay vspk.dll + JNA, la ventana se abre con vspk_open (sin lanzar vspk.exe).
+// JNA se usa por reflexión: sin jna.jar o sin dll cae a vspk.exe como antes. VSPK_NO_DLL=1 fuerza vspk.exe.
+@Volatile private var __vspkDllThread: Thread? = null
+private fun __vspkDllFind(exe: String): java.io.File? {
+    val cands = ArrayList<java.io.File>()
+    System.getenv("VSPK_DLL")?.let { if (it.isNotEmpty()) cands.add(java.io.File(it)) }
+    val ext = if (platform() == "win32") "vspk.dll" else if (platform() == "darwin") "libvspk.dylib" else "libvspk.so"
+    java.io.File(exe).absoluteFile.parentFile?.let { cands.add(java.io.File(it, ext)) }
+    for (v in listOf("SPORK_DIR", "VSPK_DIR")) System.getenv(v)?.let { if (it.isNotEmpty()) cands.add(java.io.File(it, ext)) }
+    try { java.io.File(object {}::class.java.protectionDomain.codeSource.location.toURI()).parentFile?.let { cands.add(java.io.File(it, ext)) } } catch (_: Exception) {}
+    if (platform() == "win32") { cands.add(java.io.File("C:/spork/vspk.dll")); cands.add(java.io.File("C:/spork_studio/vspk.dll")) }
+    cands.add(java.io.File(which(exe).let { if (it.isEmpty()) "." else it }).absoluteFile.parentFile?.let { java.io.File(it, ext) } ?: java.io.File(ext))
+    return cands.firstOrNull { it.isFile }
+}
+// JNA: del classpath si está; si no (java -jar suelto), de jna.jar junto al jar, JNA_JAR o la caché ~/.spork/jars que rellena el compilador
+private fun __vspkJnaLoader(): ClassLoader? {
+    val sys = Thread.currentThread().contextClassLoader ?: ClassLoader.getSystemClassLoader()
+    try { Class.forName("com.sun.jna.NativeLibrary", false, sys); return sys } catch (_: Throwable) {}
+    val jarDir = try { java.io.File(object {}::class.java.protectionDomain.codeSource.location.toURI()).parentFile } catch (_: Throwable) { null }
+    val home = System.getProperty("user.home")
+    val tmp = System.getProperty("java.io.tmpdir")
+    val cands = listOfNotNull(System.getenv("JNA_JAR")?.let { java.io.File(it) }, jarDir?.let { java.io.File(it, "jna.jar") },
+        java.io.File(home, ".spork/jars/jna-5.14.0.jar"), java.io.File(tmp, "spork-jars/jna-5.14.0.jar"))
+    val f = cands.firstOrNull { it.isFile } ?: return null
+    return java.net.URLClassLoader(arrayOf(f.toURI().toURL()), sys)
+}
+private fun __vspkLog(m: String) {
+    System.err.println("[vspk] " + m)
+    try { java.io.File(System.getProperty("java.io.tmpdir"), "vspk-jar.log").appendText(java.time.LocalTime.now().toString() + " " + m + "\\n") } catch (_: Throwable) {}
+}
+private fun __vspkDllSpawn(cmd: List<String>): SporkProc? {
+    if (System.getenv("VSPK_NO_DLL") == "1" || cmd.size != 2 || !cmd[1].endsWith(".htv")) return null
+    val base = java.io.File(cmd[0]).name.lowercase()
+    if (base != "vspk" && base != "vspk.exe") return null
+    val dll = __vspkDllFind(cmd[0]) ?: run { __vspkLog("no encuentro vspk.dll (cmd0=" + cmd[0] + "): se usa vspk.exe"); return null }
+    val fn: Any; val mth: java.lang.reflect.Method
+    try {
+        System.setProperty("jna.encoding", "UTF-8")
+        val nlc = Class.forName("com.sun.jna.NativeLibrary", true, __vspkJnaLoader() ?: throw ClassNotFoundException("com.sun.jna.NativeLibrary (sin jna.jar en el classpath ni en ~/.spork/jars)"))
+        val nl = nlc.getMethod("getInstance", String::class.java).invoke(null, dll.absolutePath)
+        fn = nl.javaClass.getMethod("getFunction", String::class.java).invoke(nl, "vspk_open")
+        mth = fn.javaClass.getMethod("invokeInt", Array<Any>::class.java)
+    } catch (e: Throwable) { __vspkLog("sin dll/JNA (" + (e.cause ?: e) + "): se usa vspk.exe"); return null }
+    __vspkLog("abriendo " + cmd[1] + " con " + dll.absolutePath + " (" + dll.length() + " bytes, " + java.util.Date(dll.lastModified()) + ")")
+    val t = Thread {
+        val rc = try { mth.invoke(fn, arrayOf<Any?>(cmd[1], 0)) as Int } catch (e: Throwable) { __vspkLog("excepcion " + (e.cause ?: e)); -9 }
+        __vspkLog("vspk_open devolvio " + rc)
+        if (rc != 0) { __vspkLog("se usa vspk.exe"); try { ProcessBuilder(cmd).inheritIO().start().waitFor() } catch (e: Exception) { __vspkLog("vspk.exe tampoco: " + e) } }
+    }
+    t.name = "vspk-dll"; t.isDaemon = false; __vspkDllThread = t; t.start()
+    return SporkProc(null, t)
 }
 @Suppress("UNCHECKED_CAST")
 private fun spawn(args: Any?): SporkProc {
     val cmd = (args as List<Any?>).map { it.toString() }
-    return SporkProc(ProcessBuilder(cmd).inheritIO().start())
+    __vspkDllSpawn(cmd)?.let { return it }
+    try { return SporkProc(ProcessBuilder(cmd).inheritIO().start()) }
+    catch (e: java.io.IOException) { throw e }
 }
 // http_get — petición HTTP GET síncrona (JVM HttpURLConnection, sin deps)
 // Sigue redirecciones 301/302/303/307/308 incluso entre HTTP↔HTTPS.
@@ -1995,6 +2060,148 @@ function collectDynCompound(body: any, out: Set<string>): void {
   walk(body, new Set<string>());
 }
 
+const KT_SPLIT_CONCRETE = /^(Int|Double|String|Boolean|MutableList<(Int|Double|String|Boolean)>)$/;
+const ktIsNum = (t: string | null | undefined): boolean => t === 'Int' || t === 'Double';
+
+/** `x = n + 2` … `x = "hola"` (o un array de otro tipo): Spork no tiene var/val, y Kotlin fija el tipo en la primera asignación
+ *  (kotlinc: "assignment type mismatch"). collectReassignTaint solo ve literales. Esta pasada usa los tipos inferidos por
+ *  inferKtExprType y, cuando el choque está en línea recta (misma lista de sentencias), parte la variable (x → x_v1) con los
+ *  mismos criterios de seguridad que rs_typed (retype_split.ts). Lo que no se pueda partir se queda como estaba. */
+
+/** `m = {"a": "x"}` seguido de `m["b"] = expresión_no_literal` (o de otro tipo): el mapa se emite Map<String, Any?> y no Map<String, String>. */
+function ktMarkMapAny(root: any): void {
+  const litKind = (v: any): string | null => {
+    if (v?.type === 'InterpolatedString') return 'String';
+    if (v?.type !== 'Literal') return null;
+    const t = String(v.value ?? v.raw ?? '');
+    if (/^-?\d+$/.test(t)) return 'Int'; if (/^-?\d+\.\d+$/.test(t)) return 'Double'; if (/^["']/.test(t)) return 'String'; if (t === 'true' || t === 'false') return 'Boolean';
+    return null;
+  };
+  const deep = (x: any, f: (n: any) => void): void => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) { x.forEach(e => deep(e, f)); return; } f(x); for (const k of Object.keys(x)) if (k !== 'line') deep(x[k], f); };
+  const lists = (x: any, f: (l: any[]) => void): void => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) { f(x); x.forEach(e => lists(e, f)); return; } for (const k of Object.keys(x)) lists(x[k], f); };
+  lists(root, (L) => {
+    L.forEach((st, i) => {
+      if (!st || (st.type !== 'Assign' && st.type !== 'LocalVar') || typeof st.name !== 'string' || st.typeName || st.value?.type !== 'HashLiteral') return;
+      const ps: any[] = st.value.pairs ?? st.value.entries ?? []; if (!ps.length) return;
+      const ks = ps.map((e: any) => litKind(Array.isArray(e) ? e[1] : e.value));
+      if (!ks[0] || !ks.every((k: string | null) => k === ks[0])) return;
+      for (const later of L.slice(i + 1)) deep(later, (n) => {
+        if (n.type === 'IndexAssign' && (n.object ?? n.obj)?.type === 'Identifier' && (n.object ?? n.obj).name === st.name && litKind(n.value) !== ks[0]) st.value.__anyVals = true;
+      });
+    });
+  });
+}
+
+function ktSplitRetypes(ast: any): Set<string> {
+  const unsplit = new Set<string>();   // choques que no se pueden partir con seguridad: esa variable irá como Any? (mecanismo de forcedDynamicVars)
+  const retMap: KtRetMap = new Map();
+  for (const f of ast.body ?? []) if (isFnNode(f) && f.returnType) retMap.set(f.name, sporkTypeToKt(f.returnType));
+  const walk = (n: any, env: Map<string, string | null>, R: any[], ps: Set<string> = new Set()): void => {
+    if (!n || typeof n !== 'object' || n.type === 'Lambda') return;
+    if (isFnNode(n)) {
+      const fenv = new Map<string, string | null>(); const fps = new Set<string>((n.params ?? []).map((p: any) => p?.name));
+      for (const p of n.params ?? []) { const t = p?.typeName ? sporkTypeToKt(p.typeName) : null; fenv.set(p?.name, t && KT_SPLIT_CONCRETE.test(t) ? t : null); }
+      walk(n.body, fenv, Array.isArray(n.body) ? n.body : R, fps);
+      return;
+    }
+    if (Array.isArray(n)) {
+      const env2 = new Map(env);
+      for (let i = 0; i < n.length; i++) {
+        const st = n[i];
+        if (st && (st.type === 'Assign' || st.type === 'LocalVar') && !st.typeName && typeof st.name === 'string') {
+          const t = inferKtExprType(st.value, env2, retMap);
+          const c = t && KT_SPLIT_CONCRETE.test(t) ? t : null;
+          const t0 = env2.get(st.name);
+          if (t0 === undefined) env2.set(st.name, c);
+          else if (c && t0 && c !== t0 && !(ktIsNum(c) && ktIsNum(t0))) {
+            const nn = trySplit(ast, { L: n, i, R });
+            if (nn) env2.set(nn, c); else { env2.set(st.name, null); if (!ps.has(st.name)) unsplit.add(st.name); }
+          } else if (c !== t0) env2.set(st.name, c && t0 && ktIsNum(c) && ktIsNum(t0) ? 'Double' : null);
+        } else if (st && st.type === 'DestructureAssign') for (const q of st.names ?? []) env2.set(q, null);
+        walk(st, env2, R, ps);
+      }
+      return;
+    }
+    let env3 = env;
+    if (n.type === 'ForLoop' && typeof n.var === 'string') {
+      env3 = new Map(env);
+      const it = n.iterable;   // `for i in a..b` con extremos Int → i es Int
+      env3.set(n.var, it?.type === 'RangeOp' && inferKtExprType(it.from, env, retMap) === 'Int' && inferKtExprType(it.to, env, retMap) === 'Int' ? 'Int' : null);
+    }
+    for (const k of Object.keys(n)) if (k !== 'line') walk(n[k], env3, R, ps);
+  };
+  walk(ast.body, new Map(), ast.body);
+  return unsplit;
+}
+
+/** Acumuladores numéricos (`total = 0` … `total = total + 0.5` / `total += 0.5`): Kotlin infiere Int del primer valor y rechaza el
+ *  Double. Si TODAS las asignaciones de la variable (en su función o en el programa) son numéricas con tipo conocido y alguna
+ *  es Double, se marcan sus asignaciones (`__dbl`) para emitirlas como Double. Las variables que ya van por Any? (taint de
+ *  literales) no se tocan. */
+function ktMarkWidening(ast: any): void {
+  const taint = new Set<string>();
+  collectReassignTaint(ast.body ?? [], new Map(), taint); collectDynCompound(ast.body ?? [], taint);
+  const retMap: KtRetMap = new Map();
+  for (const f of ast.body ?? []) if (isFnNode(f) && f.returnType) retMap.set(f.name, sporkTypeToKt(f.returnType));
+  const scope = (root: any[], params: any[]): void => {
+    const vars = new Map<string, { nodes: any[]; vals: any[] }>(); const excl = new Set<string>(params.map((p: any) => p?.name));
+    const visit = (n: any): void => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(visit); return; }
+      if (isFnNode(n)) return;
+      if (n.type === 'Lambda') for (const p of n.params ?? []) excl.add(p?.name ?? p);
+      if ((n.type === 'Assign' || n.type === 'LocalVar') && typeof n.name === 'string') {
+        if (n.typeName || n.isRef) excl.add(n.name); else { const v = vars.get(n.name) ?? { nodes: [], vals: [] }; v.nodes.push(n); v.vals.push(n.value); vars.set(n.name, v); }
+      } else if (n.type === 'CompoundAssign' && typeof n.name === 'string') {
+        const v = vars.get(n.name) ?? { nodes: [], vals: [] }; v.vals.push(n.op === '/=' ? { type: 'Literal', value: '0.5' } : n.value); vars.set(n.name, v);
+      } else if (n.type === 'TypedAssign' || n.type === 'SelfAssign') { if (n.name) excl.add(n.name); }
+      else if (n.type === 'DestructureAssign') for (const q of n.names ?? []) excl.add(q);
+      else if (n.type === 'ForLoop' && typeof n.var === 'string') excl.add(n.var);
+      if (n.rescueVar) excl.add(n.rescueVar);
+      for (const k of Object.keys(n)) if (k !== 'line') visit(n[k]);
+    };
+    visit(root);
+    const env = new Map<string, string | null>();
+    for (const p of params) env.set(p?.name, p?.typeName ? sporkTypeToKt(p.typeName) : null);
+    const widened = new Set<string>();
+    const cand = new Set([...vars.keys()].filter(k => !excl.has(k) && !taint.has(k)));
+    for (const k of cand) env.set(k, 'Int');
+    for (let it = 0; it < 6; it++) {
+      let changed = false;
+      for (const k of [...cand]) {
+        const ts = vars.get(k)!.vals.map(v => inferKtExprType(v, env, retMap));
+        if (ts.some(t => !ktIsNum(t))) { cand.delete(k); env.set(k, null); changed = true; continue; }
+        const t = ts.includes('Double') ? 'Double' : 'Int';
+        if (env.get(k) !== t) { env.set(k, t); changed = true; }
+      }
+      if (!changed) break;
+    }
+    for (const k of cand) {
+      if (env.get(k) !== 'Double') continue;
+      const ts = vars.get(k)!.vals.map(v => inferKtExprType(v, env, retMap));
+      if (!ts.includes('Int')) continue;   // todo Double: Kotlin ya infiere Double
+      vars.get(k)!.nodes.forEach(nd => { nd.__dbl = true; });
+      widened.add(k);
+    }
+    if (!widened.size) return;
+    // el comprobador de tipos (checker.ts) ya anotó estas variables como int: sus usos pasan a float / sin tipo (print → __pdShow)
+    const strip = (n: any): boolean => {
+      if (!n || typeof n !== 'object') return false;
+      if (Array.isArray(n)) { let r = false; for (const q of n) if (strip(q)) r = true; return r; }
+      if (isFnNode(n)) return false;
+      let r = n.type === 'Identifier' && widened.has(n.name);
+      if (r) n.__ty = 'float';
+      for (const k of Object.keys(n)) if (k !== 'line' && k !== '__ty' && strip(n[k])) r = true;
+      if (r && n.__ty === 'int') delete n.__ty;
+      return r;
+    };
+    strip(root);
+  };
+  scope((ast.body ?? []).filter((s: any) => !isFnNode(s)), []);
+  const fns = (n: any): void => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(fns); return; } if (isFnNode(n)) { scope(n.body ?? [], n.params ?? []); fns(n.body); return; } for (const k of Object.keys(n)) if (k !== 'line') fns(n[k]); };
+  fns(ast.body);
+}
+
 function collectReassignTaint(node: any, seen: Map<string, Set<string>>, out: Set<string>): void {
   if (!node || typeof node !== 'object') return;
   if (Array.isArray(node)) {
@@ -2084,11 +2291,22 @@ function collectIdentifiersExcluding(node: any, exclude: any, out: Set<string>):
  *  algún Identifier fuera del bloque exacto (el cuerpo del for, o el
  *  array de sentencias donde vive la asignación) donde se declaró. */
 function collectHoistVars(root: any[], topNames: Set<string>, out: Set<string>): void {
-  function scan(stmts: any[]): void {
-    for (const s of stmts ?? []) {
+  // Primera asignación de nivel superior de cada nombre: si una asignación ANIDADA (en un if/for…) la precede, el nombre también
+  // se eleva — si no, `var y` queda dentro del bloque y la asignación posterior de nivel superior (`y = y + 10`) no lo ve.
+  // Nombres declarados `global x, y` en esta función: son las variables de módulo, no locales → nunca se elevan (taparían a la global).
+  const globalNames = new Set<string>();
+  const gscan = (n: any): void => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(gscan); return; } if (n.type === 'GlobalDecl') for (const v of n.vars ?? []) globalNames.add(v); if (n.type === 'FunctionDef' || n.type === 'AsyncFunctionDef' || n.type === 'Lambda') return; for (const k of Object.keys(n)) if (k !== 'line') gscan(n[k]); };
+  gscan(root);
+  const firstTop = new Map<string, number>();
+  (root ?? []).forEach((st: any, i: number) => { if (st && (st.type === 'Assign' || st.type === 'TypedAssign' || st.type === 'LocalVar') && st.name && !firstTop.has(st.name)) firstTop.set(st.name, i); });
+  function scan(stmts: any[], curTop = -1): void {
+    for (const [idx, s] of (stmts ?? []).entries()) {
       if (!s) continue;
+      const ct = curTop < 0 ? idx : curTop;
+      const late = curTop >= 0 && s.name && !globalNames.has(s.name) && topNames.has(s.name) && (firstTop.get(s.name) ?? -1) > curTop;
+      if (late && (s.type === 'Assign' || s.type === 'TypedAssign' || s.type === 'LocalVar') && !out.has(s.name)) out.add(s.name);
       if ((s.type === 'Assign' || s.type === 'TypedAssign' || s.type === 'LocalVar') &&
-          s.name && !topNames.has(s.name) && !out.has(s.name)) {
+          s.name && !globalNames.has(s.name) && !topNames.has(s.name) && !out.has(s.name)) {
         // Ámbito real de esta asignación: el array `stmts` donde vive —
         // cualquier uso dentro de ESE MISMO array (antes o después, en
         // otra sentencia del mismo bloque) no cuenta como escape.
@@ -2098,17 +2316,17 @@ function collectHoistVars(root: any[], topNames: Set<string>, out: Set<string>):
       }
       if (s.type === 'ForLoop') {
         const v = s.variable ?? s.var;
-        if (v && !topNames.has(v) && !out.has(v)) {
+        if (v && !globalNames.has(v) && !topNames.has(v) && !out.has(v)) {
           const uses = new Set<string>();
           collectIdentifiersExcluding(root, s.body ?? [], uses);
           if (uses.has(v)) out.add(v);
         }
       }
       for (const key of ['body', 'consequent', 'alternate', 'otherwise', 'rescue', 'ensure']) {
-        if (Array.isArray(s[key])) scan(s[key]);
+        if (Array.isArray(s[key])) scan(s[key], ct);
       }
       if (Array.isArray(s.whens)) {
-        for (const w of s.whens) scan(w.body ?? []);
+        for (const w of s.whens) scan(w.body ?? [], ct);
       }
     }
   }
@@ -2136,7 +2354,7 @@ function collectFactories(body: any[], ctx: KtCtx): void {
     if (KT_SYSTEM_LIBS.has(lib) || /^(https?|node|bun|js=|cdn=|wasm=)/.test(lib)) continue;
     const libFile = lib.endsWith('.spk') ? lib : `${lib}.spk`;
     const dir = ctx.sourceDir || process.cwd();
-    const f = [path.resolve(dir, libFile), path.resolve(dir, 'libs', libFile)].find(x => fs.existsSync(x));
+    const f = ktFindLib(dir, libFile);
     if (!f) continue;
     try {
       const lb: any[] = ((new Parser(tokenize(fs.readFileSync(f, 'utf8')), undefined, KT_PRELUDE_FUNCS).parse() as any).body ?? []);
@@ -3470,7 +3688,8 @@ return emitKtExprBase(node, {
   });
 }
 
-function emitStmtKt(node: any, ctx: KtCtx, inline = false): string {
+function emitStmtKt(node: any, ctx: KtCtx, inline = false): string { const r = emitStmtKt0(node, ctx, inline); return LM.on && !inline ? markLine(node, r) : r; }
+function emitStmtKt0(node: any, ctx: KtCtx, inline = false): string {
   if (!node) return '';
   const I = ind(ctx);
 
@@ -3488,6 +3707,7 @@ function emitStmtKt(node: any, ctx: KtCtx, inline = false): string {
       let val        = emitExprKt(node.value, ctx);
       if (isBig) val = bigIntCoerce(node.value, val, ctx);
       val = unparen(val);
+      if (node.__dbl) val = /^-?\d+$/.test(val) ? `${val}.0` : `(${val}).toDouble()`;   // acumulador numérico ampliado a Double (ktMarkWidening)
       if (isDyn) ctx.dynamicVars.add(node.name);
       if (!node.typeName && (node.value?.type === 'ArrayLiteral' || node.value?.type === 'HashLiteral') && ((node.value.elements ?? node.value.pairs ?? node.value.entries ?? node.value.properties ?? [null]).length === 0)) ctx.anyColls.add(node.name);
       const typeSuffix = node.typeName
@@ -3524,7 +3744,7 @@ function emitStmtKt(node: any, ctx: KtCtx, inline = false): string {
         // Guardar el tipo inferido para usarlo en reasignaciones posteriores
         const declaredType = node.typeName
           ? sporkTypeToKt(node.typeName)
-          : (isBig ? 'java.math.BigInteger' : inferKtExprType(node.value, new Map(), ctx.inferredReturnTypes) ?? '');
+          : (isBig ? 'java.math.BigInteger' : isForced ? 'Any?' : inferKtExprType(node.value, new Map(), ctx.inferredReturnTypes) ?? '');   // forzada a Any?: sin tipo concreto (si no, la reasignación se castea al tipo del primer valor → ClassCastException)
         if (declaredType) ctx.globalVarKtType.set(node.name, declaredType);
         return `${I}${ctx.singleWrite.has(node.name) ? 'val' : 'var'} ${varName}${typeSuffix} = ${val}`;
       }
@@ -3550,6 +3770,7 @@ function emitStmtKt(node: any, ctx: KtCtx, inline = false): string {
       let val        = emitExprKt(node.value, ctx);
       if (isBig) val = bigIntCoerce(node.value, val, ctx);
       val = unparen(val);
+      if (node.__dbl) val = /^-?\d+$/.test(val) ? `${val}.0` : `(${val}).toDouble()`;   // acumulador numérico ampliado a Double (ktMarkWidening)
       if (isDyn) ctx.dynamicVars.add(node.name);
       const kw      = node.isConst ? 'val' : 'var';
       const typeSuffix = node.typeName
@@ -3573,7 +3794,7 @@ function emitStmtKt(node: any, ctx: KtCtx, inline = false): string {
         // Guardar tipo para cast en reasignaciones posteriores (igual que Assign)
         const declaredType = node.typeName
           ? sporkTypeToKt(node.typeName)
-          : (isBig ? 'java.math.BigInteger' : inferKtExprType(node.value, new Map(), ctx.inferredReturnTypes) ?? '');
+          : (isBig ? 'java.math.BigInteger' : isForced ? 'Any?' : inferKtExprType(node.value, new Map(), ctx.inferredReturnTypes) ?? '');   // forzada a Any?: sin tipo concreto (si no, la reasignación se castea al tipo del primer valor → ClassCastException)
         if (declaredType) ctx.globalVarKtType.set(node.name, declaredType);
       }
       return `${I}${kw} ${varName}${typeSuffix} = ${val}`;
@@ -4148,10 +4369,7 @@ function emitStmtKt(node: any, ctx: KtCtx, inline = false): string {
       // Librería de usuario (.spk) — resolver, compilar e incluir inline
       const spkDir = ctx.sourceDir || process.cwd();
       const libFile = lib.endsWith('.spk') ? lib : `${lib}.spk`;
-      let importPath = path.resolve(spkDir, libFile);
-      if (!fs.existsSync(importPath)) {
-        importPath = path.resolve(spkDir, 'libs', libFile);
-      }
+      const importPath = ktFindLib(spkDir, libFile) ?? path.resolve(spkDir, libFile);
       if (!fs.existsSync(importPath)) {
         ctx.warnings.push(`import "${lib}": '${libFile}' no encontrado en ${spkDir}`);
         return `${I}// import "${lib}" — no encontrado`;
@@ -4161,8 +4379,12 @@ function emitStmtKt(node: any, ctx: KtCtx, inline = false): string {
         const importToks = tokenize(importSrc);
         const importAst = new Parser(importToks, undefined, KT_PRELUDE_FUNCS).parse();
         const importBody: any[] = (importAst as any).body ?? [];
+        { const unline = (x: any): void => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) { x.forEach(unline); return; } if (typeof x.line === 'number') x.line = 0; for (const k of Object.keys(x)) if (k !== 'line') unline(x[k]); }; unline(importBody); }   // líneas de la librería ≠ líneas del .spk: sin marcas de error
         // Registrar funciones y structs importados en el contexto
+        ktMarkMapAny(importBody);
         collectMapVars(importBody, ctx.mapVars);
+        // colecciones vacías de nivel superior de la librería ({} / []): sus valores son Any?; hay que saberlo ANTES de emitir las funciones que las usan
+        for (const n of importBody) if ((n.type === 'Assign' || n.type === 'LocalVar') && n.name && !n.typeName && (n.value?.type === 'ArrayLiteral' || n.value?.type === 'HashLiteral') && ((n.value.elements ?? n.value.pairs ?? n.value.entries ?? n.value.properties ?? [null]).length === 0)) ctx.anyColls.add(n.name);
         collectBigIntTaint(importBody, ctx.bigIntVars, ctx.fnBigIntParamIdx, ctx.fnBigIntReturn);
         const importedFuncs = collectUserFuncs(importBody);
         importedFuncs.forEach((f: string) => { ctx.globalVars.add(f); ctx.userFuncs.add(f); });
@@ -4272,6 +4494,7 @@ export function compileKtNative(
   try { chk = checkTypes((ast as any).body ?? []); } catch { /* sin anotaciones */ }
 
   const ctx = makeKtCtx();
+  LM.on = true;   // marcas //@L<n> para traducir errores de kotlinc a líneas del .spk (se quitan al guardar)
   ctx.sourceDir = path.dirname(absSpk);
 
   // Recoger funciones de usuario para resolver llamadas
@@ -4309,6 +4532,7 @@ export function compileKtNative(
       );
     }
   }
+  ktSplitRetypes(ast as any).forEach(n => ctx.forcedDynamicVars.add(n)); ktMarkWidening(ast as any); ktMarkMapAny(ast as any);
   collectBigIntTaint((ast as any).body ?? [], ctx.bigIntVars, ctx.fnBigIntParamIdx, ctx.fnBigIntReturn);
   collectMapVars((ast as any).body ?? [], ctx.mapVars);
   collectReassignTaint((ast as any).body ?? [], new Map(), ctx.forcedDynamicVars);
@@ -4592,12 +4816,18 @@ export function compileKtNative(
     ctx.usesSqlite ? KT_SQLITE_RUNTIME : '',
     ctx.usesSporkOs ? ktStripComments(ktOsRuntimeFor(ctx.osUsed)) : '',
     ctx.usesSporkPreludeC ? KT_SPORK_PRELUDE_C_RUNTIME : '',
-    declarations.filter(Boolean).filter((d: string, i: number, arr: string[]) => !/^(suspend )?fun /.test(d) || arr.indexOf(d) === i).reduce((acc: string, cur: string, i: number, arr: string[]) =>
+    declarations.filter(Boolean).filter((d: string, i: number, arr: string[]) => !/^(suspend )?fun /.test(d) || arr.findIndex((e: string) => e.replace(/ \/\/@L\d+/g, '') === d.replace(/ \/\/@L\d+/g, '')) === i).reduce((acc: string, cur: string, i: number, arr: string[]) =>
       i === 0 ? cur : acc + (arr[i - 1].includes('\n') || cur.includes('\n') ? '\n\n' : '\n') + cur, ''),
     mainBlock.trim() ? mainBlock.replace(/^\n/, '') : '',
   ].filter(Boolean).join('\n\n');
 
-  const code = shakeKt(ktWithPreludeD(rawCode));   // quita del runtime lo que el programa no usa (SporkError, operadores sueltos…)
+  LM.on = false;
+  // Se quitan las marcas ANTES del shake (que reconoce funciones por la forma de sus líneas) y el mapa se realinea después: el shake solo borra líneas.
+  const pre = stripMarks(ktWithPreludeD(rawCode));
+  const code = shakeKt(pre.code);
+  { const a = pre.code.split('\n'), b = code.split('\n'), map: number[] = [0]; let j = 0;
+    for (const line of b) { let k = j; while (k < a.length && a[k] !== line) k++; if (k < a.length) { map.push(pre.map[k + 1] ?? 0); j = k + 1; } else map.push(0); }
+    saveMap('kt', absSpk, map); }   // quita del runtime lo que el programa no usa (SporkError, operadores sueltos…)
 
   // Escribir el archivo .kt
   const outFile = absSpk.replace(/\.spk$/, '.kt');

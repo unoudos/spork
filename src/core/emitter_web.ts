@@ -780,6 +780,7 @@ function theme(m: Meta): string {
 }
 
 const ROUTER = `window.go = p => { __route = p; location.hash = p; };
+window.__sporkGo = window.go;   // nombre antiguo (ejemplos anteriores)
 Spork.set('__route', location.hash.slice(1) || __route);
 addEventListener('hashchange', () => { __route = location.hash.slice(1) || '/'; });`;
 const CONSOLE_CSS = 'html,body{margin:0;height:100%;background:#111}#spork-console{position:fixed;inset:0;box-sizing:border-box;margin:0;padding:12px 16px;overflow:auto;background:#111;color:#e6e6e6;font:14px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}#spork-console:empty{display:none}html:has(canvas),html:has(canvas) body{background:#f6f8fa}#app:has(canvas) #spork-console{top:auto;max-height:30vh;border-top:1px solid #333}html.sz-hc,html.sz-hc body{background:#f6f8fa}#app.sz-hc #spork-console{top:auto;max-height:30vh;border-top:1px solid #333}';

@@ -2898,6 +2898,80 @@ pub fn spork_vspk_bridge_set_favicon(bytes: &'static [u8]) {
 #[cfg(any(target_family = "wasm", feature = "no_vspk_bridge"))]
 pub fn spork_vspk_bridge_set_favicon(_bytes: &'static [u8]) {}
 
+// ── vspk en el propio proceso (sin vspk.exe) ─────────────────────────────────
+// spawn([vspk, x.htv]): si hay vspk.dll / libvspk.so / libvspk.dylib se abre la ventana con vspk_open en un hilo.
+// Sin librería (o con VSPK_NO_DLL=1, o si vspk_open falla) cae a lanzar vspk(.exe) como antes.
+#[cfg(all(not(target_family = "wasm"), windows))]
+mod __vspk_dl {
+    use std::ffi::c_void;
+    extern "system" {
+        fn LoadLibraryA(name: *const u8) -> *mut c_void;
+        fn GetProcAddress(h: *mut c_void, name: *const u8) -> *mut c_void;
+    }
+    pub unsafe fn open(path: &str, sym: &str) -> Option<usize> {
+        let p = std::ffi::CString::new(path).ok()?;
+        let h = LoadLibraryA(p.as_ptr() as *const u8);
+        if h.is_null() { return None; }
+        let s = std::ffi::CString::new(sym).ok()?;
+        let f = GetProcAddress(h, s.as_ptr() as *const u8);
+        if f.is_null() { None } else { Some(f as usize) }
+    }
+}
+#[cfg(all(not(target_family = "wasm"), unix))]
+mod __vspk_dl {
+    use std::ffi::c_void;
+    #[link(name = "dl")]
+    extern "C" {
+        fn dlopen(name: *const std::os::raw::c_char, flags: i32) -> *mut c_void;
+        fn dlsym(h: *mut c_void, name: *const std::os::raw::c_char) -> *mut c_void;
+    }
+    pub unsafe fn open(path: &str, sym: &str) -> Option<usize> {
+        let p = std::ffi::CString::new(path).ok()?;
+        let h = dlopen(p.as_ptr(), 2);
+        if h.is_null() { return None; }
+        let s = std::ffi::CString::new(sym).ok()?;
+        let f = dlsym(h, s.as_ptr());
+        if f.is_null() { None } else { Some(f as usize) }
+    }
+}
+
+#[cfg(all(not(target_family = "wasm"), any(windows, unix)))]
+pub fn spork_vspk_dll_spawn(argv: &[String]) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> {
+    use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
+    if std::env::var("VSPK_NO_DLL").map(|v| v == "1").unwrap_or(false) || argv.len() != 2 || !argv[1].ends_with(".htv") { return None; }
+    let base = std::path::Path::new(&argv[0]).file_name()?.to_string_lossy().to_lowercase();
+    if base != "vspk" && base != "vspk.exe" { return None; }
+    let ext = if cfg!(windows) { "vspk.dll" } else if cfg!(target_os = "macos") { "libvspk.dylib" } else { "libvspk.so" };
+    let mut cands: Vec<std::path::PathBuf> = Vec::new();
+    if let Ok(v) = std::env::var("VSPK_DLL") { if !v.is_empty() { cands.push(v.into()); } }
+    if let Some(d) = std::path::Path::new(&argv[0]).parent() { if !d.as_os_str().is_empty() { cands.push(d.join(ext)); } }
+    for k in ["SPORK_DIR", "VSPK_DIR", "SPORK_SCRIPT_DIR"] { if let Ok(v) = std::env::var(k) { cands.push(std::path::Path::new(&v).join(ext)); } }
+    if let Ok(e) = std::env::current_exe() { if let Some(d) = e.parent() { cands.push(d.join(ext)); } }
+    if cfg!(windows) { cands.push(std::path::Path::new("C:/spork").join(ext)); cands.push(std::path::Path::new("C:/spork_studio").join(ext)); }
+    if let Some(paths) = std::env::var_os("PATH") { for d in std::env::split_paths(&paths) { cands.push(d.join(ext)); } }
+    let dll = cands.into_iter().find(|p| p.is_file())?;
+    let f = unsafe { __vspk_dl::open(&dll.to_string_lossy(), "vspk_open") };
+    let f = match f { Some(f) => f, None => { eprintln!("[vspk] no se pudo cargar {}: se usa vspk.exe", dll.display()); return None; } };
+    let done = Arc::new(AtomicBool::new(false));
+    let d2 = done.clone();
+    let path = argv[1].clone();
+    let argv2: Vec<String> = argv.to_vec();
+    std::thread::spawn(move || {
+        let rc = match std::ffi::CString::new(path) {
+            Ok(c) => unsafe { let open: extern "C" fn(*const std::os::raw::c_char, u32) -> i32 = std::mem::transmute(f); open(c.as_ptr(), 0) },
+            Err(_) => -2,
+        };
+        if rc != 0 {
+            eprintln!("[vspk] vspk_open devolvió {}: se usa vspk.exe", rc);
+            if let Ok(mut c) = std::process::Command::new(&argv2[0]).args(&argv2[1..]).spawn() { let _ = c.wait(); }
+        }
+        d2.store(true, Ordering::SeqCst);
+    });
+    Some(done)
+}
+#[cfg(any(target_family = "wasm", not(any(windows, unix))))]
+pub fn spork_vspk_dll_spawn(_argv: &[String]) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> { None }
+
 #[cfg(all(not(target_family = "wasm"), not(feature = "no_vspk_bridge")))]
 pub fn spork_vspk_bridge_start(port: &Any) -> Any {
     vspk_bridge::start(spork_to_num(port) as u16);

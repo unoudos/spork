@@ -30,6 +30,7 @@ const buildKtComposeNative = (_spkFile: string, _cwd: string): { appDir: string 
 import * as path from 'node:path';
 import * as fs   from 'node:fs';
 import * as os   from 'node:os';
+import { getMap, translateCompilerErrors } from './errmap';
 
 // ── Colores CLI ───────────────────────────────────────────────────────────────
 
@@ -56,7 +57,16 @@ function winQuoteForBatLine(a: string): string {
   return /[\s"]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a;
 }
 
-function run(cmd: string[], cwd: string): number {
+
+/** Tras un fallo de kotlinc: muestra la línea del .spk que originó cada error (mapa guardado al emitir el .kt). */
+const ktExplain = (ktFile: string) => (stderr: string) => {
+  const spk = ktFile.replace(/\.kt$/, '.spk');
+  if (!fs.existsSync(spk)) return;
+  const t = translateCompilerErrors('kt', stderr, getMap('kt', spk), spk, fs.readFileSync(spk, 'utf8'));
+  if (t) process.stderr.write(t);
+};
+
+function run(cmd: string[], cwd: string, onStderr?: (text: string) => void): number {
   // En Windows, lanzar un .bat/.cmd (el kotlinc.bat embebido en Android
   // Studio, casi siempre bajo "C:\Program Files\Android\Android
   // Studio\...", con espacios en la ruta; o un gradlew.bat en un
@@ -92,8 +102,9 @@ function run(cmd: string[], cwd: string): number {
   }
   try {
     const proc = Bun.spawnSync(finalCmd, {
-      stdin: 'inherit', stdout: 'inherit', stderr: 'inherit', cwd,
+      stdin: 'inherit', stdout: 'inherit', stderr: onStderr ? 'pipe' : 'inherit', cwd,
     });
+    if (onStderr) { const t = proc.stderr?.toString() ?? ''; process.stderr.write(t); try { onStderr(t); } catch { /* el informe es solo ayuda */ } }
     return proc.exitCode ?? 1;
   } catch (e: any) {
     err(`No se pudo ejecutar "${cmd[0]}": ${e?.message ?? e}`);
@@ -502,10 +513,15 @@ const SQLITE_JARS: Array<{ group: string; artifact: string; version: string }> =
 ];
 
 /** Devuelve los jars (sqlite-jdbc + slf4j), descargándolos de Maven Central la primera vez a ~/.spork/jars (o /tmp/spork-jars si el home no es escribible). */
-async function ensureSqliteJdbc(): Promise<string[] | null> {
+async function ensureSqliteJdbc(): Promise<string[] | null> { return ensureJars(SQLITE_JARS); }
+
+/** JNA (llamar a vspk.dll desde la JVM, como ctypes en Python): jar en la misma caché. Es opcional: sin él el programa usa vspk.exe. */
+async function ensureJna(): Promise<string[] | null> { return ensureJars([{ group: 'net.java.dev.jna', artifact: 'jna', version: '5.14.0' }]); }
+
+async function ensureJars(list: Array<{ group: string; artifact: string; version: string }>): Promise<string[] | null> {
   const dirs = [path.join(os.homedir(), '.spork', 'jars'), path.join(os.tmpdir(), 'spork-jars')];
   const out: string[] = [];
-  for (const j of SQLITE_JARS) {
+  for (const j of list) {
     const name = `${j.artifact}-${j.version}.jar`;
     let found: string | null = null;
     for (const d of dirs) { const f = path.join(d, name); if (fs.existsSync(f) && fs.statSync(f).size > 10_000) { found = f; break; } }
@@ -572,9 +588,15 @@ async function buildKtNativeMode(spkFile: string, cwd: string, runAfter = false,
   const jarFile  = path.join(path.dirname(ktFile), `${baseName}.jar`);
 
   info(`Compilando con kotlinc...`);
-  const sqliteJars = result.code.includes('org.sqlite.JDBC') ? await ensureSqliteJdbc() : null;
+  let sqliteJars = result.code.includes('org.sqlite.JDBC') ? await ensureSqliteJdbc() : null;
   if (result.code.includes('org.sqlite.JDBC') && !sqliteJars) return;
-  const compileCode = run([kotlinc, ktFile, ...(sqliteJars ? ['-cp', sqliteJars.join(path.delimiter)] : []), '-include-runtime', '-d', jarFile], path.dirname(ktFile));
+  // import "vspk": la ventana se abre con vspk.dll vía JNA (reflexión) si el jar está; si no, vspk.exe como antes
+  if (result.code.includes('__vspkDllSpawn') && result.code.includes('vspk_bridge_start(') && process.env.VSPK_NO_DLL !== '1') {
+    const jna = await ensureJna();
+    if (jna) sqliteJars = [...(sqliteJars ?? []), ...jna];
+    else info('JNA no disponible: la ventana vspk se abrirá con vspk.exe');
+  }
+  const compileCode = run([kotlinc, ktFile, ...(sqliteJars ? ['-cp', sqliteJars.join(path.delimiter)] : []), '-include-runtime', '-d', jarFile], path.dirname(ktFile), ktExplain(ktFile));
   if (compileCode !== 0) {
     err(`kotlinc terminó con código ${compileCode}`);
     info(`Archivo .kt generado: ${ktFile}`);
@@ -583,6 +605,7 @@ async function buildKtNativeMode(spkFile: string, cwd: string, runAfter = false,
   ok(`JAR: ${C.bright}${path.basename(jarFile)}${C.reset}`);
 
   // Ejecutar con java
+  process.env.SPORK_SCRIPT_DIR = path.dirname(path.resolve(ktFile)); process.env.SPORK_SCRIPT = path.basename(ktFile, '.kt');   // vspk.spk busca ahí el icono (<nombre>.ico / icon.ico)
   info(`Ejecutando...`);
   info(`─────────────────────────────────────`);
   if (sqliteJars) run(['java', '-cp', [jarFile, ...sqliteJars].join(path.delimiter), ktMainClass(ktFile)], path.dirname(ktFile));   // los jars de sqlite no van dentro de out.jar
@@ -763,7 +786,7 @@ export async function compileKtTarget(spkFile: string, cwd: string, guiMode: KtG
     const baseName = path.basename(ktFile, '.kt');
     const jarFile  = path.join(path.dirname(ktFile), `${baseName}.jar`);
     info(`Compilando JAR (kotlinc)...`);
-    const code = run([kotlinc, ktFile, '-include-runtime', '-d', jarFile], path.dirname(ktFile));
+    const code = run([kotlinc, ktFile, '-include-runtime', '-d', jarFile], path.dirname(ktFile), ktExplain(ktFile));
     if (code !== 0) {
       err(`kotlinc terminó con código ${code}`);
       return;
@@ -821,7 +844,7 @@ export async function runDexTarget(spkFile: string, cwd: string): Promise<void> 
 
   const jar = path.join(dir, `${name}.jar`);
   info('Compilando Kotlin (kotlinc, sin runtime)...');
-  if (run([kotlinc, ktFile, '-d', jar], dir) !== 0) { err('kotlinc terminó con error'); return; }
+  if (run([kotlinc, ktFile, '-d', jar], dir, ktExplain(ktFile)) !== 0) { err('kotlinc terminó con error'); return; }
 
   const tmp = path.join(dir, `.${name}_dex`);
   fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
