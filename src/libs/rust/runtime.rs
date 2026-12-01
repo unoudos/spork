@@ -581,6 +581,29 @@ pub fn spork_index(obj: &Any, key: &Any) -> Any {
 }
 
 /// v[key] = val
+/// Float32Array(n) / Float64Array(n) / Uint8ClampedArray(n): `n` ceros, o una copia si se pasa una lista (misma representación que usa el emisor numérico)
+pub fn spork_typed_array(a: &Any) -> Any {
+    match a {
+        Any::Array(v) => Any::Array(Rc::new(RefCell::new(v.borrow().iter().map(|e| Any::Num(spork_to_num(e))).collect()))),
+        other => {
+            let n = spork_to_num(other);
+            let n = if n.is_finite() && n > 0.0 { n as usize } else { 0 };
+            Any::Array(Rc::new(RefCell::new(vec![Any::Num(0.0); n])))
+        }
+    }
+}
+
+/// Escritura en un Uint8ClampedArray: redondeo al más cercano (empate al par, como JS) y saturación a 0–255; NaN → 0
+pub fn spork_clamp_u8(v: &Any) -> Any {
+    let x = spork_to_num(v);
+    if x.is_nan() { return Any::Num(0.0); }
+    let c = x.max(0.0).min(255.0);
+    let f = c.floor();
+    let d = c - f;
+    let r = if d < 0.5 { f } else if d > 0.5 { f + 1.0 } else if (f as i64) % 2 == 0 { f } else { f + 1.0 };
+    Any::Num(r)
+}
+
 pub fn spork_index_set(obj: &Any, key: &Any, val: Any) {
     match obj {
         Any::Array(a) => {
@@ -681,6 +704,76 @@ pub fn spork_range_step(from: &Any, to: &Any, step: &Any) -> Any {
         acc
     };
     Any::Array(Rc::new(RefCell::new(v)))
+}
+
+/// `for i in a..b step n` / `a...b step n` (genérico): avanza |n| hacia b, suba o baje, con aritmética f64 (acepta pasos decimales); `inclusive` = `..`
+pub fn spork_range_stepped(from: &Any, to: &Any, step: &Any, inclusive: bool) -> Any {
+    let f = spork_to_num(from);
+    let t = spork_to_num(to);
+    let s = spork_to_num(step).abs();
+    let mut v: Vec<Any> = Vec::new();
+    if s == 0.0 || s.is_nan() || f.is_nan() || t.is_nan() { return Any::Array(Rc::new(RefCell::new(v))); }
+    let mut i = f;
+    if f <= t {
+        while if inclusive { i <= t } else { i < t } { v.push(Any::Num(i)); i += s; }
+    } else {
+        while if inclusive { i >= t } else { i > t } { v.push(Any::Num(i)); i -= s; }
+    }
+    Any::Array(Rc::new(RefCell::new(v)))
+}
+
+/// arr.copyWithin(destino, inicio, fin): copia dentro del propio array (como JS; `fin` nil = hasta el final)
+pub fn spork_copy_within(a: &Any, target: &Any, start: &Any, end: &Any) -> Any {
+    if let Any::Array(v) = a {
+        let mut v = v.borrow_mut();
+        let len = v.len() as i64;
+        let norm = |x: i64| -> i64 { if x < 0 { (len + x).max(0) } else { x.min(len) } };
+        let t = norm(spork_to_num(target) as i64);
+        let s = norm(spork_to_num(start) as i64);
+        let e = if matches!(end, Any::Nil) { len } else { norm(spork_to_num(end) as i64) };
+        let count = (e - s).min(len - t);
+        if count > 0 {
+            let tmp: Vec<Any> = v[s as usize..(s + count) as usize].to_vec();
+            for (k, x) in tmp.into_iter().enumerate() { v[t as usize + k] = x; }
+        }
+    }
+    a.clone()
+}
+
+/// arr.set(origen, desplazamiento): copia los elementos de `origen` dentro de `arr` desde esa posición
+pub fn spork_arr_set(a: &Any, src: &Any, offset: &Any) -> Any {
+    if let Any::Array(dst) = a {
+        let items = spork_to_vec(src);
+        let off = spork_to_num(offset).max(0.0) as usize;
+        let mut d = dst.borrow_mut();
+        for (k, x) in items.into_iter().enumerate() { if off + k < d.len() { d[off + k] = x; } }
+    }
+    Any::Nil
+}
+
+/// num.toFixed(d): texto con `d` decimales (como JS: NaN → "NaN")
+pub fn spork_to_fixed(v: &Any, d: &Any) -> Any {
+    let x = spork_to_num(v);
+    let dec = spork_to_num(d).max(0.0) as usize;
+    Any::Str(if x.is_nan() { "NaN".to_string() } else { format!("{:.*}", dec, x) })
+}
+
+/// xs.slice(inicio, fin) / xs.subarray(..): copia de un tramo de un array (índices negativos desde el final, fin exclusivo, como JS);
+/// si `v` no es un array, el comportamiento de siempre (texto)
+pub fn spork_slice_any(v: &Any, start: &Any, end: Option<&Any>) -> Any {
+    if let Any::Array(a) = v {
+        let a = a.borrow();
+        let len = a.len() as i64;
+        let norm = |x: f64| -> i64 { if x.is_nan() { 0 } else { let i = x as i64; if i < 0 { (len + i).max(0) } else { i.min(len) } } };
+        let s = norm(spork_to_num(start));
+        let e = match end { Some(e) if !matches!(e, Any::Nil) => norm(spork_to_num(e)), _ => len };
+        let out: Vec<Any> = if s < e { a[s as usize..e as usize].to_vec() } else { Vec::new() };
+        return Any::Array(Rc::new(RefCell::new(out)));
+    }
+    let s: Vec<char> = spork_to_str(v).chars().collect();
+    let from = spork_to_num(start).max(0.0) as usize;
+    let to = end.map(|e| spork_to_num(e).max(0.0) as usize).unwrap_or(s.len());
+    Any::Str(s[from.min(s.len())..to.min(s.len()).max(from.min(s.len()))].iter().collect())
 }
 
 pub fn spork_range(from: &Any, to: &Any, inclusive: bool) -> Any {

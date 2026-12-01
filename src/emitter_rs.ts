@@ -257,8 +257,24 @@ function autoTypeLocals(body: any[]): any {
   return __chk;
 }
 
+/** Constructores JS de arrays tipados que el camino genérico entiende (→ spork_typed_array). */
+const TYPED_ARRAY_CTORS = new Set(['Float32Array', 'Float64Array', 'Uint8ClampedArray']);
+/** Nombres de variables a las que se asigna un Uint8ClampedArray(...): sus escrituras por índice se redondean y saturan (0–255). Se recalcula en cada emitRust. */
+let CLAMPED_VARS = new Set<string>();
+function collectClampedVars(root: any): Set<string> {
+  const out = new Set<string>();
+  (function scan(x: any) {
+    if (!x || typeof x !== 'object') return;
+    if (Array.isArray(x)) { x.forEach(scan); return; }
+    if (typeof x.name === 'string' && x.value?.type === 'Call' && x.value.name === 'Uint8ClampedArray' && !x.value.isMethod) out.add(x.name);
+    for (const k in x) if (k !== 'line' && k !== 'type') scan(x[k]);
+  })(root);
+  return out;
+}
+
 export function emitRust(ast: Node, opts?: { strict?: boolean; cwd?: string; faviconSrcRelPath?: string; native?: boolean; classic?: boolean }): RustEmitResult {
   RS_NATIVE_OPT = !!opts?.native;
+  CLAMPED_VARS = collectClampedVars((ast as any).body);
   const ctx = new RustCtx();
   const body = (ast as any).body as Node[];
   const cwd = opts?.cwd;
@@ -295,6 +311,7 @@ export function emitRust(ast: Node, opts?: { strict?: boolean; cwd?: string; fav
   const classAttrsMap = new Map<string, string[]>();
   (ctx as any).__classAttrsMap = classAttrsMap;
 
+  const __bodyForNum = structuredClone(body as any[]);   // el análisis numérico (rs_infer) se hace sobre el AST original: annotateForLoops y otros pasos lo modifican
   annotateForLoops(body as any[]);
   // Info de los structs (campos nativos y valores por defecto) disponible antes de emitir nada, aunque la función vaya antes que el struct
   for (const n of body as any[]) if (n?.type === 'StructDef') {
@@ -337,12 +354,17 @@ export function emitRust(ast: Node, opts?: { strict?: boolean; cwd?: string; fav
   // Inferencia numérica (solo nativo, sin bloques foreign): globals escalares que SIEMPRE son números → f64.
   if (RS_NATIVE_OPT && ctx.nativeScalarsOk && process.env.SPORK_RS_NOINFER !== '1') {
     try {
-      const plan = planNumeric(body as any[]);
+      const plan = planNumeric(__bodyForNum);
       for (const [g, t] of plan.inf.globals) {
         if (t === 'f64') { ctx.typedGlobals.add(g); ctx.globalTypes.set(g, 'f64'); }
         else if (t.startsWith('Vec<') && plan.usedGlobals.has(g)) ctx.vecGlobals.set(g, t);
       }
       for (const g of plan.usedGlobals) ctx.globalVars.add(g);
+      if (process.env.SPORK_RS_NUMDEBUG) {   // SPORK_RS_NUMDEBUG=1: qué funciones salen nativas y por qué no el resto
+        console.error('[numérico] nativas: ' + ([...plan.code.keys()].join(', ') || '(ninguna)'));
+        for (const [k, v] of ((globalThis as any).__numFailed ?? new Map()) as Map<string, string>) console.error(`[numérico]   ✖ ${k}: ${v}`);
+        console.error('[numérico] globals: ' + [...plan.inf.globals].map(([g, t]) => `${g}:${t}`).join(' '));
+      }
       ctx.numCode = plan.code;
       // Las funciones emitidas por rs_numemit tienen firma Any→Any aunque declaren tipos (a: int): los puntos de llamada
       // no deben tratarlas como typedFuncs (args i64 / retorno nativo) o no compila.
@@ -1772,7 +1794,7 @@ class RustCtx {
   cwd?: string;
   private indent = 0;
 
-  private declared = new Set<string>();
+  declared = new Set<string>();
   private scopes:   Set<string>[] = [];
   vecFuncs   = new Set<string>();
   userFns    = new Set<string>();
@@ -2298,6 +2320,8 @@ function emitStmt0(node: Node, ctx: RustCtx, depth: number): string {
       const obj = emitExpr(n.object, ctx, depth);
       const key = emitExpr(n.key, ctx, depth);
       const val = emitExpr(n.value, ctx, depth);
+      // En JS, escribir en un Uint8ClampedArray redondea y satura a 0–255; aquí es un Array dinámico, así que se hace al asignar
+      if (n.object?.type === 'Identifier' && CLAMPED_VARS.has(n.object.name)) return `${pad}spork_index_set(&${obj}, &${key}, spork_clamp_u8(&${clTmp(val)}));`;
       return `${pad}spork_index_set(&${obj}, &${key}, ${clTmp(val)});`;
     }
 
@@ -2376,7 +2400,14 @@ function emitStmt0(node: Node, ctx: RustCtx, depth: number): string {
     }
 
     case 'ForLoop': {
-      const rp = (n as any).__nativeOk && ctx.nativeScalarsOk && !ctx.isGlobal(n.var) ? rangeParts(n.iterable, ctx) : null;
+      let rp = (n as any).__nativeOk && ctx.nativeScalarsOk && !ctx.isGlobal(n.var) ? rangeParts(n.iterable, ctx) : null;
+      // `for i in a..b step n` (el parser lo deja en n.step): el camino nativo solo lo hace con paso entero literal;
+      // con otro paso (variable o decimal) va por el genérico, que avanza como el JS (|paso| hacia b, con aritmética f64).
+      const stepN = (n as any).step;
+      if (rp && stepN && !rp.step) {
+        if (stepN.type === 'Literal' && /^\d+$/.test(String(stepN.value))) rp = { ...rp, step: stepN };
+        else rp = null;
+      }
       if (rp) {
         // for i in a..b con i entero nativo: `i` no existe fuera del bucle (annotateForLoops lo garantiza).
         const bound = (e: any): string => {
@@ -2399,6 +2430,7 @@ function emitStmt0(node: Node, ctx: RustCtx, depth: number): string {
         const bodyN = emitBody(n.body ?? [], ctx, litFast ? depth + 1 : depth + 3);
         ctx.loopDepth--;
         ctx.popScope();
+        for (const hv of hoistNamesN) ctx.declared.delete(hv);   // su `let` queda dentro del bloque { } del bucle: fuera ya no existe
         ctx.restoreTypeEnv(savedEnvN);
         if (rp.step) {
           const st = ctx.tmpVar('st'), cnt = ctx.tmpVar('n');
@@ -2406,7 +2438,7 @@ function emitStmt0(node: Node, ctx: RustCtx, depth: number): string {
           return [
             `${pad}{`,
             hoistDeclsN,
-            `${ind(depth + 1)}let ${f}: i64 = ${fromE}; let ${t}: i64 = ${toE}; let ${st}: i64 = ${stE};`,
+            `${ind(depth + 1)}let ${f}: i64 = ${fromE}; let ${st}: i64 = ${stE}; let ${t}: i64 = ${toE}${rp.inclusive && (n as any).step ? ` + if ${f} <= ${toE} { 1 } else { -1 }` : ''};`,
             `${ind(depth + 1)}let ${cnt}: i64 = if ${st} > 0 && ${f} < ${t} { (${t} - ${f} + ${st} - 1) / ${st} } else if ${st} < 0 && ${f} > ${t} { (${f} - ${t} - ${st} - 1) / (-${st}) } else { 0 };`,
             `${ind(depth + 1)}for ${kk} in 0..${cnt} {`,
             `${ind(depth + 2)}let mut ${rustIdent(n.var)}: i64 = ${f} + ${kk} * ${st};`,
@@ -2456,6 +2488,7 @@ function emitStmt0(node: Node, ctx: RustCtx, depth: number): string {
         const bodyV = emitBody(n.body ?? [], ctx, depth + 2);
         ctx.loopDepth--;
         ctx.popScope();
+        for (const hv of hoistNamesV) ctx.declared.delete(hv);
         ctx.restoreTypeEnv(savedEnvV);
         return [
           `${pad}{`,
@@ -2488,7 +2521,9 @@ function emitStmt0(node: Node, ctx: RustCtx, depth: number): string {
           `${pad}}`,
         ].filter(Boolean).join('\n');
       }
-      const iter = emitExpr(n.iterable, ctx, depth);
+      const iter = (n as any).step && n.iterable?.type === 'RangeOp'
+        ? `spork_range_stepped(&${emitExpr(n.iterable.from, ctx, depth)}, &${emitExpr(n.iterable.to, ctx, depth)}, &${emitExpr((n as any).step, ctx, depth)}, ${n.iterable.op === '..'})`
+        : emitExpr(n.iterable, ctx, depth);
       const alreadyHoisted = ctx.isDeclared(n.var);
       if (!alreadyHoisted) ctx.declare(n.var);
       const hoistNames = collectHoistVars(n.body ?? [], ctx);
@@ -3133,6 +3168,11 @@ function emitExpr(node: Node, ctx: RustCtx, depth = 0): string {
 
       if ((n.prop === 'len' || n.prop === 'length') && nstrOf(n.object, ctx)) return `Any::Num(${rustIdent(n.object.name)}.len_f64())`;
       if ((n.prop === 'len' || n.prop === 'length') && nsaOf(n.object, ctx)) return `Any::Num(${rustIdent(n.object.name)}.borrow().len() as f64)`;
+      // Math.PI / Math.E / … → constante Rust (antes salía spork_prop(&Math, "PI") y no compilaba: `Math` no es un valor)
+      if (n.object?.type === 'Identifier' && n.object.name === 'Math' && !ctx.isDeclared('Math')) {
+        const MC: Record<string, string> = { PI: 'PI', E: 'E', LN2: 'LN_2', LN10: 'LN_10', LOG2E: 'LOG2_E', LOG10E: 'LOG10_E', SQRT2: 'SQRT_2', SQRT1_2: 'FRAC_1_SQRT_2' };
+        if (MC[n.prop]) return `Any::Num(std::f64::consts::${MC[n.prop]})`;
+      }
       const obj = emitExpr(n.object, ctx, depth);
       if (n.prop === 'len' || n.prop === 'length')
         return `spork_len(&${obj})`;
@@ -3226,9 +3266,12 @@ const INT_RANK: Record<string,number> = {
  *   Permite que literales como 42 infieran i128 en vez de i64 cuando el
  *   contexto lo requiere.
  */
+const MATH_CONSTS: Record<string, string> = { PI: 'PI', E: 'E', LN2: 'LN_2', LN10: 'LN_10', LOG2E: 'LOG2_E', LOG10E: 'LOG10_E', SQRT2: 'SQRT_2', SQRT1_2: 'FRAC_1_SQRT_2' };
 function inferType(node: Node, ctx: RustCtx, hint: string | null = null): string | null {
   const n = node as any;
   switch (node.type) {
+    case 'PropAccess':
+      return n.object?.type === 'Identifier' && n.object.name === 'Math' && !ctx.isDeclared('Math') && MATH_CONSTS[n.prop] ? 'f64' : null;
     case 'Literal': {
       const v = String(n.value);
       if (v === 'true' || v === 'false') return 'bool';
@@ -3377,6 +3420,9 @@ function emitTypedExpr(node: Node, ctx: RustCtx, targetType: string | null, dept
 function emitNativeExpr(node: Node, ctx: RustCtx, depth = 0): string {
   const n = node as any;
   switch (node.type) {
+    case 'PropAccess':
+      if (n.object?.type === 'Identifier' && n.object.name === 'Math' && MATH_CONSTS[n.prop]) return `std::f64::consts::${MATH_CONSTS[n.prop]}`;
+      return sporkToNative(emitExpr(node, ctx, depth), 'f64');
     case 'Literal': {
       const v = String(n.value);
       if (v === 'true')  return 'true';
@@ -3749,6 +3795,12 @@ function emitCall(n: any, ctx: RustCtx, depth: number): string {
   }
   const args = (n.args as Node[]).map((a: Node) => emitExpr(a, ctx, depth));
 
+  // Float32Array(n) / Float64Array(n) / Uint8ClampedArray(n) (o a partir de una lista) → Array dinámico de números.
+  // Es la misma representación que usa el emisor numérico (rs_numemit) al entrar/salir de una función nativa.
+  if (!n.isMethod && !n.object && TYPED_ARRAY_CTORS.has(n.name) && !ctx.userFns.has(n.name) && !ctx.isDeclared(n.name)) {
+    return `spork_typed_array(&${args.length ? args[0] : 'Any::Num(0.0)'})`;
+  }
+
   // Llamada encadenada: hola()() — n.name es '' y n.callee tiene la expresión
   if (n.name === '' && n.callee) {
     const calleeCode = emitExpr(n.callee, ctx, depth);
@@ -4086,6 +4138,11 @@ function emitMethodCall(obj: string, method: string, args: string[], ctx: RustCt
     push:      (o, [v])     => `spork_push(&${o}, ${v}.clone())`,
     pop:       (o, [])      => `spork_pop(&${o})`,
     shift:     (o, [])      => `spork_shift(&${o})`,
+    // métodos de arrays tipados de JS sobre el Array dinámico (Float32Array/Float64Array/Uint8ClampedArray)
+    copyWithin: (o, [t, a, b]) => `spork_copy_within(&${o}, &${t}, &${a}, &${b ?? 'Any::Nil'})`,
+    set:        (o, [src, off]) => `spork_arr_set(&${o}, &${src}, &${off ?? 'Any::Num(0.0)'})`,
+    subarray:   (o, [a, b]) => `spork_slice_any(&${o}, &${a ?? 'Any::Num(0.0)'}, ${b ? `Some(&${b})` : 'None'})`,
+    toFixed:    (o, [d])    => `spork_to_fixed(&${o}, &${d ?? 'Any::Num(0.0)'})`,
     unshift:   (o, [v])     => `spork_unshift(&${o}, ${v})`,
     map:       (o, [f])     => `spork_map(&${o}, &${f})`,
     filter:    (o, [f])     => `spork_filter(&${o}, &${f})`,
@@ -4294,7 +4351,7 @@ export const RUST_PRELUDE_MAP: Record<string, (args: string[]) => string> = {
   pad_left:    ([a,n])   => `spork_pad_left(&${a}, &${n})`,
   pad_right:   ([a,n])   => `spork_pad_right(&${a}, &${n})`,
   substring:   ([a,b,c]) => c ? `spork_substring(&${a}, &${b}, Some(&${c}))` : `spork_substring(&${a}, &${b}, None)`,
-  slice:       ([a,b,c]) => c ? `spork_substring(&${a}, &${b}, Some(&${c}))` : `spork_substring(&${a}, &${b}, None)`,
+  slice:       ([a,b,c]) => `spork_slice_any(&${a}, &${b ?? 'Any::Num(0.0)'}, ${c ? `Some(&${c})` : 'None'})`,   // array (copia, índices como JS) o texto; xs.slice() sin argumentos = copia
   reverse:     ([a])     => `spork_reverse(&${a})`,
   to_hex:      ([a])     => `spork_to_hex(&${a})`,
   from_hex:    ([a])     => `spork_from_hex(&${a})`,
@@ -5314,6 +5371,10 @@ function emitPure(node: any, ctx: RustCtx, depth: number): { code: string; type:
       return { code: rustIdent(node.name), type: t };
     }
     case 'PropAccess': {
+      if (node.object?.type === 'Identifier' && node.object.name === 'Math' && !ctx.isDeclared('Math')) {   // Math.PI y compañía como f64 puro
+        const MC: Record<string, string> = { PI: 'PI', E: 'E', LN2: 'LN_2', LN10: 'LN_10', LOG2E: 'LOG2_E', LOG10E: 'LOG10_E', SQRT2: 'SQRT_2', SQRT1_2: 'FRAC_1_SQRT_2' };
+        if (MC[node.prop]) return { code: `std::f64::consts::${MC[node.prop]}`, type: 'f64' };
+      }
       if ((node.prop === 'len' || node.prop === 'length') && (isNatVec(node.object, ctx) || isNatMat(node.object, ctx))) return { code: `(${rustIdent(node.object.name)}.len() as f64)`, type: 'f64' };
       if ((node.prop === 'len' || node.prop === 'length') && nstrOf(node.object, ctx)) return { code: `${rustIdent(node.object.name)}.len_f64()`, type: 'f64' };
       if ((node.prop === 'len' || node.prop === 'length') && nsaOf(node.object, ctx)) return { code: `(${rustIdent(node.object.name)}.borrow().len() as f64)`, type: 'f64' };

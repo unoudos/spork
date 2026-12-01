@@ -32,7 +32,7 @@ export interface NumPlan {
   usedGlobals: Set<string>;            // globals que tocan las funciones emitidas
 }
 
-interface Env { fn: any; fi: { params: NumTy[]; locals: Map<string, NumTy> }; inf: InferResult; numFns: Set<string>; used: Set<string>; funcs: Map<string, any>; locals: Set<string>; params: Map<string, NumTy>; vecWrites: Set<string> }
+interface Env { fn: any; fi: { params: NumTy[]; locals: Map<string, NumTy> }; inf: InferResult; numFns: Set<string>; used: Set<string>; funcs: Map<string, any>; locals: Set<string>; params: Map<string, NumTy>; vecWrites: Set<string>; cache: Set<string>; reads: Set<string>; writes: Set<string>; hasCall: boolean }
 
 function varTy(name: string, env: Env): { kind: 'param' | 'local' | 'global'; t: NumTy } | null {
   if (env.params.has(name)) {
@@ -56,7 +56,7 @@ function ne(e: any, env: Env): string {
       if (e.name === 'Infinity' && !varTy('Infinity', env)) return 'f64::INFINITY';
       const v = varTy(e.name, env);
       if (!v || v.t !== 'f64') return uns(`'${e.name}' no es f64`);
-      if (v.kind === 'global') { env.used.add(e.name); return `${gname(e.name)}.with(|__g| __g.get())`; }
+      if (v.kind === 'global') { env.used.add(e.name); env.reads.add(e.name); if (env.cache.has(e.name)) return `__c_${rid(e.name)}`; return `${gname(e.name)}.with(|__g| __g.get())`; }
       return rid(e.name);
     }
     case 'BinaryOp': {
@@ -79,7 +79,7 @@ function ne(e: any, env: Env): string {
       if (e.prop === 'length' && e.object?.type === 'Identifier') {
         const v = varTy(e.object.name, env);
         if (!v || !isVecT(v.t)) return uns('length de algo que no es array tipado');
-        if (v.kind === 'global') { env.used.add(e.object.name); return `${gname(e.object.name)}.with(|__g| __g.borrow().len() as f64)`; }
+        if (v.kind === 'global') { env.used.add(e.object.name); env.reads.add(e.object.name); if (env.cache.has(e.object.name)) return `(__c_${rid(e.object.name)}.len() as f64)`; return `${gname(e.object.name)}.with(|__g| __g.borrow().len() as f64)`; }
         return `(${rid(e.object.name)}.len() as f64)`;
       }
       return uns('propiedad ' + e.prop);
@@ -88,7 +88,7 @@ function ne(e: any, env: Env): string {
       if (e.object?.type !== 'Identifier') return uns('índice sobre expresión');
       const v = varTy(e.object.name, env);
       if (!v || !isVecT(v.t)) return uns('índice sobre algo que no es array tipado');
-      if (v.kind === 'global') { env.used.add(e.object.name); return `${gname(e.object.name)}.with(|__g| __g.borrow().get(${ixKey(e.key, env)}).map(|__v| *__v as f64).unwrap_or(f64::NAN))`; }
+      if (v.kind === 'global') { env.used.add(e.object.name); env.reads.add(e.object.name); if (env.cache.has(e.object.name)) return `__c_${rid(e.object.name)}.get(${ixKey(e.key, env)}).map(|__v| *__v as f64).unwrap_or(f64::NAN)`; return `${gname(e.object.name)}.with(|__g| __g.borrow().get(${ixKey(e.key, env)}).map(|__v| *__v as f64).unwrap_or(f64::NAN))`; }
       return `${rid(e.object.name)}.get(${ixKey(e.key, env)}).map(|__v| *__v as f64).unwrap_or(f64::NAN)`;
     }
     case 'Call': {
@@ -115,6 +115,7 @@ function ne(e: any, env: Env): string {
 }
 
 function callUser(e: any, env: Env): string {
+  env.hasCall = true;
   const callee = env.funcs.get(e.name);
   const args = (e.args ?? []).map((a: any) => {
     if (a?.type === 'Identifier') {
@@ -155,7 +156,7 @@ function vecWriteTo(name: string, key: any, val: any, env: Env, pad: string): st
   const T = elemOf(v.t);
   const conv = T === 'u8' ? `__u8(__v)` : `__v as ${T}`;
   if (v.kind === 'param') return uns('escritura en parámetro array');
-  if (v.kind === 'global') { env.used.add(name); return `${pad}{ let __v = ${ne(val, env)}; let __i = ${ixKey(key, env)}; ${gname(name)}.with(|__g| { if let Some(__s) = __g.borrow_mut().get_mut(__i) { *__s = ${conv}; } }); }`; }
+  if (v.kind === 'global') { env.used.add(name); env.writes.add(name); return `${pad}{ let __v = ${ne(val, env)}; let __i = ${ixKey(key, env)}; ${gname(name)}.with(|__g| { if let Some(__s) = __g.borrow_mut().get_mut(__i) { *__s = ${conv}; } }); }`; }
   return `${pad}{ let __v = ${ne(val, env)}; let __i = ${ixKey(key, env)}; if let Some(__s) = ${rid(name)}.get_mut(__i) { *__s = ${conv}; } }`;
 }
 
@@ -175,18 +176,18 @@ function stmt(s: any, env: Env, pad: string): string[] {
         } else if (val?.type === 'Identifier' && varTy(val.name, env)?.kind === 'local' && varTy(val.name, env)!.t === v.t) {
           init = `std::mem::take(&mut ${rid(val.name)})`;   // movimiento (el local origen queda vacío)
         } else return uns('asignación de array no soportada');
-        if (v.kind === 'global') { env.used.add(s.name); return [`${pad}{ let __nv = ${init}; ${gname(s.name)}.with(|__g| *__g.borrow_mut() = __nv); }`]; }
+        if (v.kind === 'global') { env.used.add(s.name); env.writes.add(s.name); return [`${pad}{ let __nv = ${init}; ${gname(s.name)}.with(|__g| *__g.borrow_mut() = __nv); }`]; }
         return [`${pad}${rid(s.name)} = ${init};`];
       }
       if (v.t !== 'f64') return uns('asignación a variable no f64');
-      if (v.kind === 'global') { env.used.add(s.name); return [`${pad}{ let __nv = ${ne(s.value, env)}; ${gname(s.name)}.with(|__g| __g.set(__nv)); }`]; }
+      if (v.kind === 'global') { env.used.add(s.name); env.writes.add(s.name); return [`${pad}{ let __nv = ${ne(s.value, env)}; ${gname(s.name)}.with(|__g| __g.set(__nv)); }`]; }
       return [`${pad}${rid(s.name)} = ${ne(s.value, env)};`];
     }
     case 'CompoundAssign': {
       const v = varTy(s.name, env);
       if (!v || v.t !== 'f64' || !['+=', '-=', '*=', '/=', '%='].includes(s.op)) return uns('compound');
       const op = s.op.slice(0, -1);
-      if (v.kind === 'global') { env.used.add(s.name); return [`${pad}{ let __r = ${ne(s.value, env)}; ${gname(s.name)}.with(|__g| __g.set(__g.get() ${op} __r)); }`]; }
+      if (v.kind === 'global') { env.used.add(s.name); env.writes.add(s.name); return [`${pad}{ let __r = ${ne(s.value, env)}; ${gname(s.name)}.with(|__g| __g.set(__g.get() ${op} __r)); }`]; }
       return [`${pad}${rid(s.name)} = ${rid(s.name)} ${op} (${ne(s.value, env)});`];
     }
     case 'IndexAssign': {
@@ -210,7 +211,7 @@ function stmt(s: any, env: Env, pad: string): string[] {
       if (!v || v.kind === 'param' || v.t !== 'f64') return uns('variable de bucle');
       const extra = r.op === '..' ? 1 : 0;   // `a..b` incluye b, `a...b` lo excluye (igual que el emisor genérico)
       const id = rid(s.var), f = `__f${pad.length}`, t = `__t${pad.length}`;
-      const asg = v.kind === 'global' ? (env.used.add(s.var), `${gname(s.var)}.with(|__g| __g.set(__x));`) : `${id} = __x;`;
+      const asg = v.kind === 'global' ? (env.used.add(s.var), env.writes.add(s.var), `${gname(s.var)}.with(|__g| __g.set(__x));`) : `${id} = __x;`;
       return [`${pad}{ let ${f}: i64 = (${ne(r.from, env)}) as i64; let ${t}: i64 = (${ne(r.to, env)}) as i64;`,
         `${pad}  let __dir: i64 = if ${f} <= ${t} { 1 } else { -1 }; let __end: i64 = if ${f} <= ${t} { ${t} + ${extra} } else { ${t} - ${extra} };`,
         `${pad}  for __k in 0..(__end - ${f}).abs() {`, `${pad}    let __x = (${f} + __dir * __k) as f64; ${asg}`, ...body(s.body, env, pad + '    '), `${pad}  } }`];
@@ -236,7 +237,7 @@ function vecMethod(s: any, v: { kind: string; t: NumTy }, env: Env, pad: string)
   const name = s.object.name, T = elemOf(v.t);
   if (v.kind === 'param') uns('método de escritura sobre parámetro');
   const withVec = (inner: (x: string) => string) => {
-    if (v.kind === 'global') { env.used.add(name); return `${gname(name)}.with(|__g| { let mut __x = __g.borrow_mut(); ${inner('__x')} })`; }
+    if (v.kind === 'global') { env.used.add(name); env.writes.add(name); return `${gname(name)}.with(|__g| { let mut __x = __g.borrow_mut(); ${inner('__x')} })`; }
     return `{ let mut __x = &mut ${rid(name)}; ${inner('__x')} }`;
   };
   switch (s.name) {
@@ -264,12 +265,20 @@ function vecMethod(s: any, v: { kind: string; t: NumTy }, env: Env, pad: string)
 const STMT_TYPES = new Set(['Assign','LocalVar','CompoundAssign','IndexAssign','IfStatement','WhileLoop','ForLoop','Return','Break','Continue','GlobalDecl']);
 
 function emitFn(f: any, inf: InferResult, numFns: Set<string>, funcs: Map<string, any>, used: Set<string>): string {
+  // pasada 1 sin caché: descubre qué globals lee/escribe y si llama a otras funciones
+  const probe = { reads: new Set<string>(), writes: new Set<string>(), hasCall: false };
+  emitFn2(f, inf, numFns, funcs, new Set(), new Set(), probe);
+  const cache = probe.hasCall ? new Set<string>() : new Set([...probe.reads].filter(n => !probe.writes.has(n)));
+  return emitFn2(f, inf, numFns, funcs, used, cache, probe);
+}
+
+function emitFn2(f: any, inf: InferResult, numFns: Set<string>, funcs: Map<string, any>, used: Set<string>, cache: Set<string>, probe: { reads: Set<string>; writes: Set<string>; hasCall: boolean }): string {
   if ((f.decorators ?? []).includes('@memo')) uns('@memo: lo gestiona el emisor general (caché)');
   const fi = inf.funcs.get(f.name)!;
   const params = new Map<string, NumTy>();
   (f.params ?? []).forEach((p: any, i: number) => { if (p.splat || p.kwargs || p.defaultValue) uns('parámetros especiales'); params.set(p.name, fi.params[i]); });
   for (const [n, t] of params) if (t === 'dyn') { /* parámetro sin uso numérico claro */ uns(`parámetro '${n}' no tipable`); }
-  const env: Env = { fn: f, fi, inf, numFns, used, funcs, locals: new Set(), params, vecWrites: new Set() };
+  const env: Env = { fn: f, fi, inf, numFns, used, funcs, locals: new Set(), params, vecWrites: new Set(), cache, reads: probe.reads, writes: probe.writes, hasCall: false };
   for (const [n, t] of fi.locals) if (t === 'dyn' && !params.has(n)) uns(`local '${n}' dinámico`);
   // El último valor de la función es su retorno (retorno implícito)
   const stmts = [...(f.body ?? [])];
@@ -277,6 +286,7 @@ function emitFn(f: any, inf: InferResult, numFns: Set<string>, funcs: Map<string
   let tail = '';
   if (last && !STMT_TYPES.has(last.type) && !(last.type === 'Call' && (last.isMethod || !numFns.has(last.name)))) { stmts.pop(); tail = `    return Any::Num(${ne(last, env)});`; }
   const lines: string[] = [];
+  const pre: string[] = [];
   for (const p of f.params ?? []) {
     const t = params.get(p.name)!;
     if (t === 'f64') lines.push(`    let mut ${rid(p.name)}: f64 = spork_to_num(&${rid(p.name)});`);
@@ -288,7 +298,13 @@ function emitFn(f: any, inf: InferResult, numFns: Set<string>, funcs: Map<string
     if (inf.globals.has(n) && !fi.locals.has(n)) continue;
     lines.push(t === 'f64' ? `    let mut ${rid(n)}: f64 = 0.0;` : `    let mut ${rid(n)}: ${t} = Vec::new();`);
   }
-  lines.push(...body(stmts, env, '    '));
+  const bodyLines = body(stmts, env, '    ');
+  probe.hasCall = probe.hasCall || env.hasCall;
+  for (const n of cache) {
+    const t = inf.globals.get(n)!;
+    pre.push(t === 'f64' ? `    let __c_${rid(n)}: f64 = ${gname(n)}.with(|__g| __g.get());` : `    let __c_${rid(n)}: &Vec<${elemOf(t)}> = unsafe { &*${gname(n)}.with(|__g| __g.as_ptr()) };`);
+  }
+  lines.push(...pre, ...bodyLines);
   if (tail) lines.push(tail);
   lines.push('    Any::Nil');
   const sig = (f.params ?? []).map((p: any) => `${rid(p.name)}: Any`).join(', ');
