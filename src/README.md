@@ -5,7 +5,7 @@ Une las antiguas `src2/` (CLI y targets) y `src-web/` (núcleo sin Bun).
 ```
 src/
   core/        núcleo sin Bun (lexer, parser, checker, emitter_js/web, prelude_*, diagnostics, formatter…). Un único código
-               para Bun, navegador y vspk. host.ts es su único acoplamiento con el entorno.
+               para Bun, navegador y spkui. host.ts es su único acoplamiento con el entorno.
   host_bun.ts  Host del núcleo para Bun (fs, path, Bun.Transpiler)        ┐ los registra spork.ts (y test.ts, worker.ts, sketch.ts…)
   assets_bun.ts assets que el núcleo incrusta (spork.js/css, Chart.js)     ┘ antes de cargar core/
   spork.ts     CLI (`spork run`, `--print-html`, …) y spork_rs/kt/wasi/zero, emitter_rs/kt/gui_*, worker.ts, sketch.ts (versión Bun)
@@ -17,12 +17,12 @@ Nota: `sketch.ts` existe dos veces a propósito: `core/sketch.ts` (web, síncron
 ## Scripts (solo Bun; `bun install` una vez para esbuild)
 | comando | qué hace |
 |---|---|
-| `bun run build:core` | `core/` → `dist/core/sporkc.core.js` (vspk y Android) y `dist/core/sporkc.js` (modo Brython) + `dist/core/libs` |
+| `bun run build:core` | `core/` → `dist/core/sporkc.core.js` (spkui y Android) y `dist/core/sporkc.js` (modo Brython) + `dist/core/libs` |
 | `bun run build:cli` | `bun build spork.ts --outfile ../run/src/sporkc.js --target=bun --minify` (el que lleva `spork.exe`; después `cargo build --release` en `run/`) |
-| `bun run sync:vspk` | copia `sporkc.core.js` a `../vspk/src/web/` y a los assets de `vspk-android` (después recompilar vspk) |
+| `bun run sync:spkui` | copia `sporkc.core.js` a `../spkui/src/web/` y a los assets de `spkui-android` (después recompilar spkui) |
 | `bun run build` | los tres anteriores en orden |
 | `bun run test` / `test:targets` | `test.ts <carpeta>` y `test_targets.ts` |
-| `bun tests/web/test-*.mjs` | pruebas del núcleo en navegador simulado (usan `dist/`; jsdom viene de `../vspk-android/tools`) |
+| `bun tests/web/test-*.mjs` | pruebas del núcleo en navegador simulado (usan `dist/`; jsdom viene de `../spkui-android/tools`) |
 | `bun scripts/htx-page.mjs app.htx` | plantilla de página para un `.htx` |
 
 ---
@@ -46,7 +46,7 @@ Núcleo (7 ficheros) + tus módulos de target y soporte:
 | `rust_libs.ts` + `libs/rust/runtime.rs`, `prelude.rs` | los `.rs` se importan como texto (también dentro de un `bun build --compile`) y se copian a `rust_out/src/` solo cuando el target es Rust/WASI; una carpeta `libs/rust/` junto al `.spk` tiene prioridad |
 | `worker.ts` | cabecera `#@worker`: un `.htx`/`.spk` que se compila a un Web Worker (`assets/<nombre>.worker.js`, archivo real). Ver «Workers» abajo. Ejemplo: `examples/pi_worker.htx` + `examples/pi_demo.spk` |
 | `import_spec.ts` | `import "cdn=…"` / `import "js=…"`: librerías JS externas en páginas y workers (ver sección «Librerías JavaScript») |
-| `spork_zero.ts` + `libs/assets/pixi.min.js` | `import "pixi"`: juegos/gráficos con la API de PixiJS 8 tal cual (todo `PIXI.*` es global; `Application()` sale como `new Application()`). Pixi va incrustado en el HTML; los assets son archivos reales junto al .spk. Funciona con `spork run`, `spork web`, vspk y `#@rs`. Ejemplo: `examples/pixi_demo.spk` |
+| `spork_zero.ts` + `libs/assets/pixi.min.js` | `import "pixi"`: juegos/gráficos con la API de PixiJS 8 tal cual (todo `PIXI.*` es global; `Application()` sale como `new Application()`). Pixi va incrustado en el HTML; los assets son archivos reales junto al .spk. Funciona con `spork run`, `spork web`, spkui y `#@rs`. Ejemplo: `examples/pixi_demo.spk` |
 | `sketch.ts` + `libs/q5.spk`, `libs/three.spk`, `libs/p5sound.spk` | sketches de navegador sin `app`/`page`: `import "q5"` (setup/draw al estilo p5), `import "three"` (setup/draw(delta), scene/camera/renderer globales), `import "p5sound"` (sound_load/sound_play/beep/mic_*). Independiente de Pixi. q5 y three cargan su JS desde jsdelivr (necesitan conexión). Ejemplos: `examples/q5_demo.spk`, `three_demo.spk` |
 | `formatter.ts` | formateador (aún sin comando en el CLI) |
 
@@ -54,13 +54,13 @@ Núcleo (7 ficheros) + tus módulos de target y soporte:
 Los 3 restantes son del oráculo: range_ops_2 (usa `..` donde el EXPECT espera `...`), matrices_complejos (0.927295 vs ~0.9273), math_prelude (EXPECT desfasado).
 
 ## Spork visual (web y PWA)
-`spork run web app.spk` (también `spork web` y `spork watch`) genera `app.html` junto al fuente y lo sirve en el primer puerto libre desde 3001 con live-reload al guardar el `.spk`; imprime `Servidor en http://localhost:PUERTO` y no abre nada salvo con `--open` (`--port=N` fija el puerto). `spork run app.spk` / `spork run gui app.spk` abre una ventana de Chrome; `--vspk` fuerza `vspk.exe`.
-`spork run app.spk` con un bloque `app`/`page`: abre la ventana con `vspk.exe` (junto al ejecutable o en el PATH); si no está, Chrome en modo `--app`; si tampoco, el navegador.
+`spork run web app.spk` (también `spork web` y `spork watch`) genera `app.html` junto al fuente y lo sirve en el primer puerto libre desde 3001 con live-reload al guardar el `.spk`; imprime `Servidor en http://localhost:PUERTO` y no abre nada salvo con `--open` (`--port=N` fija el puerto). `spork run app.spk` / `spork run gui app.spk` abre una ventana de Chrome; `--spkui` fuerza `spkui.exe`.
+`spork run app.spk` con un bloque `app`/`page`: abre la ventana con `spkui.exe` (junto al ejecutable o en el PATH); si no está, Chrome en modo `--app`; si tampoco, el navegador.
 Con la cabecera `#@pwa` genera `app_pwa/` (index.html, manifest.json, sw.js, icon.png), la sirve en localhost y la abre (instalable desde el navegador).
 - Estado: `state { n = 0 }`; en handlers `n = n + 1` repinta (arrays/objetos también: `items.push(x)`). Hijos de texto: `p { "hola #{nombre}" }`.
 - La UI sale como `data-spork-*` + clases `sz-*` y se ejecuta con tu `spork.js`/`spork.css` incrustados (offline, sin CDN). Las expresiones se pasan al intérprete de spork.js; los handlers se compilan con `emitter_js` a funciones `__hN(...)` que repintan al terminar. Sin `index` en `for` (spork.js no lo tiene).
 - Backend: `bun { export function f(a) {...} }` y `python { def g(x): ... }` → se llaman con `await $backend.f(1)`; generan `app.backend.ts` junto al fuente (servidor WebSocket solo en 127.0.0.1 y solo desde localhost).
-- Para vspk: `spork --print-html app.spk` (HTML por stdout, puerto WS provisional 59999) y `spork --run-ws app.spk` (sidecar; imprime `WS_PORT=n`, o `WS_PORT=0` sin backend).
+- Para spkui: `spork --print-html app.spk` (HTML por stdout, puerto WS provisional 59999) y `spork --run-ws app.spk` (sidecar; imprime `WS_PORT=n`, o `WS_PORT=0` sin backend).
 - Ejemplo: `examples/demo_web.spk`.
 
 `spork run` deja `archivo.ts` junto al fuente. Cabeceras: `#@worker` → ./worker, `#@kt` → ./spork_kt, `#@rs` → ./spork_rs, `#@wasi` → ./spork_wasi (módulos tuyos, no incluidos).
@@ -96,7 +96,7 @@ Un fuente con la cabecera `#@worker` no se ejecuta en Bun ni abre ventana: se co
 #@worker                              # calc.htx
 on_message(fn(m) { send(m * 2) })     # send(x) y on_message(fn) hablan con la página; print() sale por la consola de la página
 ```
-Desde una app visual (`import "web"`), con ruta **literal** (el compilador la busca y genera el worker al compilar la app, en `run`, `web`, `--print-html` y vspk):
+Desde una app visual (`import "web"`), con ruta **literal** (el compilador la busca y genera el worker al compilar la app, en `run`, `web`, `--print-html` y spkui):
 ```
 val w = worker("calc.htx")            # → new Worker("assets/calc.worker.js")
 w.on_message(fn(r) { print r })       # recibe lo que el worker manda con send()
@@ -108,7 +108,7 @@ w.close()                             # terminate()
 - `import "https://…"` dentro de un worker → `importScripts(...)` al principio (síncrono). Úsalo con `js { }` (p. ej. `js { new ML.RandomForestClassifier() }`).
 - Error de compilación en un worker: `input()`, `download()`, `html{}`, y `document`/`window`/`localStorage` dentro de `js{}`.
 - `spork run calc.htx` (con `#@worker`): compila y lo prueba en consola con un `Worker` de Bun; cada línea de stdin es un mensaje (si es JSON se manda ya convertido), `send()` se ve como `◂ valor`, y termina solo cuando el worker queda ocioso (`--timeout=ms` opcional). Ahí no existe `importScripts`.
-- vspk sirve la página por `http://127.0.0.1` con su servidor de assets, así que `assets/x.worker.js` carga bien; en `file://` Chrome no deja crear workers.
+- spkui sirve la página por `http://127.0.0.1` con su servidor de assets, así que `assets/x.worker.js` carga bien; en `file://` Chrome no deja crear workers.
 - `import "x.js"` en un worker también es `importScripts`, relativo al worker (o sea a `assets/`).
 - SSTV: `examples/sstv_worker.htx` (decodificador + espectrograma en el worker) y `examples/sstv_w.spk` (tu `sstv.spk` hablando con él). El DSP de `sstv.spk` (bloque `DSP-START/END`) se extrae a `examples/assets/sstv_dsp.js` con `bun examples/extract_dsp.ts examples/sstv.spk examples/assets/sstv_dsp.js`; la página y el worker lo cargan los dos.
 - `worker("x.wasm")` (desde la página): un worker genérico (`assets/spork.wasm.worker.js`, lo escribe el compilador) carga `x.wasm` y `x.wasm.json` (los dos los genera `spork run x.spk` con `#@rs` en la cabecera, junto al `.spk`) y se llama con `await w.call("suma", 2, 3)` (promesa). i64/u64 ↔ Number, `str` → string, `float_array` → Float64Array. Misma convención que el `x.wasm.js` de wasmc{}; solo valen las funciones exportadas con todos los tipos anotados. Limitación de wasmc{}: los arrays y strings solo salen del wasm, no entran como parámetro. `call(f, …)` del prelude web sigue llamando a `f(…)` si `f` es una función.
@@ -146,7 +146,7 @@ Notas: `noOOB: true` es necesario (con pocos árboles la librería falla en el c
 # Núcleo en el navegador (antes README de src-web)
 
 - `core/` — compilador de apps visuales SIN Bun (`host.ts` = único acoplamiento). `bun run build:core` → `dist/core/sporkc.core.js` (global `SporkCore`).
-Android: assets/spork/sporkc.core.js + bootstrap.html (SporkCore.createCompiler(host)); ruta /__sporkc.core.js en VspkServer.kt. Copias: *.bak_shim / *.bak_core.
+Android: assets/spork/sporkc.core.js + bootstrap.html (SporkCore.createCompiler(host)); ruta /__sporkc.core.js en SpkuiServer.kt. Copias: *.bak_shim / *.bak_core.
 
 ## Modo Brython (sporkc.js)
 `dist/core/sporkc.js` (342 KB, ~gzip abajo): `<script src="sporkc.js"></script>` + `<script type="text/spork">…</script>` (o `src="x.spk"`, requiere http).
@@ -164,4 +164,4 @@ Copias anteriores: `../old/src2_bak_pre_core/` y las carpetas `src2/` y `src-web
 - Prueba del cargador: `node test-wasm.mjs`.
 
 ## `window` — ventanas con widgets sin HTML (`core/window.ts`)
-Azúcar sobre la capa `ui` de vspk (vocabulario común en `../vspk/ui/UI.md`): un bloque `window "Título", ancho, alto { … }` con las mismas etiquetas que los bindings de C/Python/Go…, y el resto del fichero es Spork normal que corre en la página (`ui.on(id, fn)`, `ui.set`, `ui.every`, `ui.plot_data`…). Se enruta como los sketches (`compileVisual` → `compileWindow`); `isVisual` lo detecta. `ui.js` va incrustado en la página (`libs/assets/ui.js`, copia de `../vspk/ui/ui.js`: si lo cambias, copia en los dos sitios). Ejemplos: `../vspk/ui/spork/ui_contador.spk` y `ui_frecuencias.spk`. Pruebas: `bun spork.ts run ../vspk/ui/spork/ui_frecuencias.spk`.
+Azúcar sobre la capa `ui` de spkui (vocabulario común en `../spkui/ui/UI.md`): un bloque `window "Título", ancho, alto { … }` con las mismas etiquetas que los bindings de C/Python/Go…, y el resto del fichero es Spork normal que corre en la página (`ui.on(id, fn)`, `ui.set`, `ui.every`, `ui.plot_data`…). Se enruta como los sketches (`compileVisual` → `compileWindow`); `isVisual` lo detecta. `ui.js` va incrustado en la página (`libs/assets/ui.js`, copia de `../spkui/ui/ui.js`: si lo cambias, copia en los dos sitios). Ejemplos: `../spkui/ui/spork/ui_contador.spk` y `ui_frecuencias.spk`. Pruebas: `bun spork.ts run ../spkui/ui/spork/ui_frecuencias.spk`.

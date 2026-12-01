@@ -907,7 +907,7 @@ export function emitRust(ast: Node, opts?: { strict?: boolean; cwd?: string; fav
           }
           stmts.push(`    let mut __spawn_cmd = std::process::Command::new(__spawn_argv.get(0).cloned().unwrap_or_default());`);
           stmts.push(`    if __spawn_argv.len() > 1 { __spawn_cmd.args(&__spawn_argv[1..]); }`);
-          stmts.push(`    let __dll_done = spork_vspk_dll_spawn(&__spawn_argv); let __dll_b = __dll_done.clone(); let __dll_w = __dll_done.clone();`);
+          stmts.push(`    let __dll_done = spork_spkui_dll_spawn(&__spawn_argv); let __dll_b = __dll_done.clone(); let __dll_w = __dll_done.clone();`);
           stmts.push(`    let __spawn_child  = std::rc::Rc::new(std::cell::RefCell::new(if __dll_done.is_some() { None } else { __spawn_cmd.spawn().ok() }));`);
           stmts.push(`    let __spawn_child2 = __spawn_child.clone();`);
           stmts.push(`    let __spawn_child3 = __spawn_child.clone();`);
@@ -948,7 +948,7 @@ export function emitRust(ast: Node, opts?: { strict?: boolean; cwd?: string; fav
         // El bloque es el equivalente al `start(ctrl)` de ReadableStream;
         // ctrl.enqueue(texto) empuja un mensaje crudo al cliente, y panickea
         // si el cliente ya se desconectó (el try/catch de Spork lo atrapa,
-        // así _push_sse() en vspk.spk puede seguir descartando clientes
+        // así _push_sse() en spkui.spk puede seguir descartando clientes
         // muertos sin cambios en su lógica).
         if (spkFn === 'sse') {
           const pathArg  = args[0];
@@ -1122,20 +1122,20 @@ export function emitRust(ast: Node, opts?: { strict?: boolean; cwd?: string; fav
   const needsAsync = ctx.usesAsync;
   const mainBody   = stmts.join('\n');
 
-  // ── Favicon embebido para vspk_bridge ────────────────────────────────────
-  // Si el .spk usa vspk.bridge_start y el caller pasa faviconSrcRelPath,
+  // ── Favicon embebido para spkui_bridge ────────────────────────────────────
+  // Si el .spk usa spkui.bridge_start y el caller pasa faviconSrcRelPath,
   // inyectamos include_bytes! + set_favicon igual que emitter_gui_rs.ts
   // hace con ICON_BYTES. El caller copia favicon.ico a src/ y pasa la ruta
   // relativa a src/ (normalmente "favicon.ico").
-  const usesBridge   = mainBody.includes('spork_vspk_bridge_start');
+  const usesBridge   = mainBody.includes('spork_spkui_bridge_start');
   const faviconPath  = opts?.faviconSrcRelPath;
   const faviconStatic = (usesBridge && faviconPath)
     ? `const FAVICON_BYTES: &[u8] = include_bytes!(${JSON.stringify(faviconPath)});`
     : '';
   const patchedMainBody = (usesBridge && faviconPath)
     ? mainBody.replace(
-        'spork_vspk_bridge_start(',
-        'spork_vspk_bridge_set_favicon(FAVICON_BYTES);\n    spork_vspk_bridge_start('
+        'spork_spkui_bridge_start(',
+        'spork_spkui_bridge_set_favicon(FAVICON_BYTES);\n    spork_spkui_bridge_start('
       )
     : mainBody;
   // ─────────────────────────────────────────────────────────────────────────
@@ -1870,18 +1870,18 @@ class RustCtx {
     const MAP: Record<string, string> = {
     };
     if (MAP[path]) return MAP[path];
-    // "vspk" (y cualquier librería .spk resuelta por resolveImportsRs en
+    // "spkui" (y cualquier librería .spk resuelta por resolveImportsRs en
     // spork_rs.ts) ya llega acá con su contenido INLINEADO en el source
-    // antes de parsear — el statement `import "vspk"` que sigue viendo el
+    // antes de parsear — el statement `import "spkui"` que sigue viendo el
     // emitter es solo el residuo textual, no un import real sin resolver.
-    // Avisar "ignorado en target Rust" acá es directamente falso: vspk SÍ
+    // Avisar "ignorado en target Rust" acá es directamente falso: spkui SÍ
     // se usa (sus funciones ya están compiladas en el mismo archivo) — el
-    // warning salía SIEMPRE en todo programa Rust nativo que usa vspk,
+    // warning salía SIEMPRE en todo programa Rust nativo que usa spkui,
     // incluso cuando todo funciona, confundiendo con un import real roto.
-    // Se acepta tanto "vspk" como "vspk.spk" (con extensión) porque
+    // Se acepta tanto "spkui" como "spkui.spk" (con extensión) porque
     // resolveImportsRs puede dejar el path con o sin .spk según cómo lo
-    // escriba el usuario en su import "vspk.spk".
-    if (path.replace(/\.spk$/, '') === 'vspk') return null;
+    // escriba el usuario en su import "spkui.spk".
+    if (path.replace(/\.spk$/, '') === 'spkui' || path.replace(/\.spk$/, '') === 'vspk') return null;
     // "web" / "gui": marcadores históricos de app visual (no hay nada que importar en Rust de consola): sin aviso.
     // "sqlite" también llega inlineado (libs/sqlite.spk) y activa la feature rusqlite: tampoco es un import ignorado.
     if (/^(web|gui|sqlite)$/.test(path.replace(/\.spk$/, ''))) return null;
@@ -3211,7 +3211,7 @@ function emitExpr(node: Node, ctx: RustCtx, depth = 0): string {
 
     case 'BeginRescue': {
       // try/catch usado como valor (ej. `let data = try { ... } else {
-      // nil }`, que yo mismo metí en vspk_rust.spk). Antes caía al default,
+      // nil }`, que yo mismo metí en spkui_rust.spk). Antes caía al default,
       // igual que IfStatement.
       return emitBeginRescueExpr(n, ctx, depth);
     }
@@ -4201,7 +4201,7 @@ function emitMethodCall(obj: string, method: string, args: string[], ctx: RustCt
     keys:      (o, [])      => `spork_keys(&${o})`,
     values:    (o, [])      => `spork_values(&${o})`,
     has_key:   (o, [k])     => `spork_has_key_q(&${o}, &${k})`,
-    // `has` es un alias que vspk.spk usa (_callbacks.has(id), _events.has(name))
+    // `has` es un alias que spkui.spk usa (_callbacks.has(id), _events.has(name))
     // — sin esta entrada caía al mismo fallback dinámico que "entries" (ver
     // comentario ahí): spork_prop buscaba una clave literal "has" en el
     // hash, nunca la encontraba, daba Nil, y _callbacks[msg.id]() JAMÁS se
@@ -4674,11 +4674,11 @@ export const RUST_PRELUDE_MAP: Record<string, (args: string[]) => string> = {
   file_exists: ([a])     => `spork_file_exists(&${a})`,
   sleep:       ([a])     => `{ spork_sleep(&${a}); Any::Nil }`,
 
-  // ── vspk native bridge (spk.* es solo top-level; estos son invocables
+  // ── spkui native bridge (spk.* es solo top-level; estos son invocables
   //    desde cualquier función, incluso anidada) ──────────────────────────
-  vspk_bridge_start:    ([a]) => `spork_vspk_bridge_start(&${a})`,
-  vspk_bridge_push_sse: ([a]) => `spork_vspk_bridge_push_sse(&${a})`,
-  vspk_bridge_poll:     ([])  => `spork_vspk_bridge_poll()`,
+  spkui_bridge_start:    ([a]) => `spork_spkui_bridge_start(&${a})`,
+  spkui_bridge_push_sse: ([a]) => `spork_spkui_bridge_push_sse(&${a})`,
+  spkui_bridge_poll:     ([])  => `spork_spkui_bridge_poll()`,
 
   // spawn() plano — spk.spawn solo funciona a nivel top-level; esta versión
   // sirve dentro de run()/funciones anidadas. Misma forma (wait/exited) que
@@ -4688,7 +4688,7 @@ export const RUST_PRELUDE_MAP: Record<string, (args: string[]) => string> = {
     `    let __spawn_argv: Vec<String> = spork_to_vec(&${arrCode}).iter().map(spork_to_str).collect();`,
     `    let mut __spawn_cmd = std::process::Command::new(__spawn_argv.get(0).cloned().unwrap_or_default());`,
     `    if __spawn_argv.len() > 1 { __spawn_cmd.args(&__spawn_argv[1..]); }`,
-    `    let __dll_done = spork_vspk_dll_spawn(&__spawn_argv); let __dll_b = __dll_done.clone(); let __dll_w = __dll_done.clone();`,
+    `    let __dll_done = spork_spkui_dll_spawn(&__spawn_argv); let __dll_b = __dll_done.clone(); let __dll_w = __dll_done.clone();`,
     `    let __spawn_child  = std::rc::Rc::new(std::cell::RefCell::new(if __dll_done.is_some() { None } else { __spawn_cmd.spawn().ok() }));`,
     `    let __spawn_child2 = __spawn_child.clone();`,
     `    let __spawn_child3 = __spawn_child.clone();`,
@@ -4877,8 +4877,8 @@ function emitFunctionDef(n: any, ctx: RustCtx, depth = 0): string {
   ctx.pushScope();
   fnParams.forEach((p: ParamDef) => ctx.declare(p.name));
   // Params y `let` locales de esta función sombrean globales homónimos.
-  // Bug real: hola.spk tiene `let msg = gui.state(...)` top-level y vspk.run()
-  // tiene `let msg = vspk_bridge_poll()` local; scanReads promovía `msg` a
+  // Bug real: hola.spk tiene `let msg = gui.state(...)` top-level y spkui.run()
+  // tiene `let msg = spkui_bridge_poll()` local; scanReads promovía `msg` a
   // global y el `let` local pisaba el global en cada vuelta del loop.
   ctx.shadowed = new Set(savedShadow);
   fnParams.forEach((p: ParamDef) => ctx.shadowed.add(p.name));

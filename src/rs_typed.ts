@@ -1572,5 +1572,5 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
     for (const [o, nn] of [...ren].sort((x, y) => y[0].length - x[0].length)) out = out.replace(new RegExp(`\\b${o}(_raw)?\\b`, 'g'), (_m, r) => nn + (r ?? ''));
   }
   if (WIDE) out = out.replace(/^(\/\/ Generado[^\n]*\n\n)/, '$1use ethnum::I256;\n\n');
-  return { diag: DIAG.slice(), anyLines: [...ANYL].sort((a, b) => a - b), code: out, errors, warnings, requiredCrates: [...(usesAny && /spork_vspk_bridge/.test(out) ? ['tiny_http'] : []), ...(WIDE ? ['ethnum'] : []), ...(usesHttp || /\bspork_(http_|fetch_)/.test(out) ? ['ureq'] : [])] };
+  return { diag: DIAG.slice(), anyLines: [...ANYL].sort((a, b) => a - b), code: out, errors, warnings, requiredCrates: [...(usesAny && /spork_spkui_bridge/.test(out) ? ['tiny_http'] : []), ...(WIDE ? ['ethnum'] : []), ...(usesHttp || /\bspork_(http_|fetch_)/.test(out) ? ['ureq'] : [])] };
 }

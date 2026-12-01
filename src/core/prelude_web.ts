@@ -72,12 +72,12 @@ export const WEB_RUNTIME = String.raw`const __spkWeb = (() => {
       return o;
     },
     // proc("assets/x.exe" | "x.py"): proceso hijo; habla por líneas. p.send(x) (texto tal cual; lo demás, JSON), p.on_message(fn(m)) por cada línea de stdout
-    // (JSON si lo es), p.on_exit(fn(codigo)), p.close(). stderr sale como error. En vspk lo lanza el propio vspk (nativo, sin Bun); si no, el backend (bun).
+    // (JSON si lo es), p.on_exit(fn(codigo)), p.close(). stderr sale como error. En spkui lo lanza el propio spkui (nativo, sin Bun); si no, el backend (bun).
     proc: p => {
-      const nat = window.__vspk && window.__vspk.invoke;
+      const nat = window.__spkui && window.__spkui.invoke;
       const T = nat ? {
-        open: f => window.__vspk.invoke('procOpen', { path: f }), send: (id, l) => window.__vspk.invoke('procSend', { id: id, line: l }), close: id => window.__vspk.invoke('procClose', { id: id }),
-        on: h => addEventListener('message', e => { const d = e.data; if (d && d.__vspk_proc) h({ pid: d.__vspk_proc, k: d.k, line: d.line, code: d.code }); }),
+        open: f => window.__spkui.invoke('procOpen', { path: f }), send: (id, l) => window.__spkui.invoke('procSend', { id: id, line: l }), close: id => window.__spkui.invoke('procClose', { id: id }),
+        on: h => addEventListener('message', e => { const d = e.data; if (d && d.__spkui_proc) h({ pid: d.__spkui_proc, k: d.k, line: d.line, code: d.code }); }),
       } : {
         open: f => $backend.spk_proc_open(f), send: (id, l) => $backend.spk_proc_send(id, l), close: id => $backend.spk_proc_close(id),
         on: h => { (window.__bkEv = window.__bkEv || []).push(m => { if (m.ev === 'proc') h(m); }); },
@@ -93,22 +93,22 @@ export const WEB_RUNTIME = String.raw`const __spkWeb = (() => {
       const q = T.open(String(p)).then(id => { o.pid = id; early.splice(0).forEach(ev); }, e => { W.err(String(e && e.message || e)); throw e; });
       return o;
     },
-    // serial("COM3", 9600): puerto serie (USB, Bluetooth SPP emparejado en Windows; en Android USB y Bluetooth, ver serial_ports()). Solo dentro de vspk.
+    // serial("COM3", 9600): puerto serie (USB, Bluetooth SPP emparejado en Windows; en Android USB y Bluetooth, ver serial_ports()). Solo dentro de spkui.
     // s.send(x) escribe una línea (x en texto tal cual; lo demás, JSON), s.write(x) escribe sin salto de línea, s.on_message(fn(linea)) por cada línea recibida
     // (JSON si lo es), s.on_close(fn), s.close(). Los errores salen como error de la página.
     serial: (port, baud) => {
-      if (!(window.__vspk && window.__vspk.invoke)) throw new Error('serial(): solo funciona dentro de vspk');
-      const inv = (c, a) => window.__vspk.invoke(c, a);
+      if (!(window.__spkui && window.__spkui.invoke)) throw new Error('serial(): solo funciona dentro de spkui');
+      const inv = (c, a) => window.__spkui.invoke(c, a);
       const o = { _h: null, _x: null, id: 0,
         send: x => { q.then(() => inv('serialWrite', { id: o.id, line: typeof x === 'string' ? x : JSON.stringify(x) })); return o; },
         write: x => { q.then(() => inv('serialWrite', { id: o.id, line: String(x), nl: false })); return o; },
         on_message: f => { o._h = f; return o; }, on_close: f => { o._x = f; return o; }, close: () => { q.then(() => inv('serialClose', { id: o.id })); } };
       const rf = () => { try { if (typeof Spork !== 'undefined' && Spork.refresh) Spork.refresh(); } catch {} };
-      const ev = d => { if (d.__vspk_serial !== o.id) return;
+      const ev = d => { if (d.__spkui_serial !== o.id) return;
         if (d.k === 'data') { let v = d.line; try { v = JSON.parse(d.line); } catch {} o._h && o._h(v); rf(); }
         else if (d.k === 'err') W.err(d.line); else if (d.k === 'close') { o._x && o._x(); rf(); } };
       const early = [];
-      addEventListener('message', e => { const d = e.data; if (d && d.__vspk_serial) { o.id ? ev(d) : early.push(d); } });
+      addEventListener('message', e => { const d = e.data; if (d && d.__spkui_serial) { o.id ? ev(d) : early.push(d); } });
       const q = inv('serialOpen', { port: String(port), baud: Number(baud) || 9600 }).then(id => { o.id = id; early.splice(0).forEach(ev); }, e => { W.err(String(e && e.message || e)); throw e; });
       return o;
     },
@@ -150,33 +150,33 @@ export const WEB_RUNTIME = String.raw`const __spkWeb = (() => {
 
 const lastSeg = (a: string) => `String(${a}).split("/").pop()`;
 /** Expresión JS (función) que reescribe una URL http(s) para que pase por un proxy sin CORS: en el APK (SporkBridge) `/proxy?url=` lo atiende MainActivity
- *  (OkHttp); en vspk `spk://proxy/` → `/proxy?url=` lo reescribe vspk en el HTML; en un navegador normal la deja igual. */
-const VSPK_URL = `((__x) => /^https?:/i.test(__x) ? ((window.SporkBridge || window.__spkProxy) ? '/proxy?url=' + encodeURIComponent(__x) : window.__vspk ? 'spk://proxy/' + encodeURIComponent(__x) : __x) : __x)`;
+ *  (OkHttp); en spkui `spk://proxy/` → `/proxy?url=` lo reescribe spkui en el HTML; en un navegador normal la deja igual. */
+const SPKUI_URL = `((__x) => /^https?:/i.test(__x) ? ((window.SporkBridge || window.__spkProxy) ? '/proxy?url=' + encodeURIComponent(__x) : window.__spkui ? 'spk://proxy/' + encodeURIComponent(__x) : __x) : __x)`;
 
 // ── Versiones de navegador ──────────────────────────────────────────────────────────
 const WEB_OVERRIDES: Record<string, Fn> = {
-  // http_get en el navegador: en el APK (target kt) usa el puente nativo SporkBridge (OkHttp, sin CORS); dentro de vspk (window.__vspk) las URL http(s) pasan por su proxy sin CORS (`spk://proxy/` → `/proxy?url=`, lo reescribe vspk
+  // http_get en el navegador: en el APK (target kt) usa el puente nativo SporkBridge (OkHttp, sin CORS); dentro de spkui (window.__spkui) las URL http(s) pasan por su proxy sin CORS (`spk://proxy/` → `/proxy?url=`, lo reescribe spkui
   // en el HTML); en un navegador normal, fetch directo (sujeto a CORS).
-  "http_get": ([url, hdrs]) => `(await (async (__u) => { if (window.SporkBridge) { const __b = String(window.SporkBridge.httpGet(__u)); if (__b.startsWith('__ERR__:')) throw new Error(__b.slice(8)); return __b; } const __r = await fetch(/^https?:/i.test(__u) ? (window.__spkProxy ? '/proxy?url=' + encodeURIComponent(__u) : window.__vspk ? 'spk://proxy/' + encodeURIComponent(__u) : __u) : __u${hdrs ? ', { headers: ' + hdrs + ' }' : ''}); if (!__r.ok) throw new Error('http_get ' + __r.status); return __r.text(); })(String(${url})))`,
-  // fetch_* en el navegador: dentro de vspk (window.__vspk) las URL http(s) pasan por su proxy (`spk://proxy/` → `/proxy?url=`, sin CORS ni
-  // dependencia de --disable-web-security); fuera de vspk, fetch directo (sujeto a CORS). El proxy reenvía el Content-Type, así que el charset se respeta.
-  "fetch_json":  ([a]) => `(await fetch(${VSPK_URL}(${a})).then(r=>r.json()))`,
+  "http_get": ([url, hdrs]) => `(await (async (__u) => { if (window.SporkBridge) { const __b = String(window.SporkBridge.httpGet(__u)); if (__b.startsWith('__ERR__:')) throw new Error(__b.slice(8)); return __b; } const __r = await fetch(/^https?:/i.test(__u) ? (window.__spkProxy ? '/proxy?url=' + encodeURIComponent(__u) : window.__spkui ? 'spk://proxy/' + encodeURIComponent(__u) : __u) : __u${hdrs ? ', { headers: ' + hdrs + ' }' : ''}); if (!__r.ok) throw new Error('http_get ' + __r.status); return __r.text(); })(String(${url})))`,
+  // fetch_* en el navegador: dentro de spkui (window.__spkui) las URL http(s) pasan por su proxy (`spk://proxy/` → `/proxy?url=`, sin CORS ni
+  // dependencia de --disable-web-security); fuera de spkui, fetch directo (sujeto a CORS). El proxy reenvía el Content-Type, así que el charset se respeta.
+  "fetch_json":  ([a]) => `(await fetch(${SPKUI_URL}(${a})).then(r=>r.json()))`,
   "fetch_encoding": ([url, enc]) => `(await (async (__u) => {
-    const _r = await fetch(${VSPK_URL}(__u));
+    const _r = await fetch(${SPKUI_URL}(__u));
     const _b = await _r.arrayBuffer();
     const _m = (_r.headers.get('content-type') || '').match(/charset=([^;]+)/i);
     return new TextDecoder(_m ? _m[1].trim() : String(${enc ?? '"ISO-8859-1"'}).replace(/^["]|["]$/g,'')).decode(_b);
   })(${url}))`,
   "fetch_auto": ([url]) => `(await (async (__u) => {
-    const _r = await fetch(${VSPK_URL}(__u));
+    const _r = await fetch(${SPKUI_URL}(__u));
     const _b = await _r.arrayBuffer();
     const _m = (_r.headers.get('content-type') || '').match(/charset=([^;]+)/i);
     return new TextDecoder(_m ? _m[1].trim() : 'UTF-8').decode(_b);
   })(${url}))`,
-  "fetch_all":      ([urls]) => `(await Promise.all((${urls}).map(u => fetch(${VSPK_URL}(u)).then(r=>r.text()))))`,
-  "fetch_all_json": ([urls]) => `(await Promise.all((${urls}).map(u => fetch(${VSPK_URL}(u)).then(r=>r.json()))))`,
+  "fetch_all":      ([urls]) => `(await Promise.all((${urls}).map(u => fetch(${SPKUI_URL}(u)).then(r=>r.text()))))`,
+  "fetch_all_json": ([urls]) => `(await Promise.all((${urls}).map(u => fetch(${SPKUI_URL}(u)).then(r=>r.json()))))`,
   "fetch_all_encoding": ([urls, enc]) => `(await Promise.all((${urls}).map(async u => {
-    const _r = await fetch(${VSPK_URL}(u));
+    const _r = await fetch(${SPKUI_URL}(u));
     const _b = await _r.arrayBuffer();
     const _m = (_r.headers.get('content-type') || '').match(/charset=([^;]+)/i);
     return new TextDecoder(_m ? _m[1].trim() : String(${enc ?? '"ISO-8859-1"'}).replace(/^["]|["]$/g,'')).decode(_b);
@@ -253,7 +253,7 @@ const WEB_OVERRIDES: Record<string, Fn> = {
   "worker":     ([a]) => `__spkWeb.worker(${a})`,
   "proc":       ([a]) => `__spkWeb.proc(${a})`,
   "serial":     ([p, b]) => `__spkWeb.serial(${p}${b !== undefined ? ', ' + b : ''})`,
-  "serial_ports": ([scan]) => `(await window.__vspk.invoke('serialList', ${scan !== undefined ? '{ scan: ' + scan + ' }' : '{}'}))`,
+  "serial_ports": ([scan]) => `(await window.__spkui.invoke('serialList', ${scan !== undefined ? '{ scan: ' + scan + ' }' : '{}'}))`,
   "pool":       ([a, n]) => `__spkWeb.pool(${a}${n !== undefined ? ', ' + n : ''})`,
   "send":       (a) => a.length >= 2 ? `${a[0]}.send(${a[1]})` : `__spkWeb.send(${a[0]})`,
   "on_message": (a) => a.length >= 2 ? `${a[0]}.on_message(${a[1]})` : `__spkWeb.onMessage(${a[0]})`,

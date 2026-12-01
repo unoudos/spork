@@ -1,4 +1,4 @@
-// format_safe.ts — formateo de código Spork SIN E/S (sirve en Bun, navegador y vspk).
+// format_safe.ts — formateo de código Spork SIN E/S (sirve en Bun, navegador y spkui).
 // Formateo conservador por líneas: reindenta por profundidad de ( [ { (2 espacios), recorta espacios finales, colapsa más de
 // una línea en blanco seguida y asegura el salto de línea final. No reescribe expresiones, así que los comentarios, los bloques
 // raw (bun{}/python{}/html{}…), los strings multilínea y el resto del código se conservan tal cual.

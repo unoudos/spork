@@ -1,5 +1,5 @@
-# Ejemplo: import circular graphics.spk → vspk → graphics (bucle infinito)
-# ❌ graphics.spk tiene `import "vspk"` y vspk.spk tiene `import "graphics"`
+# Ejemplo: import circular graphics.spk → spkui → graphics (bucle infinito)
+# ❌ graphics.spk tiene `import "spkui"` y spkui.spk tiene `import "graphics"`
 #    → el compilador se cuelga resolviendo dependencias
 
 # ✅ Quitar el import redundante del archivo raíz

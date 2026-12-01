@@ -2740,15 +2740,15 @@ pub fn spork_i64_vec_to_value(v: Vec<i64>) -> Any {
     )))
 }
 
-// ── vspk native bridge — nativo únicamente ───────────────────────────────────
+// ── spkui native bridge — nativo únicamente ───────────────────────────────────
 //
 // tiny_http usa std::net (TCP sockets) + std::thread::spawn.
 // Ninguno de los dos está disponible en wasm32-unknown-unknown ni wasm32-wasi
 // (WASI sockets es wasi-sockets, aún sin soporte universal en Wasmtime).
 // Se bloquea todo el módulo para target_family = "wasm".
 
-#[cfg(all(not(target_family = "wasm"), not(feature = "no_vspk_bridge")))]
-mod vspk_bridge {
+#[cfg(all(not(target_family = "wasm"), not(feature = "no_spkui_bridge")))]
+mod spkui_bridge {
     use super::*;
     use std::sync::{Mutex, OnceLock};
     use std::sync::mpsc::{self, Sender, Receiver};
@@ -2801,7 +2801,7 @@ mod vspk_bridge {
         std::thread::spawn(move || {
             let server = match tiny_http::Server::http(format!("0.0.0.0:{}", port)) {
                 Ok(s) => s,
-                Err(e) => { eprintln!("[vspk_bridge] no se pudo iniciar en el puerto {}: {}", port, e); return; }
+                Err(e) => { eprintln!("[spkui_bridge] no se pudo iniciar en el puerto {}: {}", port, e); return; }
             };
             for mut request in server.incoming_requests() {
                 use std::io::Read;
@@ -2846,8 +2846,8 @@ mod vspk_bridge {
                 }
 
                 // ── Favicon embebido ─────────────────────────────────────────
-                // El emitter llama spork_vspk_bridge_set_favicon(FAVICON_BYTES) antes
-                // de spork_vspk_bridge_start(). FAVICON_BYTES viene de include_bytes!
+                // El emitter llama spork_spkui_bridge_set_favicon(FAVICON_BYTES) antes
+                // de spork_spkui_bridge_start(). FAVICON_BYTES viene de include_bytes!
                 // en el main.rs generado — igual que ICON_BYTES en emitter_gui_rs.ts.
                 if method == "GET" && path == "/favicon.ico" {
                     if let Some(bytes) = FAVICON.get() {
@@ -2886,23 +2886,23 @@ mod vspk_bridge {
     }
 }
 
-/// Llamar ANTES de spork_vspk_bridge_start con los bytes del favicon embebido.
+/// Llamar ANTES de spork_spkui_bridge_start con los bytes del favicon embebido.
 /// El emitter genera:
 ///   const FAVICON_BYTES: &[u8] = include_bytes!("favicon.ico");
-///   spork_vspk_bridge_set_favicon(FAVICON_BYTES);
+///   spork_spkui_bridge_set_favicon(FAVICON_BYTES);
 /// — mismo patrón que ICON_BYTES en emitter_gui_rs.ts.
-#[cfg(all(not(target_family = "wasm"), not(feature = "no_vspk_bridge")))]
-pub fn spork_vspk_bridge_set_favicon(bytes: &'static [u8]) {
-    vspk_bridge::set_favicon(bytes);
+#[cfg(all(not(target_family = "wasm"), not(feature = "no_spkui_bridge")))]
+pub fn spork_spkui_bridge_set_favicon(bytes: &'static [u8]) {
+    spkui_bridge::set_favicon(bytes);
 }
-#[cfg(any(target_family = "wasm", feature = "no_vspk_bridge"))]
-pub fn spork_vspk_bridge_set_favicon(_bytes: &'static [u8]) {}
+#[cfg(any(target_family = "wasm", feature = "no_spkui_bridge"))]
+pub fn spork_spkui_bridge_set_favicon(_bytes: &'static [u8]) {}
 
-// ── vspk en el propio proceso (sin vspk.exe) ─────────────────────────────────
-// spawn([vspk, x.htv]): si hay vspk.dll / libvspk.so / libvspk.dylib se abre la ventana con vspk_open en un hilo.
-// Sin librería (o con VSPK_NO_DLL=1, o si vspk_open falla) cae a lanzar vspk(.exe) como antes.
+// ── spkui en el propio proceso (sin spkui.exe) ─────────────────────────────────
+// spawn([spkui, x.htv]): si hay spkui.dll / libspkui.so / libspkui.dylib se abre la ventana con spkui_open en un hilo.
+// Sin librería (o con SPKUI_NO_DLL=1, o si spkui_open falla) cae a lanzar spkui(.exe) como antes.
 #[cfg(all(not(target_family = "wasm"), windows))]
-mod __vspk_dl {
+mod __spkui_dl {
     use std::ffi::c_void;
     extern "system" {
         fn LoadLibraryA(name: *const u8) -> *mut c_void;
@@ -2918,7 +2918,7 @@ mod __vspk_dl {
     }
 }
 #[cfg(all(not(target_family = "wasm"), unix))]
-mod __vspk_dl {
+mod __spkui_dl {
     use std::ffi::c_void;
     #[link(name = "dl")]
     extern "C" {
@@ -2936,22 +2936,26 @@ mod __vspk_dl {
 }
 
 #[cfg(all(not(target_family = "wasm"), any(windows, unix)))]
-pub fn spork_vspk_dll_spawn(argv: &[String]) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> {
+pub fn spork_spkui_dll_spawn(argv: &[String]) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> {
     use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
-    if std::env::var("VSPK_NO_DLL").map(|v| v == "1").unwrap_or(false) || argv.len() != 2 || !argv[1].ends_with(".htv") { return None; }
+    if std::env::var("SPKUI_NO_DLL").map(|v| v == "1").unwrap_or(false) || std::env::var("SPKUI_NO_DLL").map(|v| v == "1").unwrap_or(false) || argv.len() != 2 || !argv[1].ends_with(".htv") { return None; }
     let base = std::path::Path::new(&argv[0]).file_name()?.to_string_lossy().to_lowercase();
-    if base != "vspk" && base != "vspk.exe" { return None; }
-    let ext = if cfg!(windows) { "vspk.dll" } else if cfg!(target_os = "macos") { "libvspk.dylib" } else { "libvspk.so" };
+    if base != "spkui" && base != "spkui.exe" && base != "vspk" && base != "vspk.exe" { return None; }
+    // spkui (nombre actual) primero; spkui = nombre antiguo (la DLL nueva exporta ambos juegos de símbolos)
+    let exts: [&str; 2] = if cfg!(windows) { ["spkui.dll", "vspk.dll"] } else if cfg!(target_os = "macos") { ["libspkui.dylib", "libvspk.dylib"] } else { ["libspkui.so", "libvspk.so"] };
     let mut cands: Vec<std::path::PathBuf> = Vec::new();
-    if let Ok(v) = std::env::var("VSPK_DLL") { if !v.is_empty() { cands.push(v.into()); } }
-    if let Some(d) = std::path::Path::new(&argv[0]).parent() { if !d.as_os_str().is_empty() { cands.push(d.join(ext)); } }
-    for k in ["SPORK_DIR", "VSPK_DIR", "SPORK_SCRIPT_DIR"] { if let Ok(v) = std::env::var(k) { cands.push(std::path::Path::new(&v).join(ext)); } }
-    if let Ok(e) = std::env::current_exe() { if let Some(d) = e.parent() { cands.push(d.join(ext)); } }
-    if cfg!(windows) { cands.push(std::path::Path::new("C:/spork").join(ext)); cands.push(std::path::Path::new("C:/spork_studio").join(ext)); }
-    if let Some(paths) = std::env::var_os("PATH") { for d in std::env::split_paths(&paths) { cands.push(d.join(ext)); } }
+    for k in ["SPKUI_DLL"] { if let Ok(v) = std::env::var(k) { if !v.is_empty() { cands.push(v.into()); } } }
+    for ext in exts {
+        if let Some(d) = std::path::Path::new(&argv[0]).parent() { if !d.as_os_str().is_empty() { cands.push(d.join(ext)); } }
+        for k in ["SPORK_DIR", "SPKUI_DIR", "SPKUI_DIR", "SPORK_SCRIPT_DIR"] { if let Ok(v) = std::env::var(k) { cands.push(std::path::Path::new(&v).join(ext)); } }
+        if let Ok(e) = std::env::current_exe() { if let Some(d) = e.parent() { cands.push(d.join(ext)); } }
+        if cfg!(windows) { cands.push(std::path::Path::new("C:/spork").join(ext)); cands.push(std::path::Path::new("C:/spork_studio").join(ext)); }
+        if let Some(paths) = std::env::var_os("PATH") { for d in std::env::split_paths(&paths) { cands.push(d.join(ext)); } }
+    }
+    if let Ok(v) = std::env::var("VSPK_DLL") { if !v.is_empty() { cands.push(v.into()); } }   // alias antiguo: el último
     let dll = cands.into_iter().find(|p| p.is_file())?;
-    let f = unsafe { __vspk_dl::open(&dll.to_string_lossy(), "vspk_open") };
-    let f = match f { Some(f) => f, None => { eprintln!("[vspk] no se pudo cargar {}: se usa vspk.exe", dll.display()); return None; } };
+    let f = unsafe { __spkui_dl::open(&dll.to_string_lossy(), "spkui_open") };
+    let f = match f { Some(f) => f, None => { eprintln!("[spkui] no se pudo cargar {}: se usa spkui.exe", dll.display()); return None; } };
     let done = Arc::new(AtomicBool::new(false));
     let d2 = done.clone();
     let path = argv[1].clone();
@@ -2962,7 +2966,7 @@ pub fn spork_vspk_dll_spawn(argv: &[String]) -> Option<std::sync::Arc<std::sync:
             Err(_) => -2,
         };
         if rc != 0 {
-            eprintln!("[vspk] vspk_open devolvió {}: se usa vspk.exe", rc);
+            eprintln!("[spkui] spkui_open devolvió {}: se usa spkui.exe", rc);
             if let Ok(mut c) = std::process::Command::new(&argv2[0]).args(&argv2[1..]).spawn() { let _ = c.wait(); }
         }
         d2.store(true, Ordering::SeqCst);
@@ -2970,35 +2974,35 @@ pub fn spork_vspk_dll_spawn(argv: &[String]) -> Option<std::sync::Arc<std::sync:
     Some(done)
 }
 #[cfg(any(target_family = "wasm", not(any(windows, unix))))]
-pub fn spork_vspk_dll_spawn(_argv: &[String]) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> { None }
+pub fn spork_spkui_dll_spawn(_argv: &[String]) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> { None }
 
-#[cfg(all(not(target_family = "wasm"), not(feature = "no_vspk_bridge")))]
-pub fn spork_vspk_bridge_start(port: &Any) -> Any {
-    vspk_bridge::start(spork_to_num(port) as u16);
+#[cfg(all(not(target_family = "wasm"), not(feature = "no_spkui_bridge")))]
+pub fn spork_spkui_bridge_start(port: &Any) -> Any {
+    spkui_bridge::start(spork_to_num(port) as u16);
     Any::Nil
 }
-#[cfg(any(target_family = "wasm", feature = "no_vspk_bridge"))]
-pub fn spork_vspk_bridge_start(_port: &Any) -> Any { Any::Nil }
+#[cfg(any(target_family = "wasm", feature = "no_spkui_bridge"))]
+pub fn spork_spkui_bridge_start(_port: &Any) -> Any { Any::Nil }
 
-#[cfg(all(not(target_family = "wasm"), not(feature = "no_vspk_bridge")))]
-pub fn spork_vspk_bridge_push_sse(text: &Any) -> Any {
-    vspk_bridge::push_sse(spork_to_str(text));
+#[cfg(all(not(target_family = "wasm"), not(feature = "no_spkui_bridge")))]
+pub fn spork_spkui_bridge_push_sse(text: &Any) -> Any {
+    spkui_bridge::push_sse(spork_to_str(text));
     Any::Nil
 }
-#[cfg(any(target_family = "wasm", feature = "no_vspk_bridge"))]
-pub fn spork_vspk_bridge_push_sse(_text: &Any) -> Any { Any::Nil }
+#[cfg(any(target_family = "wasm", feature = "no_spkui_bridge"))]
+pub fn spork_spkui_bridge_push_sse(_text: &Any) -> Any { Any::Nil }
 
-#[cfg(all(not(target_family = "wasm"), not(feature = "no_vspk_bridge")))]
-pub fn spork_vspk_bridge_poll() -> Any {
-    match vspk_bridge::poll() {
+#[cfg(all(not(target_family = "wasm"), not(feature = "no_spkui_bridge")))]
+pub fn spork_spkui_bridge_poll() -> Any {
+    match spkui_bridge::poll() {
         None => Any::Nil,
-        Some(vspk_bridge::BridgeMsg::Cb(id)) => {
+        Some(spkui_bridge::BridgeMsg::Cb(id)) => {
             let mut m = SporkHash::new();
             m.insert("kind".to_string(), Any::Str("cb".to_string()));
             m.insert("id".to_string(), Any::Str(id));
             Any::Hash(Rc::new(RefCell::new(m)))
         }
-        Some(vspk_bridge::BridgeMsg::Event(name, body)) => {
+        Some(spkui_bridge::BridgeMsg::Event(name, body)) => {
             let mut m = SporkHash::new();
             m.insert("kind".to_string(), Any::Str("event".to_string()));
             m.insert("name".to_string(), Any::Str(name));
@@ -3007,8 +3011,8 @@ pub fn spork_vspk_bridge_poll() -> Any {
         }
     }
 }
-#[cfg(any(target_family = "wasm", feature = "no_vspk_bridge"))]
-pub fn spork_vspk_bridge_poll() -> Any { Any::Nil }
+#[cfg(any(target_family = "wasm", feature = "no_spkui_bridge"))]
+pub fn spork_spkui_bridge_poll() -> Any { Any::Nil }
 
 // ── WASI I/O (alias para target wasi) ────────────────────────────────────────
 // Estas funciones son usadas por el emitter wasi{}; reusan las implementaciones

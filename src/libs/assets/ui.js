@@ -1,4 +1,4 @@
-/* ui.js — renderizador de widgets para vspk (una sola capa para C, Python, V, PHP, JS, Go…).
+/* ui.js — renderizador de widgets para spkui (una sola capa para C, Python, V, PHP, JS, Go…).
  *
  * Los lenguajes NO escriben HTML: mandan un árbol (JSON) con nombres de HTML y este fichero lo pinta con spork.css.
  *   Ui.build({ theme, primary, state:{clave:valor}, c:[ {t:"input", id:"freq", type:"range", min:430, max:440}, … ] })
@@ -8,11 +8,11 @@
  *   · la conversión de tipos (los bindings pueden mandar todo como texto: "430" → 430),
  *   · y la tabla de UI.md (check_ui.js comprueba que documento y esquema coinciden).
  *
- * Reglas: `id` único por widget y es el nombre del evento que llega al programa: vspk_emit(id, {v: valor}).
+ * Reglas: `id` único por widget y es el nombre del evento que llega al programa: spkui_emit(id, {v: valor}).
  *         input/select crean un estado con su id; `bind` lo leen otros widgets (se resuelve aquí, sin viaje al programa).
- * Desde el programa (vspk_eval): Ui.set(clave, valor) · Ui.plot(id, [..]) · Ui.push(id, v) · Ui.every(nombre, ms) · Ui.cancel(nombre)
- * Programa dentro de la propia página (Spork): Ui.on(id, fn) recibe los eventos aquí, sin vspk_emit.
- * Avisos al programa: vspk_emit("ui:error", {v:"…"}) y vspk_emit("ui:warn", …).
+ * Desde el programa (spkui_eval): Ui.set(clave, valor) · Ui.plot(id, [..]) · Ui.push(id, v) · Ui.every(nombre, ms) · Ui.cancel(nombre)
+ * Programa dentro de la propia página (Spork): Ui.on(id, fn) recibe los eventos aquí, sin spkui_emit.
+ * Avisos al programa: spkui_emit("ui:error", {v:"…"}) y spkui_emit("ui:warn", …).
  */
 (function (g) {
   "use strict";
@@ -156,7 +156,7 @@
     var f = hnd[id] || (id.indexOf("ui:") !== 0 && hnd["*"] ? function (x) { hnd["*"](id, x); } : null);
     if (f) { try { f(v); } catch (e) { if (g.console) console.error("[ui] error en manejador de " + id + ":", e); } return; }
     var d = v === undefined ? {} : { v: v };
-    if (typeof g.vspk_emit === "function") g.vspk_emit(id, d);
+    if (typeof g.spkui_emit === "function") g.spkui_emit(id, d);
     else if (g.console && id.indexOf("ui:") !== 0) console.log("[ui] evento", id, d);
   }
   function report(issues) {

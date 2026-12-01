@@ -6,7 +6,7 @@
 //
 // Las libs son .spk normales: traen su JS en bloques `@if target == "browser" { html { … } }`. Aquí se cogen esos
 // bloques, se compila el resto con emitJs y se monta el HTML. OJO: q5 y three cargan su JS desde un CDN (jsdelivr),
-// así que necesitan conexión. compileSketch() devuelve lo mismo que compileVisual(): spork run, spork web, vspk y #@rs lo usan sin más.
+// así que necesitan conexión. compileSketch() devuelve lo mismo que compileVisual(): spork run, spork web, spkui y #@rs lo usan sin más.
 import { load } from './spork_core';
 import { emitJs } from './emitter_js';
 import { parseMeta, type WebResult } from './emitter_web';

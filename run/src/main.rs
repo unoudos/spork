@@ -11,7 +11,7 @@
 //   Opcional: sporkc.js suelto junto a spork.exe sobrescribe el embebido
 //
 // Uso:
-//   spork --print-html app.htv        → HTML compilado en stdout (para vspk)
+//   spork --print-html app.htv        → HTML compilado en stdout (para spkui)
 //   spork run   app.spk               → compila + ejecuta (Bun)
 //   spork run   app.wasm              → wasmtime/wasmer/wasm3 directo
 //   spork build app.spk [--target X]  → compila al target
@@ -111,7 +111,7 @@ fn delegate_to_bun(sporkc_args: &[String]) -> ! {
     let mut cmd = std::process::Command::new(&bun);
     cmd.arg(&sporkc)
         .args(sporkc_args)
-        .env("VSPK_DIR", &exe_dir)
+        .env("SPKUI_DIR", &exe_dir)
         .env("SPORK_DIR", &exe_dir);
     let status = sin_ventana(&mut cmd)
         .status()
@@ -208,7 +208,7 @@ fn b64_decode(s: &str) -> Vec<u8> {
 }
 
 fn cmd_pack(args: &[String]) {
-    // -o=x / --out=x / -o x / --out x ;  --exe → ejecutable autónomo (stub + vspk.dll + .wsk)
+    // -o=x / --out=x / -o x / --out x ;  --exe → ejecutable autónomo (stub + spkui.dll + .wsk)
     let mut out_val: Option<String> = None;
     let mut want_exe = false;
     let mut positional: Vec<String> = Vec::new();
@@ -268,16 +268,16 @@ fn cmd_pack(args: &[String]) {
         })
     };
 
-    // spork pack app.py|app.php|app.ts|app.js [--exe]: app en otro lenguaje con ventana vspk (ver «apps de Python/PHP/JS» más abajo)
+    // spork pack app.py|app.php|app.ts|app.js [--exe]: app en otro lenguaje con ventana spkui (ver «apps de Python/PHP/JS» más abajo)
     if matches!(ext.as_str(), "py" | "php" | "ts" | "js" | "mjs") {
         let lang = match ext.as_str() { "py" => "py", "php" => "php", _ => "js" };
-        // py: app.py en la raíz con el paquete vspk/. php y js: app/app.<ext> con src/ al lado, para que `require __DIR__.'/../src/Vspk.php'` / `import "../src/index.ts"` (como en los ejemplos) funcionen tal cual
+        // py: app.py en la raíz con el paquete spkui/. php y js: app/app.<ext> con src/ al lado, para que `require __DIR__.'/../src/Spkui.php'` / `import "../src/index.ts"` (como en los ejemplos) funcionen tal cual
         let (entry, sib) = if lang == "py" { (format!("app.{ext}"), String::new()) } else { (format!("app/app.{ext}"), "app/".to_string()) };
         files.insert(entry.clone(), read(&spk_abs));
         match lang {
-            "py" => { files.insert("vspk/__init__.py".to_string(), VSPK_PY.as_bytes().to_vec()); }
-            "php" => { files.insert("src/Vspk.php".to_string(), VSPK_PHP.as_bytes().to_vec()); }
-            _ => { for (n, c) in VSPK_TS { files.insert(format!("src/{n}"), c.as_bytes().to_vec()); } }
+            "py" => { files.insert("spkui/__init__.py".to_string(), SPKUI_PY.as_bytes().to_vec()); }
+            "php" => { files.insert("src/Spkui.php".to_string(), SPKUI_PHP.as_bytes().to_vec()); }
+            _ => { for (n, c) in SPKUI_TS { files.insert(format!("src/{n}"), c.as_bytes().to_vec()); } }
         }
         files.insert("run.json".to_string(), format!(r#"{{"lang":"{lang}","entry":"{entry}"}}"#).into_bytes());
         let sib_exts: &[&str] = match lang { "py" => &["py"], "php" => &["php"], _ => &["ts", "js", "mjs"] };
@@ -322,7 +322,7 @@ fn cmd_pack(args: &[String]) {
             .arg(&sporkc)
             .arg("--print-bundle")
             .arg(&spk_abs)
-            .env("VSPK_DIR", &exe_dir)
+            .env("SPKUI_DIR", &exe_dir)
             .current_dir(&spk_dir)
             .output()
             .unwrap_or_else(|e| {
@@ -432,20 +432,20 @@ fn cmd_pack(args: &[String]) {
     ok(&format!("WSK creado: {} ({:.1} KB, {} archivos)", out_wsk.display(), kb, n));
 }
 
-// ── .exe autónomo: stub (sporkw.exe/spork.exe) + vspk.dll + .wsk + pie ──────────
-// Layout:  [stub][vspk.dll][app.wsk][u64 dll_len][u64 wsk_len]["SPKPACK1"]
+// ── .exe autónomo: stub (sporkw.exe/spork.exe) + spkui.dll + .wsk + pie ──────────
+// Layout:  [stub][spkui.dll][app.wsk][u64 dll_len][u64 wsk_len]["SPKPACK1"]
 const PACK_MAGIC: &[u8; 8] = b"SPKPACK1";
 
 fn lib_file_name() -> &'static str {
-    if cfg!(windows) { "vspk.dll" } else if cfg!(target_os = "macos") { "libvspk.dylib" } else { "libvspk.so" }
+    if cfg!(windows) { "spkui.dll" } else if cfg!(target_os = "macos") { "libspkui.dylib" } else { "libspkui.so" }
 }
 
 // ── apps de Python: spork pack app.py [--exe] ──────────────────────────────────
-// El .wsk lleva app.py + el paquete `vspk` (Python puro, usa ctypes) + run.json {"python":"app.py"}. Al abrirlo (o su .exe) se extrae a %TEMP%
-// y se lanza con `uv run` (uv baja Python y las dependencias PEP 723 si hacen falta) o, si no hay uv, con `py -3` / `python`. VSPK_DLL apunta a la DLL.
-const VSPK_PY: &str = include_str!("vspk_py.py");
-const VSPK_PHP: &str = include_str!("bindings/Vspk.php");
-const VSPK_TS: &[(&str, &str)] = &[
+// El .wsk lleva app.py + el paquete `spkui` (Python puro, usa ctypes) + run.json {"python":"app.py"}. Al abrirlo (o su .exe) se extrae a %TEMP%
+// y se lanza con `uv run` (uv baja Python y las dependencias PEP 723 si hacen falta) o, si no hay uv, con `py -3` / `python`. SPKUI_DLL apunta a la DLL.
+const SPKUI_PY: &str = include_str!("spkui_py.py");
+const SPKUI_PHP: &str = include_str!("bindings/Spkui.php");
+const SPKUI_TS: &[(&str, &str)] = &[
     ("index.ts", include_str!("bindings/ts/index.ts")), ("bun.ts", include_str!("bindings/ts/bun.ts")), ("deno.ts", include_str!("bindings/ts/deno.ts")),
     ("node.ts", include_str!("bindings/ts/node.ts")), ("find.ts", include_str!("bindings/ts/find.ts")), ("types.ts", include_str!("bindings/ts/types.ts")),
 ];
@@ -569,7 +569,7 @@ fn run_script_app(dir: &Path, dll: &Path, hidden: bool) -> i32 {
     };
     let sep = if cfg!(windows) { ";" } else { ":" };
     let pp = match std::env::var("PYTHONPATH") { Ok(v) if !v.is_empty() => format!("{}{sep}{v}", dir.display()), _ => dir.display().to_string() };
-    cmd.current_dir(dir).env("PYTHONPATH", pp).env("VSPK_DLL", dll).env("PYTHONUTF8", "1");
+    cmd.current_dir(dir).env("PYTHONPATH", pp).env("SPKUI_DLL", dll).env("PYTHONUTF8", "1");
     #[cfg(windows)]
     {
         if hidden { cmd.creation_flags(0x0800_0000); }
@@ -651,9 +651,9 @@ fn set_exe_icon(exe: &Path, ico: &[u8]) -> bool {
 
 fn write_exe(zip: &[u8], out: &Path) {
     let dir = spork_exe_dir();
-    let dll_path = std::env::var_os("VSPK_DLL").map(PathBuf::from)
+    let dll_path = std::env::var_os("SPKUI_DLL").map(PathBuf::from)
         .into_iter().chain(std::iter::once(dir.join(lib_file_name()))).find(|p| p.is_file())
-        .unwrap_or_else(|| { err(&format!("no encuentro {} junto a spork (ni en VSPK_DLL)", lib_file_name())); std::process::exit(1); });
+        .unwrap_or_else(|| { err(&format!("no encuentro {} junto a spork (ni en SPKUI_DLL)", lib_file_name())); std::process::exit(1); });
     // sin consola si existe sporkw; si no, el propio spork
     let w = dir.join(if cfg!(windows) { "sporkw.exe" } else { "spork" });
     let stub_path = if w.is_file() { w } else { std::env::current_exe().unwrap_or_else(|_| PathBuf::from("spork")) };
@@ -739,20 +739,20 @@ fn run_embedded() {
     if !same(&dll_out, dll.len()) { if let Err(e) = std::fs::write(&dll_out, &dll) { dll_log(&format!("escribiendo DLL: {e}")); eprintln!("[spork] {e}"); std::process::exit(1); } }
     if !same(&wsk_out, zip.len()) { if let Err(e) = std::fs::write(&wsk_out, &zip) { dll_log(&format!("escribiendo wsk: {e}")); eprintln!("[spork] {e}"); std::process::exit(1); } }
     std::env::set_var("SPORK_PACK_ACTIVE", "1");
-    std::env::set_var("VSPK_DLL", &dll_out);
+    std::env::set_var("SPKUI_DLL", &dll_out);
     match find_real_spork(&me) {
         Some(sp) => { std::env::set_var("SPORK_EXE", &sp); }
         None => { std::env::remove_var("SPORK_EXE"); }
     }
-    std::env::remove_var("SPORK_VSPK");   // que ningún proceso hijo use este .exe como «vspk»
-    std::env::remove_var("VSPK_NO_DLL");
+    std::env::remove_var("SPORK_SPKUI");   // que ningún proceso hijo use este .exe como «spkui»
+    std::env::remove_var("SPKUI_NO_DLL");
     if zip_stored_file(&zip, "run.json").is_some() {
         let Some(app_dir) = extraer_app_python(&zip, "spork-py") else { dll_log("no puedo extraer la app de Python"); std::process::exit(1) };
         std::process::exit(run_script_app(&app_dir, &dll_out, true));
     }
-    match dll_call(b"vspk_open\0", &wsk_out.to_string_lossy(), true) {
+    match dll_call(b"spkui_open\0", &wsk_out.to_string_lossy(), true) {
         Ok(0) => { dll_log("app empaquetada: OK"); std::process::exit(0) }
-        Ok(code) => { dll_log(&format!("app empaquetada: vspk_open devolvió {code}")); eprintln!("[app] vspk_open devolvió {code}"); std::process::exit(1) }
+        Ok(code) => { dll_log(&format!("app empaquetada: spkui_open devolvió {code}")); eprintln!("[app] spkui_open devolvió {code}"); std::process::exit(1) }
         Err(e) => { dll_log(&format!("app empaquetada: {e}")); eprintln!("[app] {e}"); std::process::exit(1) }
     }
 }
@@ -855,22 +855,22 @@ fn wax_crc32(data: &[u8]) -> u32 {
     !crc
 }
 
-// ── vspk.dll: ventanas en este proceso ─────────────────────────────────────────
+// ── spkui.dll: ventanas en este proceso ─────────────────────────────────────────
 //
-// Busca vspk.dll (VSPK_DLL, o junto a spork.exe) y llama a vspk_open(ruta, 0). Bloquea hasta que se cierra la
+// Busca spkui.dll (SPKUI_DLL, o junto a spork.exe) y llama a spkui_open(ruta, 0). Bloquea hasta que se cierra la
 // ventana y termina el proceso con código 0. Si no hay DLL, no carga o falla, vuelve y sigue el camino de siempre
-// (bun sporkc.js → vspk.exe). VSPK_NO_DLL=1 lo desactiva.
+// (bun sporkc.js → spkui.exe). SPKUI_NO_DLL=1 lo desactiva.
 
-/// Carga vspk.dll y llama a `symbol(arg [, 0])`. Err = no se pudo usar la DLL (no encontrada / no carga / sin símbolo);
+/// Carga spkui.dll y llama a `symbol(arg [, 0])`. Err = no se pudo usar la DLL (no encontrada / no carga / sin símbolo);
 /// Ok(código) = la DLL se ejecutó (0 = ventana abierta y cerrada con normalidad).
 fn dll_call(symbol: &[u8], arg: &str, con_flags: bool) -> Result<i32, String> {
-    if std::env::var_os("VSPK_NO_DLL").is_some() { return Err("desactivada con VSPK_NO_DLL".into()); }
-    let lib_name = if cfg!(windows) { "vspk.dll" } else if cfg!(target_os = "macos") { "libvspk.dylib" } else { "libvspk.so" };
-    let dll = std::env::var_os("VSPK_DLL").map(PathBuf::from)
+    if std::env::var_os("SPKUI_NO_DLL").is_some() { return Err("desactivada con SPKUI_NO_DLL".into()); }
+    let lib_name = if cfg!(windows) { "spkui.dll" } else if cfg!(target_os = "macos") { "libspkui.dylib" } else { "libspkui.so" };
+    let dll = std::env::var_os("SPKUI_DLL").map(PathBuf::from)
         .into_iter()
         .chain(std::iter::once(spork_exe_dir().join(lib_name)))
         .find(|p| p.is_file())
-        .ok_or_else(|| format!("no encuentro {lib_name} junto a spork ni en VSPK_DLL"))?;
+        .ok_or_else(|| format!("no encuentro {lib_name} junto a spork ni en SPKUI_DLL"))?;
     // spork.exe es quien compila el código Spork de los .htv: la DLL lo busca en SPORK_EXE
     if std::env::var_os("SPORK_EXE").is_none() {
         if let Ok(me) = std::env::current_exe() {
@@ -910,8 +910,8 @@ fn path_sin_unc(p: &str) -> String {
     abs.to_string_lossy().trim_start_matches(r"\\?\").to_string()
 }
 
-/// `spork <archivo.htv|wsk|html>`: abre en este proceso con vspk_open. Si la DLL no está o falla, vuelve y sigue el camino de siempre.
-fn try_vspk_dll(file: &str) {
+/// `spork <archivo.htv|wsk|html>`: abre en este proceso con spkui_open. Si la DLL no está o falla, vuelve y sigue el camino de siempre.
+fn try_spkui_dll(file: &str) {
     if !Path::new(file).is_file() { return; }
     if file.to_ascii_lowercase().ends_with(".wsk") {
         if let Ok(zip) = std::fs::read(file) {
@@ -921,18 +921,18 @@ fn try_vspk_dll(file: &str) {
             }
         }
     }
-    match dll_call(b"vspk_open\0", &path_sin_unc(file), true) {
-        Ok(0) => { dll_log("vspk_open OK (ventana cerrada)"); std::process::exit(0) }
-        Ok(code) => { dll_log(&format!("vspk_open devolvió {code}")); eprintln!("[spork] vspk.dll devolvió {code}; pruebo con vspk.exe"); }
-        Err(e) => { dll_log(&format!("DLL no usable: {e}")); if !e.contains("VSPK_NO_DLL") { eprintln!("[spork] {e}"); } }
+    match dll_call(b"spkui_open\0", &path_sin_unc(file), true) {
+        Ok(0) => { dll_log("spkui_open OK (ventana cerrada)"); std::process::exit(0) }
+        Ok(code) => { dll_log(&format!("spkui_open devolvió {code}")); eprintln!("[spork] spkui.dll devolvió {code}; pruebo con spkui.exe"); }
+        Err(e) => { dll_log(&format!("DLL no usable: {e}")); if !e.contains("SPKUI_NO_DLL") { eprintln!("[spork] {e}"); } }
     }
 }
 
-/// `spork --config ventana.json`: lo que el compilador (spork.ts → openInVspk) espera de «vspk». Apuntando SPORK_VSPK a spork.exe,
-/// las ventanas de las apps visuales las abre la DLL y no hace falta vspk.exe. Si falla, sale con error y el compilador cae a Chrome.
+/// `spork --config ventana.json`: lo que el compilador (spork.ts → openInSpkui) espera de «spkui». Apuntando SPORK_SPKUI a spork.exe,
+/// las ventanas de las apps visuales las abre la DLL y no hace falta spkui.exe. Si falla, sale con error y el compilador cae a Chrome.
 fn run_config_con_dll(cfg: &str) -> ! {
-    match dll_call(b"vspk_open_config\0", &path_sin_unc(cfg), false) {
-        Ok(code) => { dll_log(&format!("vspk_open_config devolvió {code}")); std::process::exit(if code == 0 { 0 } else { 1 }) }
+    match dll_call(b"spkui_open_config\0", &path_sin_unc(cfg), false) {
+        Ok(code) => { dll_log(&format!("spkui_open_config devolvió {code}")); std::process::exit(if code == 0 { 0 } else { 1 }) }
         Err(e) => { dll_log(&format!("--config: DLL no usable: {e}")); eprintln!("[spork] {e}"); std::process::exit(1); }
     }
 }
@@ -950,15 +950,15 @@ pub fn main() {
 
     let subcmd = args[1].as_str();
 
-    // Con vspk.dll junto a spork, el compilador (Bun) usa ESTE exe como «vspk» (`spork --config`): sin vspk.exe ni Chrome de respaldo.
-    if std::env::var_os("SPORK_VSPK").is_none() && std::env::var_os("VSPK_NO_DLL").is_none() {
-        let lib = if cfg!(windows) { "vspk.dll" } else if cfg!(target_os = "macos") { "libvspk.dylib" } else { "libvspk.so" };
+    // Con spkui.dll junto a spork, el compilador (Bun) usa ESTE exe como «spkui» (`spork --config`): sin spkui.exe ni Chrome de respaldo.
+    if std::env::var_os("SPORK_SPKUI").is_none() && std::env::var_os("SPKUI_NO_DLL").is_none() {
+        let lib = if cfg!(windows) { "spkui.dll" } else if cfg!(target_os = "macos") { "libspkui.dylib" } else { "libspkui.so" };
         if spork_exe_dir().join(lib).is_file() {
-            if let Ok(me) = std::env::current_exe() { std::env::set_var("SPORK_VSPK", me); }
+            if let Ok(me) = std::env::current_exe() { std::env::set_var("SPORK_SPKUI", me); }
         }
     }
 
-    // spork --config ventana.json → como vspk.exe (ver run_config_con_dll)
+    // spork --config ventana.json → como spkui.exe (ver run_config_con_dll)
     if subcmd == "--config" && args.len() >= 3 { run_config_con_dll(&args[2]); }
 
     // «Abrir con → spork.exe» / doble clic: Windows pasa solo la ruta del archivo → equivale a `spork run <archivo>`
@@ -1000,8 +1000,8 @@ fn dispatch(args: &[String]) {
             let ext = Path::new(&file)
                 .extension().and_then(|e| e.to_str()).unwrap_or("");
             if matches!(ext.to_ascii_lowercase().as_str(), "htv" | "wsk" | "wax" | "html" | "htm") {
-                // vspk como librería: abre la ventana en este mismo proceso (sin vspk.exe). Si no hay DLL, sigue el camino de siempre.
-                try_vspk_dll(&file);
+                // spkui como librería: abre la ventana en este mismo proceso (sin spkui.exe). Si no hay DLL, sigue el camino de siempre.
+                try_spkui_dll(&file);
             }
             if ext == "wasm" {
                 run_wasm(&file, &args[3..].to_vec());
@@ -1024,7 +1024,7 @@ fn dispatch(args: &[String]) {
 fn print_help() {
     eprintln!("spork — compilador Spork");
     eprintln!();
-    eprintln!("  spork --print-html <archivo>        HTML en stdout (para vspk)");
+    eprintln!("  spork --print-html <archivo>        HTML en stdout (para spkui)");
     eprintln!("  spork <archivo>                     ejecuta según la extensión (run es opcional): .spk .htx .htv .wsk .ts .js .wasm");
     eprintln!("  spork run   <archivo.spk>           compila + ejecuta");
     eprintln!("  spork run   <archivo.ts|.js>        script con Bun, sin compilar");
@@ -1035,7 +1035,7 @@ fn print_help() {
     eprintln!("  spork stop  <nombre>                para un servicio");
     eprintln!("  spork build <archivo.spk> [-t X]   compila al target");
     eprintln!("  spork pack  <archivo.spk|.htv|.htx> [-o=x.wsk]   genera .wsk");
-    eprintln!("  spork pack  <archivo.spk|.htv|.htx|.wsk> --exe | -o x.exe   genera un .exe autónomo (con vspk.dll dentro)");
+    eprintln!("  spork pack  <archivo.spk|.htv|.htx|.wsk> --exe | -o x.exe   genera un .exe autónomo (con spkui.dll dentro)");
     eprintln!("  spork watch <archivo.spk>           hot reload");
     eprintln!("  spork ispk                          REPL");
     eprintln!();

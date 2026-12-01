@@ -2,14 +2,14 @@
 // spork.ts — CLI mínimo de Spork:  spork run archivo.spk
 //
 // · Script normal → compila a JS (emitter_js) y lo ejecuta con Bun.
-// · App visual (app / page / component) → ventana de vspk; si no hay vspk, Chrome --app; si no, el navegador.
-//   (`--chrome` fuerza Chrome; SPORK_VSPK=ruta indica dónde está vspk)
+// · App visual (app / page / component) → ventana de spkui; si no hay spkui, Chrome --app; si no, el navegador.
+//   (`--chrome` fuerza Chrome; SPORK_SPKUI=ruta indica dónde está spkui)
 // Cabeceras de la primera zona de comentarios que cambian el target:
 //   #@kt   → Kotlin  (spork_kt.ts)         #@rs / #@rust → Rust (spork_rs.ts)
 //   #@wasi → Rust → WASM/WASI (spork_wasi.ts)
 //   #@pwa  → app visual como PWA instalable (carpeta archivo_pwa/, servida en localhost)
 //   #@worker → Web Worker (assets/archivo.worker.js; se usa con worker("archivo.htx") desde una app; ver worker.ts)
-// Modos internos para vspk: --print-html archivo.spk  y  --run-ws archivo.spk
+// Modos internos para spkui: --print-html archivo.spk  y  --run-ws archivo.spk
 // Solo APIs de Bun.
 import './host_bun';
 import './assets_bun';   // registran el Host y los assets de Bun antes de cargar core/ (antes lo hacían los puentes lexer.ts, parser.ts…)
@@ -63,7 +63,13 @@ export function detectTarget(source: string): Target {
 // ── Carga: parsear e inlinear libs ──────────────────────────────────────────
 
 async function findLib(name: string, spkDir: string): Promise<string | null> {
-  const n = name.replace(/\.spk$/, '');
+  const n0 = name.replace(/\.spk$/, '');
+  const r = await findLib1(n0, spkDir); if (r) return r;
+  const alt = n0 === 'spkui' ? 'vspk' : n0 === 'vspk' ? 'spkui' : '';   // spkui = nombre actual de spkui
+  return alt ? findLib1(alt, spkDir) : null;
+}
+async function findLib1(name: string, spkDir: string): Promise<string | null> {
+  const n = name;
   if (n.startsWith('.')) { const p = resolve(spkDir, n + '.spk'); return (await Bun.file(p).exists()) ? p : null; }
   for (let dir = spkDir; ; dir = dirname(dir)) {
     for (const p of [join(dir, 'libs', n + '.spk'), join(dir, n + '.spk')]) if (await Bun.file(p).exists()) return p;
@@ -73,16 +79,22 @@ async function findLib(name: string, spkDir: string): Promise<string | null> {
   return null;
 }
 
-/** Carpetas del compilador donde buscar libs/ si no hay ninguna junto al .spk: SPORK_DIR / VSPK_DIR (las pone spork.exe / vspk) y la del propio compilador. */
+/** Carpetas del compilador donde buscar libs/ si no hay ninguna junto al .spk: SPORK_DIR / SPKUI_DIR (las pone spork.exe / spkui) y la del propio compilador. */
 function compilerDirs(): string[] {
   const out: string[] = [];
-  for (const d of [Bun.env.SPORK_DIR, Bun.env.VSPK_DIR, (import.meta as any).dir]) if (d && !out.includes(d)) out.push(d);
+  for (const d of [Bun.env.SPORK_DIR, Bun.env.SPKUI_DIR, Bun.env.SPKUI_DIR, (import.meta as any).dir]) if (d && !out.includes(d)) out.push(d);
   return out;
 }
 
 /** Igual que findLib pero síncrono (lo usan spork_rs.ts y spork_wasi.ts). */
 export function findLibSync(name: string, spkDir: string, _root?: string): string | null {
-  const n = name.replace(/\.spk$/, '');
+  const n0 = name.replace(/\.spk$/, '');
+  const r = findLibSync1(n0, spkDir); if (r) return r;
+  const alt = n0 === 'spkui' ? 'vspk' : n0 === 'vspk' ? 'spkui' : '';
+  return alt ? findLibSync1(alt, spkDir) : null;
+}
+function findLibSync1(name: string, spkDir: string): string | null {
+  const n = name;
   if (n.startsWith('.')) { const p = resolve(spkDir, n + '.spk'); return existsSync(p) ? p : null; }
   for (let dir = spkDir; ; dir = dirname(dir)) {
     for (const p of [join(dir, 'libs', n + '.spk'), join(dir, n + '.spk')]) if (existsSync(p)) return p;
@@ -170,7 +182,7 @@ export async function load(file: string, visited: Set<string>, errors: string[],
   let source = normalizeImports(await Bun.file(file).text());   // import plot, web  /  import "plot" ; "web"
   if (xform) source = xform(source);
   // import "js=x.js" / "cdn=…" sin ningún import de librería visual (web/gui…): se añade `import "web"` en esa misma línea
-  if (visual && !isLib && !/^[ \t]*import[ \t]+["'](web|gui|vspk|plot|graphics|canvas|turtle)["']/m.test(source) && /^[ \t]*import[ \t]+["'](?:js|cdn|wasm)=/m.test(source))
+  if (visual && !isLib && !/^[ \t]*import[ \t]+["'](web|gui|spkui|vspk|plot|graphics|canvas|turtle)["']/m.test(source) && /^[ \t]*import[ \t]+["'](?:js|cdn|wasm)=/m.test(source))
     source = source.replace(/^([ \t]*import[ \t]+["'](?:js|cdn|wasm)=[^\n]*?)([ \t]+#.*)?$/m, (_m, a, c) => `${a}; import "web"${c ?? ''}`);
   let rawBlocks: string[] = [];
   if (visual && !isLib) ({ source, blocks: rawBlocks } = extractRawHtml(source));   // <pre>/<script>… al nivel superior pasan tal cual a la página
@@ -198,10 +210,10 @@ export async function load(file: string, visited: Set<string>, errors: string[],
       out.push({ ...node, kind: spec.kind, src: spec.src, file: spec.file });
       continue;
     }
-    if (p === 'pixi' || p === 'zero' || ((visual || isLib) && /^(web|gui|vspk)$/.test(p))) continue;   // marcadores (pixi: lo aporta spork_zero.ts)
+    if (p === 'pixi' || p === 'zero' || ((visual || isLib) && /^(web|gui|spkui|vspk)$/.test(p))) continue;   // marcadores (pixi: lo aporta spork_zero.ts)
     if (/^(https?|node|bun):/.test(p) || p.endsWith('.js') || p.endsWith('.ts')) { out.push(node); continue; }
     const lib = await findLib(p, dirname(file));
-    if (!lib) { if (!/^(web|gui|vspk)$/.test(p)) warnings.push(`import "${p}": lib no encontrada — se omite`); continue; }   // web/gui/vspk: marcadores históricos, sin aviso
+    if (!lib) { if (!/^(web|gui|spkui|vspk)$/.test(p)) warnings.push(`import "${p}": lib no encontrada — se omite`); continue; }   // web/gui/spkui: marcadores históricos, sin aviso
     if (visited.has(lib)) continue;
     visited.add(lib);
     out.push(...await load(lib, visited, errors, warnings, visual, true));
@@ -302,11 +314,11 @@ async function wasmcBootFor(abs: string, src: string, prefix = './assets/'): Pro
   }
   if (!existsSync(wasmF) || !existsSync(jsonF)) { err('No se pudo compilar wasmc{} (¿cargo y el target wasm32-unknown-unknown?)'); return undefined; }
   const meta = JSON.parse(readFileSync(jsonF, 'utf8'));
-  // el .wasm va como fichero en assets/ junto al .spk (navegador, vspk, .wsk y APK lo cogen de ahí; el kt copia assets/ entero al APK)
+  // el .wasm va como fichero en assets/ junto al .spk (navegador, spkui, .wsk y APK lo cogen de ahí; el kt copia assets/ entero al APK)
   const wasmName = basename(wasmF);
   mkdirSync(join(dirname(abs), 'assets'), { recursive: true });
   copyFileSync(wasmF, join(dirname(abs), 'assets', wasmName));
-  for (const side of [base + '.wasm.js', jsonF]) if (existsSync(side)) copyFileSync(side, join(dirname(abs), 'assets', basename(side)));   // el glue .wasm.js y el manifiesto .wasm.json también van en assets/ (workers, vspk, APK)
+  for (const side of [base + '.wasm.js', jsonF]) if (existsSync(side)) copyFileSync(side, join(dirname(abs), 'assets', basename(side)));   // el glue .wasm.js y el manifiesto .wasm.json también van en assets/ (workers, spkui, APK)
   const fns = (meta.exports ?? []).map((e: any) => {
     const ps: string[] = (e.params ?? []).map((q: any) => q.name);
     const call = (e.params ?? []).map((q: any, i: number) => q.type === 'float_array' ? `p${i},${q.name}.length` : q.name).join(',');
@@ -441,16 +453,16 @@ export async function findIcon(abs: string, metaIcon: string): Promise<string | 
   return null;
 }
 
-/** Icono por defecto: junto a vspk.exe (p. ej. C:\spork\vspk.ico). Sirve de icono de la ventana y de favicon cuando la app no tiene el suyo. */
+/** Icono por defecto: junto a spkui.exe (p. ej. C:\spork\spkui.ico). Sirve de icono de la ventana y de favicon cuando la app no tiene el suyo. */
 async function defaultIcon(names: string[]): Promise<string | null> {
-  const vspk = await findVspk();
-  if (!vspk) return null;
-  for (const n of names) { const p = join(dirname(vspk), n); if (await Bun.file(p).exists()) return p; }
+  const spkui = await findSpkui();
+  if (!spkui) return null;
+  for (const n of names) { const p = join(dirname(spkui), n); if (await Bun.file(p).exists()) return p; }
   return null;
 }
 
 async function withFavicon(html: string, icon: string | null): Promise<string> {
-  icon ??= await defaultIcon(['vspk.ico', 'vspk.png']);                       // sin icono propio: el de vspk también como favicon (evita el 404 de /favicon.ico)
+  icon ??= await defaultIcon(['spkui.ico', 'spkui.png']);                       // sin icono propio: el de spkui también como favicon (evita el 404 de /favicon.ico)
   if (!icon) return html.replace('<!--HEAD-->', `<link rel="icon" href="data:,">\n<!--HEAD-->`);   // sin icono: que el navegador no pida /favicon.ico (404)
   const mime = icon.endsWith('.ico') ? 'image/x-icon' : 'image/png';
   const data = mime === 'image/x-icon' ? Buffer.from(shrinkIco(new Uint8Array(await Bun.file(icon).arrayBuffer()))).toString('base64') : await b64(icon);
@@ -459,7 +471,7 @@ async function withFavicon(html: string, icon: string | null): Promise<string> {
 
 /** Como withFavicon, pero el icono va como archivo (assets/favicon.ico|png junto al HTML) y la página lo enlaza: sin base64 en el HTML. */
 async function withFaviconFile(html: string, icon: string | null, outDir: string): Promise<string> {
-  icon ??= await defaultIcon(['vspk.ico', 'vspk.png']);
+  icon ??= await defaultIcon(['spkui.ico', 'spkui.png']);
   if (!icon) return html.replace('<!--HEAD-->', `<link rel="icon" href="data:,">\n<!--HEAD-->`);
   const isIco = icon.endsWith('.ico'), name = isIco ? 'favicon.ico' : 'favicon.png', mime = isIco ? 'image/x-icon' : 'image/png';
   mkdirSync(join(outDir, 'assets'), { recursive: true });
@@ -511,18 +523,22 @@ function serve(dir: string, index: () => string | Promise<string>, port = 0, ali
   });
 }
 
-/** vspk: junto a spork (o a bun/el ejecutable), en el directorio actual, en SPORK_VSPK o en el PATH. */
-async function findVspk(): Promise<string | null> {
-  const exe = process.platform === 'win32' ? 'vspk.exe' : 'vspk';
-  for (const p of [Bun.env.SPORK_VSPK, join(dirname(process.execPath), exe), join(import.meta.dir, exe), join(process.cwd(), exe)])
-    if (p && await Bun.file(p).exists()) return p;
-  return Bun.which('vspk');
+/** spkui: junto a spork (o a bun/el ejecutable), en el directorio actual, en SPORK_SPKUI o en el PATH. */
+async function findSpkui(): Promise<string | null> {
+  // spkui (nombre actual) primero; spkui = nombre antiguo
+  for (const name of ['spkui', 'vspk']) {
+    const exe = process.platform === 'win32' ? name + '.exe' : name;
+    for (const p of [Bun.env.SPORK_SPKUI, Bun.env.SPORK_SPKUI, join(dirname(process.execPath), exe), join(import.meta.dir, exe), join(process.cwd(), exe)])
+      if (p && await Bun.file(p).exists()) return p;
+    const w = Bun.which(name); if (w) return w;
+  }
+  return null;
 }
 
 /**
- * Abre la app en vspk con `vspk --config ventana.json` ({ file, title, width, height, icon }). El HTML ya está compilado AQUÍ
- * (con este compilador): vspk solo lo muestra, así no depende de ningún spork.exe/sporkc.js viejo y pone el icono de la ventana (tao).
- * Se escribe como archivo.html junto al .spk (para que carguen sus assets) y se conserva, igual que archivo.ts. Se usa --config y no `vspk app.spk` porque este
+ * Abre la app en spkui con `spkui --config ventana.json` ({ file, title, width, height, icon }). El HTML ya está compilado AQUÍ
+ * (con este compilador): spkui solo lo muestra, así no depende de ningún spork.exe/sporkc.js viejo y pone el icono de la ventana (tao).
+ * Se escribe como archivo.html junto al .spk (para que carguen sus assets) y se conserva, igual que archivo.ts. Se usa --config y no `spkui app.spk` porque este
  * último solo abre ventana con `import "gui"`. Devuelve true si la ventana se usó y se cerró; false → usar Chrome.
  */
 const isSpk = (f: string): boolean => /\.spk$/i.test(f);
@@ -564,21 +580,21 @@ function bringToFront(pid: number, tmp: string): void {
   } catch {}
 }
 
-async function openInVspk(abs: string, html: string, meta: { title: string; windowW: number; windowH: number }, icon: string | null, devtools: boolean): Promise<boolean> {
-  const vspk = await findVspk();
-  if (!vspk) return false;
+async function openInSpkui(abs: string, html: string, meta: { title: string; windowW: number; windowH: number }, icon: string | null, devtools: boolean): Promise<boolean> {
+  const spkui = await findSpkui();
+  if (!spkui) return false;
   const tmp = Bun.env.TEMP ?? Bun.env.TMPDIR ?? '/tmp';
-  const page = isSpk(abs) ? abs.replace(/\.spk$/, '') + '.html' : abs, cfg = join(tmp, `spork-vspk-${process.pid}.json`);
-  icon ??= await defaultIcon(['vspk.ico', 'vspk.png']);                       // sin icono propio: el de vspk
+  const page = isSpk(abs) ? abs.replace(/\.spk$/, '') + '.html' : abs, cfg = join(tmp, `spork-spkui-${process.pid}.json`);
+  icon ??= await defaultIcon(['spkui.ico', 'spkui.png']);                       // sin icono propio: el de spkui
   await Bun.write(cfg, JSON.stringify({ file: page, title: meta.title, width: meta.windowW, height: meta.windowH, ...(icon ? { icon } : {}), ...(devtools ? { devtools: true } : {}) }));
   const t0 = Date.now();
   try {
-    const p = Bun.spawn([vspk, '--config', cfg], { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe', cwd: dirname(abs), windowsHide: true } as any);
+    const p = Bun.spawn([spkui, '--config', cfg], { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe', cwd: dirname(abs), windowsHide: true } as any);
     if (process.platform === 'win32') bringToFront(p.pid, tmp);   // la ventana nace detrás de la que tiene el foco (Windows no deja a un proceso en segundo plano robarlo)
     const [code, msg] = await Promise.all([p.exited, new Response(p.stderr).text()]);
     if (code === 0 || Date.now() - t0 > 3000) return true;                      // ventana usada y cerrada
-    warn(`vspk terminó con código ${code} nada más abrir${msg.trim() ? `: ${msg.trim().split('\n')[0]}` : ''} — pruebo con Chrome`);
-  } catch (e: any) { warn(`no se pudo lanzar vspk (${e?.message ?? e}) — pruebo con Chrome`); }
+    warn(`spkui terminó con código ${code} nada más abrir${msg.trim() ? `: ${msg.trim().split('\n')[0]}` : ''} — pruebo con Chrome`);
+  } catch (e: any) { warn(`no se pudo lanzar spkui (${e?.message ?? e}) — pruebo con Chrome`); }
   finally { const fs = await import('fs'); try { fs.unlinkSync(cfg); } catch {} }
   return false;
 }
@@ -595,7 +611,7 @@ async function openWindow(url: string, meta: { title: string; windowW: number; w
   }
   const opener = process.platform === 'win32' ? ['cmd', '/c', 'start', '', url] : process.platform === 'darwin' ? ['open', url] : ['xdg-open', url];
   Bun.spawn(opener, { stdout: 'ignore', stderr: 'ignore' });
-  warn('vspk ni Chrome encontrados: abierto en el navegador (Ctrl+C para cerrar)');
+  warn('spkui ni Chrome encontrados: abierto en el navegador (Ctrl+C para cerrar)');
   await new Promise(() => {});
 }
 
@@ -628,11 +644,11 @@ async function runVisual(file: string, flags: string[], pwa: boolean): Promise<n
   const body = html(await withFaviconFile(r.html, icon, dir));
   await writeWasmServer(abs, body);
   if (isSpk(abs)) await Bun.write(abs.replace(/\.spk$/, '') + '.html', body);   // se conserva junto al .spk (como archivo.ts); .htv/.htx no generan copia
-  // vspk primero (solo muestra el HTML ya compilado y pone el icono); Chrome y el navegador son el respaldo.
-  // con wasm la página carga assets/*.js|wasm: necesita http (en file:// el navegador bloquea import/fetch). vspk ya sirve la carpeta por http
+  // spkui primero (solo muestra el HTML ya compilado y pone el icono); Chrome y el navegador son el respaldo.
+  // con wasm la página carga assets/*.js|wasm: necesita http (en file:// el navegador bloquea import/fetch). spkui ya sirve la carpeta por http
   // (start_asset_server, con el MIME de .wasm), así que va primero igual; el servidor propio y su consola oculta solo son el respaldo
   const needsHttp = r.html.includes('__spkWasmReady');
-  if (!flags.includes('--chrome') && await openInVspk(abs, body, r.meta, icon, flags.includes('--devtools'))) return 0;
+  if (!flags.includes('--chrome') && await openInSpkui(abs, body, r.meta, icon, flags.includes('--devtools'))) return 0;
   // Windows: la consola solo sirve de anfitriona del servidor → se relanza oculta (windowsHide) y esta se cierra.
   // `--console` o SPORK_DETACHED=1 lo evitan (útil para ver errores del servidor).
   if (process.platform === 'win32' && needsHttp && !flags.includes('--console') && !Bun.env.SPORK_DETACHED) {
@@ -730,7 +746,7 @@ async function web(file: string, flags: string[]): Promise<number> {
   return 0;
 }
 
-// ── Modos internos para vspk ────────────────────────────────────────────────
+// ── Modos internos para spkui ────────────────────────────────────────────────
 
 async function printHtml(file: string): Promise<number> {
   const abs = resolve(file);
@@ -745,9 +761,9 @@ async function runWs(file: string): Promise<number> {
   const abs = resolve(file);
   const r = await compileVisual(abs);
   if (r.errors.length) { r.errors.forEach(e => Bun.write(Bun.stderr, e + '\n')); return 1; }
-  if (!r.backend) { await Bun.write(Bun.stderr, 'WS_PORT=0\n'); return 0; }   // sin backend: vspk no abre WS
+  if (!r.backend) { await Bun.write(Bun.stderr, 'WS_PORT=0\n'); return 0; }   // sin backend: spkui no abre WS
   await startBackend(abs, r.backend);                                          // imprime WS_PORT=<n> en stderr
-  await new Promise(() => {});                                                // vivo hasta que vspk lo mate
+  await new Promise(() => {});                                                // vivo hasta que spkui lo mate
   return 0;
 }
 
@@ -832,24 +848,24 @@ async function runScriptFile(abs: string, fileArg: string): Promise<number> {
 
 async function run(file: string, flags: string[]): Promise<number> {
   const abs = resolve(file);
-  // Guarda anti-recursión: si algo (vspk, un .cmd, un .spk con spawn/run) vuelve a llamar a `spork run` en cadena, se corta aquí.
+  // Guarda anti-recursión: si algo (spkui, un .cmd, un .spk con spawn/run) vuelve a llamar a `spork run` en cadena, se corta aquí.
   const depth = Number(process.env.SPORK_RUN_DEPTH ?? 0);
   if (depth >= 3) {
     err(`Recursión detectada: 'spork run' se está relanzando a sí mismo (nivel ${depth}). Se aborta para no abrir ventanas sin fin.`);
-    console.error(`  archivo: ${abs}\n  argv: ${JSON.stringify(process.argv)}\n  execPath: ${process.execPath}\n  (revisa vspk, spork.cmd/.bat en el PATH o llamadas a spork desde el .spk)`);
+    console.error(`  archivo: ${abs}\n  argv: ${JSON.stringify(process.argv)}\n  execPath: ${process.execPath}\n  (revisa spkui, spork.cmd/.bat en el PATH o llamadas a spork desde el .spk)`);
     return 1;
   }
-  process.env.SPORK_RUN_DEPTH = String(depth + 1);   // los procesos hijos (vspk, bun run, …) lo heredan
+  process.env.SPORK_RUN_DEPTH = String(depth + 1);   // los procesos hijos (spkui, bun run, …) lo heredan
   if (!(await Bun.file(abs).exists())) { err(`No encontrado: ${abs}`); return 1; }
   if (/\.(m?js|cjs|m?ts|cts)$/i.test(abs)) return runScriptFile(abs, file);   // .js/.ts: script de Bun tal cual (no es Spork)
   if (/\.wasm$/i.test(abs)) return runWasmFile(abs, file);   // módulo WASI ya compilado: se ejecuta con acceso al directorio actual
   const source = await Bun.file(abs).text();
-  // .html/.htm (o un .spk que en realidad contiene HTML): no es Spork → se abre tal cual en vspk (sin compilar)
+  // .html/.htm (o un .spk que en realidad contiene HTML): no es Spork → se abre tal cual en spkui (sin compilar)
   if (/\.html?$/i.test(abs) || (isSpk(abs) && /^\s*(<!doctype\s+html|<html[\s>])/i.test(source))) {
     const title = source.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim() || basename(abs).replace(/\.[^.]+$/, '');
     const meta = { title, windowW: 1024, windowH: 720 };
     if (isSpk(abs)) await Bun.write(abs.replace(/\.spk$/i, '.html'), source);
-    if (await openInVspk(isSpk(abs) ? abs.replace(/\.spk$/i, '.html') : abs, source, meta, null, flags.includes('--devtools'))) return 0;
+    if (await openInSpkui(isSpk(abs) ? abs.replace(/\.spk$/i, '.html') : abs, source, meta, null, flags.includes('--devtools'))) return 0;
     await openWindow('file:///' + abs.replace(/\\/g, '/'), meta);
     return 0;
   }
@@ -866,9 +882,9 @@ async function run(file: string, flags: string[]): Promise<number> {
   if (target === 'worker') return (await import('./worker')).runWorker(file, flags);
   if (target === 'pwa') return visual ? runVisual(file, flags, true) : (err('#@pwa necesita una app visual (app / page)'), 1);
   if (target === 'bun') return visual ? runVisual(file, flags, false) : runBun(file);
-  // `import "vspk"`: el código corre FUERA del WebView (Rust de consola) y vspk solo es la ventana → no es el camino wry
-  const usesVspk = /^[ \t]*import[ \t]+["']vspk(\.spk)?["']/m.test(source);
-  if (target === 'rs' && visual && !usesVspk) {   // app visual + #@rs → ventana nativa Rust (wry/tao)
+  // `import "spkui"`: el código corre FUERA del WebView (Rust de consola) y spkui solo es la ventana → no es el camino wry
+  const usesSpkui = /^[ \t]*import[ \t]+["'](?:spkui|vspk)(\.spk)?["']/m.test(source);
+  if (target === 'rs' && visual && !usesSpkui) {   // app visual + #@rs → ventana nativa Rust (wry/tao)
     try { await (await import('./emitter_gui_rs')).runGuiRust(file, process.cwd(), flags); return 0; }
     catch (e: any) { if (String(e?.message).includes('Cannot find module')) { err('target #@rs visual: falta emitter_gui_rs.ts junto a spork.ts'); return 1; } throw e; }
   }
@@ -968,7 +984,7 @@ async function printBundle(file: string): Promise<number> {
   const r = await compileVisual(abs, undefined, { assetsPrefix: 'assets/' });
   r.warnings.forEach(warn);
   if (r.errors.length) { r.errors.forEach(err); return 1; }
-  const icon = await findIcon(abs, r.meta.icon) ?? await defaultIcon(['vspk.ico', 'vspk.png']);
+  const icon = await findIcon(abs, r.meta.icon) ?? await defaultIcon(['spkui.ico', 'spkui.png']);
   let html = r.html, iconOut: { name: string; b64: string } | null = null;
   if (icon) {
     const isIco = icon.endsWith('.ico'), name = isIco ? 'favicon.ico' : 'favicon.png', mime = isIco ? 'image/x-icon' : 'image/png';
@@ -1012,7 +1028,7 @@ const HELP = `${C.cyan}spork${C.reset} — lenguaje Spork
 
   spork run archivo.spk      compila y ejecuta
                              · script       → Bun
-                             · app visual   → ventana vspk; si no, Chrome --app; si no, el navegador (--chrome fuerza Chrome)
+                             · app visual   → ventana spkui; si no, Chrome --app; si no, el navegador (--chrome fuerza Chrome)
   spork fmt archivo.spk      formatea (--check solo comprueba, --stdout imprime); no toca el archivo si no es seguro
   spork run web archivo.spk  app visual → archivo.html + servidor (desde :3001) con live-reload
   (también: spork web, spork watch)   --open abre el navegador, --port=N
@@ -1026,7 +1042,7 @@ by @uno_u_dos  ·  x.com/uno_u_dos  ·  github.com/unoudos
 
 // OJO: main() NO se espera (sin `await` a nivel superior). Con TLA, el módulo seguiría "evaluándose" mientras corre main, y los
 // `await import('./sketch' | './spork_zero' | …)` — que importan de vuelta './spork' — se quedaban esperando para siempre
-// en el bundle (sporkc.js dentro de spork.exe): vspk veía spork.exe colgado y nunca abría la ventana de un .htv con q5/pixi.
+// en el bundle (sporkc.js dentro de spork.exe): spkui veía spork.exe colgado y nunca abría la ventana de un .htv con q5/pixi.
 async function main(): Promise<number> {
   const [cmd, ...args] = process.argv.slice(2);
   // Los flags (--check, --no-check, --target=…, --port=…) valen en cualquier posición: `spork run --check x.spk` = `spork run x.spk --check`

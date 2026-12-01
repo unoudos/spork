@@ -4,12 +4,12 @@ import { findLib } from "./find.ts";
 import type { Backend, RunOptions } from "./types.ts";
 
 const lib = Deno.dlopen(findLib(), {
-  vspk_version: { parameters: [], result: "pointer" },
-  vspk_set_message_callback: { parameters: ["function", "pointer"], result: "void" },
-  vspk_eval: { parameters: ["buffer"], result: "i32" },
-  vspk_close: { parameters: [], result: "i32" },
-  vspk_open: { parameters: ["buffer", "u32"], result: "i32" },
-  vspk_run_html: { parameters: ["buffer", "buffer", "u32", "u32", "buffer", "u32"], result: "i32" },
+  spkui_version: { parameters: [], result: "pointer" },
+  spkui_set_message_callback: { parameters: ["function", "pointer"], result: "void" },
+  spkui_eval: { parameters: ["buffer"], result: "i32" },
+  spkui_close: { parameters: [], result: "i32" },
+  spkui_open: { parameters: ["buffer", "u32"], result: "i32" },
+  spkui_run_html: { parameters: ["buffer", "buffer", "u32", "u32", "buffer", "u32"], result: "i32" },
 });
 
 const enc = new TextEncoder();
@@ -18,7 +18,7 @@ let keep: Deno.UnsafeCallback | null = null;   // tiene que seguir vivo mientras
 
 const backend: Backend = {
   version() {
-    return new Deno.UnsafePointerView(lib.symbols.vspk_version()).getCString();
+    return new Deno.UnsafePointerView(lib.symbols.spkui_version()).getCString();
   },
   onMessage(fn) {
     keep?.close();
@@ -28,14 +28,14 @@ const backend: Backend = {
         fn(new Deno.UnsafePointerView(name).getCString(), new Deno.UnsafePointerView(data).getCString());
       },
     );
-    lib.symbols.vspk_set_message_callback(keep.pointer, null);
+    lib.symbols.spkui_set_message_callback(keep.pointer, null);
   },
-  open: (path, flags = 0) => lib.symbols.vspk_open(cstr(path), flags),
-  evalJs: (js) => lib.symbols.vspk_eval(cstr(js)),
-  close: () => lib.symbols.vspk_close(),
+  open: (path, flags = 0) => lib.symbols.spkui_open(cstr(path), flags),
+  evalJs: (js) => lib.symbols.spkui_eval(cstr(js)),
+  close: () => lib.symbols.spkui_close(),
   run(html: string, o: RunOptions = {}) {
-    return lib.symbols.vspk_run_html(
-      cstr(html), cstr(o.title ?? "vspk"), o.width ?? 800, o.height ?? 600, cstr(o.baseDir ?? "."), o.flags ?? 0,
+    return lib.symbols.spkui_run_html(
+      cstr(html), cstr(o.title ?? "spkui"), o.width ?? 800, o.height ?? 600, cstr(o.baseDir ?? "."), o.flags ?? 0,
     );
   },
 };

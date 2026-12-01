@@ -14,8 +14,8 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve, dirname, basename, extname } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 
-const isVspk = !!process.env.VSPK_DIR;
-const info = (m: string) => { if (!isVspk) process.stdout.write('\x1b[36mℹ\x1b[0m ' + m + '\n'); };
+const isSpkui = !!process.env.SPKUI_DIR;
+const info = (m: string) => { if (!isSpkui) process.stdout.write('\x1b[36mℹ\x1b[0m ' + m + '\n'); };
 const err  = (m: string) => process.stdout.write('\x1b[31m✘\x1b[0m ' + m + '\n');
 
 export interface PySource { code: string; deps: string[]; python: string | null }

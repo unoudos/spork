@@ -237,10 +237,10 @@ export async function runInTerm(exePath: string, title: string, env: Record<stri
   return true;
 }
 
-/** ¿Este archivo debe correr en la consola HTML? .htx con #@rs (salvo vspk) y sin SPORK_RS_CMD=1. */
+/** ¿Este archivo debe correr en la consola HTML? .htx con #@rs (salvo spkui) y sin SPORK_RS_CMD=1. */
 export function wantsTerm(abs: string, source: string): boolean {
   if (process.env.SPORK_RS_TERM !== '1') return false;   // opcional: ya no es la ruta por defecto (.htx = web)
   if (!/\.htx$/i.test(abs)) return false;
-  if (/^[ \t]*import[ \t]+["']vspk(\.spk)?["']/m.test(source)) return false;
+  if (/^[ \t]*import[ \t]+["'](?:spkui|vspk)(\.spk)?["']/m.test(source)) return false;
   return true;
 }

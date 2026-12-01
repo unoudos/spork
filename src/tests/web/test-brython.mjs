@@ -1,7 +1,7 @@
 // test-brython.mjs — carga una página con <script src="spork.js"> + <script type="text/spork"> en jsdom y mira la salida.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { JSDOM } = createRequire(path.join(here, '../../../vspk-android/tools/package.json'))('jsdom');
+const { JSDOM } = createRequire(path.join(here, '../../../spkui-android/tools/package.json'))('jsdom');
 const js = fs.readFileSync(path.join(here, '../../dist/core/sporkc.js'), 'utf8');
 const page = (body) => `<!doctype html><html><head></head><body>${body}</body></html>`;
 async function t(name, body, check) {

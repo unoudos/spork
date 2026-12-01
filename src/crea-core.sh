@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Equivalente a crea-core.cmd (Linux y macOS): compila el core sin Bun (sporkc.core.js) y lo reparte
-# a vspk, vspk-android, plantilla y $SPORK_HOME; recompila vspk y, si hay Android SDK, la APK.
+# a spkui, spkui-android, plantilla y $SPORK_HOME; recompila spkui y, si hay Android SDK, la APK.
 # SPORK_HOME = carpeta de instalación (por defecto ~/.spork/bin). Opciones:  ./crea-core.sh noandroid
 set -euo pipefail
 cd "$(dirname "$0")"
 S="$PWD/dist/core"
 R="$(cd .. && pwd)"
 H="${SPORK_HOME:-$HOME/.spork/bin}"
-case "$(uname -s)" in Darwin) LIB=libvspk.dylib ;; *) LIB=libvspk.so ;; esac
+case "$(uname -s)" in Darwin) LIB=libspkui.dylib ;; *) LIB=libspkui.so ;; esac
 
 cp_() {   # cp_ origen carpeta  (omite si la carpeta destino no existe; admite comodines)
   local dest="${@: -1}"; local srcs=("${@:1:$#-1}")
@@ -20,23 +20,23 @@ echo "=== build-core ==="
 bun scripts/build-core.mjs
 
 echo; echo "=== copiando ==="
-cp_ "$S/sporkc.core.js" "$R/vspk/src/web"                                   # vspk lo incrusta con include_str!
-cp_ "$S/sporkc.core.js" "$S/sporkc.js" "$R/vspk-android/app/src/main/assets/spork"
-cp_ "$S"/libs/*.spk "$R/vspk-android/app/src/main/assets/spork/libs"
+cp_ "$S/sporkc.core.js" "$R/spkui/src/web"                                   # spkui lo incrusta con include_str!
+cp_ "$S/sporkc.core.js" "$S/sporkc.js" "$R/spkui-android/app/src/main/assets/spork"
+cp_ "$S"/libs/*.spk "$R/spkui-android/app/src/main/assets/spork/libs"
 cp_ "$S/sporkc.js" "$R/plantilla/assets"
 cp_ "$S/sporkc.js" "$H/libs/assets"
 
-echo; echo "=== vspk (cargo build --release) ==="
-( cd "$R/vspk" && cargo build --release )
+echo; echo "=== spkui (cargo build --release) ==="
+( cd "$R/spkui" && cargo build --release )
 
-echo; echo "=== copiando vspk a $H ==="
+echo; echo "=== copiando spkui a $H ==="
 mkdir -p "$H"
-cp_ "$R/vspk/target/release/$LIB" "$R/vspk/target/release/vspk" "$H"
+cp_ "$R/spkui/target/release/$LIB" "$R/spkui/target/release/spkui" "$H"
 
-if [ "${1:-}" != "noandroid" ] && [ -x "$R/vspk-android/gradlew" ] && { [ -n "${ANDROID_HOME:-}" ] || [ -n "${ANDROID_SDK_ROOT:-}" ] || [ -f "$R/vspk-android/local.properties" ]; }; then
-  echo; echo "=== vspk Android (gradlew assembleDebug) ==="
-  ( cd "$R/vspk-android" && ./gradlew assembleDebug )
-  echo "Listo. APK: $R/vspk-android/app/build/outputs/apk/debug"
+if [ "${1:-}" != "noandroid" ] && [ -x "$R/spkui-android/gradlew" ] && { [ -n "${ANDROID_HOME:-}" ] || [ -n "${ANDROID_SDK_ROOT:-}" ] || [ -f "$R/spkui-android/local.properties" ]; }; then
+  echo; echo "=== spkui Android (gradlew assembleDebug) ==="
+  ( cd "$R/spkui-android" && ./gradlew assembleDebug )
+  echo "Listo. APK: $R/spkui-android/app/build/outputs/apk/debug"
 else
-  echo; echo "(vspk Android omitido: sin gradlew/SDK o con 'noandroid'; ./instala.sh android en vspk lo prepara)"
+  echo; echo "(spkui Android omitido: sin gradlew/SDK o con 'noandroid'; ./instala.sh android en spkui lo prepara)"
 fi

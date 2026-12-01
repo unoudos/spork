@@ -241,7 +241,7 @@ pub fn cmd_supervise(args: &[String]) -> ! {
         let errf = log.try_clone().ok();
         let mut cmd = Command::new(&bun);
         cmd.arg(&sporkc).arg("run").arg(&file).args(&extra)
-            .env("VSPK_DIR", &exe_dir).env("SPORK_DIR", &exe_dir).env("SPORK_DAEMON", &name)
+            .env("SPKUI_DIR", &exe_dir).env("SPORK_DIR", &exe_dir).env("SPORK_DAEMON", &name)
             .stdin(Stdio::null())
             .stdout(out.map(Stdio::from).unwrap_or_else(Stdio::null))
             .stderr(errf.map(Stdio::from).unwrap_or_else(Stdio::null));

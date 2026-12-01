@@ -2,7 +2,7 @@
 // Con una carpeta como argumento además mide cuántos .spk/.htx/.htv tienen problemas: `node test-checker.mjs ../old/ejemplos`
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const esbuild = (() => { for (const pkg of ['../../package.json', '../../../vspk-android/tools/package.json']) { try { const e = createRequire(path.join(here, pkg))('esbuild'); e.buildSync({ stdin: { contents: '' }, write: false }); return e; } catch {} } throw new Error('falta esbuild'); })();
+const esbuild = (() => { for (const pkg of ['../../package.json', '../../../spkui-android/tools/package.json']) { try { const e = createRequire(path.join(here, pkg))('esbuild'); e.buildSync({ stdin: { contents: '' }, write: false }); return e; } catch {} } throw new Error('falta esbuild'); })();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'chk-')); const out = path.join(tmp, 'chk.mjs');
 await esbuild.build({ stdin: { contents: `
 import { tokenize } from './lexer'; import { Parser } from './parser'; import { JS_MAPPING } from './prelude_js'; import { checkTypes } from './checker';

@@ -16,7 +16,7 @@
 //   app.ticker.add(-> |t| { box.rotation = box.rotation + 0.05 * t.deltaTime })
 //
 // compilePixi() devuelve lo mismo que compileVisual() (html, meta, errores…), así que `spork run`, `spork web`,
-// vspk (--print-html) y `#@rs` (ventana wry) funcionan sin tocar nada más. Pixi va incrustado en el HTML
+// spkui (--print-html) y `#@rs` (ventana wry) funcionan sin tocar nada más. Pixi va incrustado en el HTML
 // (autónomo y offline, sin CDN); los assets (imágenes, fuentes) son archivos reales junto al .spk: Assets.load("player.png").
 import { compile } from './spork';
 import { parseMeta, type WebResult } from './core/emitter_web';
@@ -35,7 +35,7 @@ export async function compilePixi(abs: string, source: string): Promise<WebResul
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const safe = (js: string) => js.replace(/<\/script/gi, '<\\/script');
   // Pixi (~800 KB) no va dentro del HTML: se deja en assets/pixi.min.js junto al .spk y la página lo enlaza
-  // (navegador, vspk, .wsk —spork pack recoge assets/ entero— y APK lo cogen de ahí). Solo se reescribe si cambió.
+  // (navegador, spkui, .wsk —spork pack recoge assets/ entero— y APK lo cogen de ahí). Solo se reescribe si cambió.
   const assetsDir = join(dirname(abs), 'assets'), pixiFile = join(assetsDir, 'pixi.min.js');
   const pixiText = PIXI_JS as unknown as string;
   if (!existsSync(pixiFile) || statSync(pixiFile).size !== Buffer.byteLength(pixiText)) {

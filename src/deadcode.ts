@@ -44,7 +44,7 @@ export const KT_RUNTIME_NAME = (n: string) => /^(spork|Spork|__(?!imp_))/.test(n
 /** Quita del .kt generado los bloques del runtime que no se usan. */
 export function shakeKt(code: string): string {
   const bs = blocks(code, KT_DECL, KT_RUNTIME_NAME);
-  // Lo inlinado desde una librería (`// ── import "vspk" ──` … `// ── fin import "vspk" ─`) también se poda si nadie lo usa:
+  // Lo inlinado desde una librería (`// ── import "spkui" ──` … `// ── fin import "spkui" ─`) también se poda si nadie lo usa:
   // una app que solo usa App/state/Col/Button no necesita Table, Tree, canvas, Menu, diálogos…
   {
     const ls = code.split('\n'); const ranges: Array<[number, number]> = []; let from = -1;

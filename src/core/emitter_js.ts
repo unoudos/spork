@@ -282,7 +282,7 @@ class Emitter {
 
   constructor(cwd = '.') { this.cwd = cwd; }
 
-  /** `@if target == "…" { }`: en Bun se emiten los bloques "bun"; en el navegador (import "web", .htv/.htx en vspk y Android) los "web". */
+  /** `@if target == "…" { }`: en Bun se emiten los bloques "bun"; en el navegador (import "web", .htv/.htx en spkui y Android) los "web". */
   private targetName(): string { return this.web ? 'web' : 'bun'; }
 
   private warnWeb(name: string) {
@@ -566,7 +566,7 @@ class Emitter {
       if (this.userFns.has(n.name)) {
         const ufcs = this.callByName(n.name, [this.expr(o), ...args]);
         // Patrón módulo: un hash con una FUNCIÓN como campo del mismo nombre que una función global (`app.state(...)`,
-        // `app.add(...)` de vspk.spk, donde App() devuelve { state, add, run, … } y esas funciones también existen sueltas).
+        // `app.add(...)` de spkui.spk, donde App() devuelve { state, add, run, … } y esas funciones también existen sueltas).
         // En ese caso `obj.f(args)` llama al campo; si no, se mantiene el azúcar f(obj, args). Solo para identificadores simples.
         if (o.type === 'Identifier') {
           const ov = this.expr(o), mem = `${ov}.${n.name}(${args.join(', ')})`;

@@ -47,13 +47,13 @@ import {
 
 // ── Colores (mismo patrón que spork_rs.ts) ───────────────────────────────────
 
-function ok  (m: string) { if (!isVspk) process.stdout.write('\x1b[32m✔\x1b[0m ' + m + '\n'); }
+function ok  (m: string) { if (!isSpkui) process.stdout.write('\x1b[32m✔\x1b[0m ' + m + '\n'); }
 function err (m: string) { process.stdout.write('\x1b[31m✘\x1b[0m ' + m + '\n'); }
 function warn(m: string) { process.stdout.write('\x1b[33m⚠\x1b[0m ' + m + '\n'); }
-function info(m: string) { if (!isVspk) process.stdout.write('\x1b[36mℹ\x1b[0m ' + m + '\n'); }
+function info(m: string) { if (!isSpkui) process.stdout.write('\x1b[36mℹ\x1b[0m ' + m + '\n'); }
 
-// Cuando spork.exe lo lanza desde vspk, inyecta VSPK_DIR — suprimimos mensajes de ayuda CLI
-const isVspk = !!process.env.VSPK_DIR;
+// Cuando spork.exe lo lanza desde spkui, inyecta SPKUI_DIR — suprimimos mensajes de ayuda CLI
+const isSpkui = !!process.env.SPKUI_DIR;
 
 // ── Detección del bloque wasi{} ───────────────────────────────────────────────
 
@@ -413,7 +413,7 @@ export function ensureWasiTarget(): string {
   }
 }
 
-// ── genWasiHtv — genera el .htv/.html para vspk con polyfill WASI ───────────
+// ── genWasiHtv — genera el .htv/.html para spkui con polyfill WASI ───────────
 
 // ¿El programa lee entrada (stdin / argumentos)? Si no, la página oculta la barra de archivo/texto/Ejecutar
 function wasiUsesInput(src: string): boolean {
@@ -421,7 +421,7 @@ function wasiUsesInput(src: string): boolean {
 }
 
 function genWasiWeb(wasmName: string, title: string, skin: string, usesInput = true): { content: string; ext: string } {
-  // skin: '' / 'htv' → .htv (vspk, sin CORS), 'htx' → .htx (app de consola en ventana), 'html' → .html browser, 'thx' → .htv con skin THX
+  // skin: '' / 'htv' → .htv (spkui, sin CORS), 'htx' → .htx (app de consola en ventana), 'html' → .html browser, 'thx' → .htv con skin THX
   const ext = skin === 'html' ? '.html' : skin === 'htx' ? '.htx' : '.htv';
 
   const skinCss = skin === 'thx'
@@ -482,13 +482,13 @@ async function run(files, extraArgs, stdinBytes) {
   } catch (e) { out.textContent += '${NL}' + e; }
 }
 
-// Primera ejecución: con los argumentos que dé vspk (vspk app.htx archivo.txt); sin ellos, sin argumentos
-const vspkArgs = window.__vspk_args ?? [];
+// Primera ejecución: con los argumentos que dé spkui (spkui app.htx archivo.txt); sin ellos, sin argumentos
+const spkuiArgs = window.__spkui_args ?? [];
 const files = [], args = [];
-for (let i = 1; i < vspkArgs.length; i++) {
-  const arg = vspkArgs[i];
+for (let i = 1; i < spkuiArgs.length; i++) {
+  const arg = spkuiArgs[i];
   let bytes = null;
-  try { if (typeof __vspk !== 'undefined') { const text = await __vspk.readFile(arg); if (text != null) bytes = new TextEncoder().encode(text); } } catch {}
+  try { if (typeof __spkui !== 'undefined') { const text = await __spkui.readFile(arg); if (text != null) bytes = new TextEncoder().encode(text); } } catch {}
   if (!bytes) { try { const r = await fetch(arg); if (r.ok) bytes = new Uint8Array(await r.arrayBuffer()); } catch {} }
   if (bytes) { const name = arg.replace(/.*[\\\/]/, ''); files.push([name, bytes]); args.push(name); } else args.push(arg);
 }
@@ -536,7 +536,7 @@ export async function buildWasi(spkFile: string, cwd: string): Promise<void> {
     mkdirSync(join(dirname(outPath), 'assets'), { recursive: true });
     writeFileSync(join(dirname(outPath), 'assets', 'browser_wasi_shim.js'), shimSrc as unknown as string, 'utf8');
     ok(`${ext.slice(1).toUpperCase()} generado → \x1b[36m${relative(cwd, outPath)}\x1b[0m`);
-    if (ext === '.htv' || ext === '.htx') info(`Abre en vspk: \x1b[90mvspk ${relative(cwd, outPath)}\x1b[0m`);
+    if (ext === '.htv' || ext === '.htx') info(`Abre en spkui: \x1b[90mspkui ${relative(cwd, outPath)}\x1b[0m`);
   }
 }
 
@@ -575,8 +575,8 @@ export async function compileWasi(spkFile: string, cwd: string): Promise<void> {
   };
 
   await Promise.all([
-    isVspk ? Promise.resolve() : drain(proc.stdout as ReadableStream, process.stdout),
-    isVspk ? Promise.resolve() : drain(proc.stderr as ReadableStream, process.stderr),
+    isSpkui ? Promise.resolve() : drain(proc.stdout as ReadableStream, process.stdout),
+    isSpkui ? Promise.resolve() : drain(proc.stderr as ReadableStream, process.stderr),
     proc.exited,
   ]);
 
@@ -621,7 +621,7 @@ export async function compileWasi(spkFile: string, cwd: string): Promise<void> {
     mkdirSync(join(dirname(outPath), 'assets'), { recursive: true });
     writeFileSync(join(dirname(outPath), 'assets', 'browser_wasi_shim.js'), shimSrc as unknown as string, 'utf8');
     ok(`${ext.slice(1).toUpperCase()} generado → \x1b[36m${relative(cwd, outPath)}\x1b[0m`);
-    if (ext === '.htv' || ext === '.htx') info(`Abre en vspk: \x1b[90mvspk ${relative(cwd, outPath)}\x1b[0m`);
+    if (ext === '.htv' || ext === '.htx') info(`Abre en spkui: \x1b[90mspkui ${relative(cwd, outPath)}\x1b[0m`);
   }
 }
 
@@ -653,7 +653,7 @@ export async function runWasi(spkFile: string, cwd: string): Promise<void> {
   }
 
   if (runtime) {
-    if (!isVspk) info(`Ejecutando con ${runtime}...`);
+    if (!isSpkui) info(`Ejecutando con ${runtime}...`);
     // argumentos del programa: lo que va tras `--` (spork run ej1.spk -- texto.txt); wasmtime necesita --dir=. para que WASI pueda leer archivos
     const ddi = process.argv.indexOf('--');
     const progArgs = ddi >= 0 ? process.argv.slice(ddi + 1) : [];

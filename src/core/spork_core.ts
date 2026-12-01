@@ -34,7 +34,12 @@ export function detectTarget(source: string): Target {
 
 // ── Carga: parsear e inlinear libs ──
 function findLib(name: string, spkDir: string): string | null {
-  const n = name.replace(/\.spk$/, '');
+  const n0 = name.replace(/\.spk$/, '');
+  const r = findLib1(n0, spkDir); if (r) return r;
+  const alt = n0 === 'spkui' ? 'vspk' : n0 === 'vspk' ? 'spkui' : '';   // spkui = nombre actual de spkui
+  return alt ? findLib1(alt, spkDir) : null;
+}
+function findLib1(n: string, spkDir: string): string | null {
   if (n.startsWith('.')) { const p = resolve(spkDir, n + '.spk'); return exists(p) ? p : null; }
   for (let dir = spkDir; ; dir = dirname(dir)) {
     for (const p of [join(dir, 'libs', n + '.spk'), join(dir, n + '.spk')]) if (exists(p)) return p;
@@ -104,7 +109,7 @@ export function extractRawHtml(src: string): { source: string; blocks: string[] 
 export function load(file: string, visited: Set<string>, errors: string[], warnings: string[], visual: boolean, isLib = false): any[] {
   let source = normalizeImports(readText(file));   // import plot, web  /  import "plot" ; "web"
   // import "js=x.js" / "cdn=…" sin ningún import de librería visual (web/gui…): se añade `import "web"` en esa misma línea
-  if (visual && !isLib && !/^[ \t]*import[ \t]+["'](web|gui|vspk|plot|graphics|canvas|turtle)["']/m.test(source) && /^[ \t]*import[ \t]+["'](?:js|cdn|wasm)=/m.test(source))
+  if (visual && !isLib && !/^[ \t]*import[ \t]+["'](web|gui|spkui|plot|graphics|canvas|turtle)["']/m.test(source) && /^[ \t]*import[ \t]+["'](?:js|cdn|wasm)=/m.test(source))
     source = source.replace(/^([ \t]*import[ \t]+["'](?:js|cdn|wasm)=[^\n]*?)([ \t]+#.*)?$/m, (_m, a, c) => `${a}; import "web"${c ?? ''}`);
   let rawBlocks: string[] = [];
   if (visual && !isLib) ({ source, blocks: rawBlocks } = extractRawHtml(source));   // <pre>/<script>… al nivel superior pasan tal cual a la página
@@ -132,10 +137,10 @@ export function load(file: string, visited: Set<string>, errors: string[], warni
       out.push({ ...node, kind: spec.kind, src: spec.src, file: spec.file });
       continue;
     }
-    if (p === 'pixi' || ((visual || isLib) && /^(web|gui|vspk)$/.test(p))) continue;   // marcadores (pixi: lo aporta spork_zero.ts)
+    if (p === 'pixi' || ((visual || isLib) && /^(web|gui|spkui|vspk)$/.test(p))) continue;   // marcadores (pixi: lo aporta spork_zero.ts)
     if (/^(https?|node|bun):/.test(p) || p.endsWith('.js') || p.endsWith('.ts')) { out.push(node); continue; }
     const lib = findLib(p, dirname(file));
-    if (!lib) { if (!/^(web|gui|vspk)$/.test(p)) warnings.push(`import "${p}": lib no encontrada — se omite`); continue; }   // web/gui/vspk: marcadores históricos, sin aviso
+    if (!lib) { if (!/^(web|gui|spkui|vspk)$/.test(p)) warnings.push(`import "${p}": lib no encontrada — se omite`); continue; }   // web/gui/spkui: marcadores históricos, sin aviso
     if (visited.has(lib)) continue;
     visited.add(lib);
     out.push(...load(lib, visited, errors, warnings, visual, true));
@@ -162,7 +167,7 @@ export function compileVisual(file: string, source?: string, ext?: { assetsPrefi
   }
   const meta = parseMeta(src0, basename(abs).replace(/\.spk$/, ''));
   const wasmBoot = takeWasm(nodes, ext?.assetsPrefix ? ext.assetsPrefix + 'assets/' : 'assets/');
-  const r = emitWeb(nodes, meta, { cwd, wasmBoot, assetsPrefix: ext?.assetsPrefix, read: p => files.get(p) ?? null, serverless: !!ext?.serverless || /^[ \t]*#[ \t]*@kt\b/m.test(src0) });   // serverless: load_server{} se ejecuta en el WebView (vspk escritorio / Android)
+  const r = emitWeb(nodes, meta, { cwd, wasmBoot, assetsPrefix: ext?.assetsPrefix, read: p => files.get(p) ?? null, serverless: !!ext?.serverless || /^[ \t]*#[ \t]*@kt\b/m.test(src0) });   // serverless: load_server{} se ejecuta en el WebView (spkui escritorio / Android)
   return { ...r, nodes, errors: [...errors, ...r.errors], warnings: [...warnings, ...r.warnings] };
 }
 
@@ -191,7 +196,7 @@ export function withFavicon(html: string, _icon: string | null = null): string {
   return html.replace('<!--HEAD-->', `<link rel="icon" href="data:,">\n<!--HEAD-->`);
 }
 
-/** API para vspk (escritorio y Android): una sola entrada, sin shim de Bun. */
+/** API para spkui (escritorio y Android): una sola entrada, sin shim de Bun. */
 export function createCompiler(host: Host) {
   setHost(host);
   return {

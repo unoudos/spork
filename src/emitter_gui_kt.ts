@@ -493,7 +493,7 @@ class MainActivity : AppCompatActivity() {
 
   private lateinit var webView: WebView
 
-  // Proxy HTTP sin CORS (igual que el /proxy?url= de vspk): la página pide https://appassets.androidplatform.net/proxy?url=<URL codificada>
+  // Proxy HTTP sin CORS (igual que el /proxy?url= de spkui): la página pide https://appassets.androidplatform.net/proxy?url=<URL codificada>
   // y aquí se descarga con OkHttp. shouldInterceptRequest corre en hilos del WebView, así que varias peticiones salen en paralelo.
   private val proxyClient = okhttp3.OkHttpClient()
 ${wantsChrome ? '  private var mediaReq = 0\n' : ''}

@@ -416,7 +416,7 @@ export const BASE_MAPPING: Record<string, TranspilerFunc> = {
     "dir_move_q":     ([a, b]) => `await (async()=>{try{const{rename}=await import('node:fs/promises');await rename(${a},${b});return true}catch{return false}})()`,
     "f_delete":       ([a])    => `await (async()=>{const{unlink}=await import('node:fs/promises');await unlink(${a})})()`,
     // process.platform ('win32'/'darwin'/'linux') — usado para decidir
-    // nombres/paths de binarios específicos por SO (ej. vspk vs vspk.exe).
+    // nombres/paths de binarios específicos por SO (ej. spkui vs spkui.exe).
     "platform":        ()       => `process.platform`,
     // Archivo temporal con prefijo/extensión dados, en el directorio temp
     // del SO (node:os tmpdir()). No hace falta crearlo: solo devuelve el
@@ -581,7 +581,7 @@ export const BASE_MAPPING: Record<string, TranspilerFunc> = {
     "sleep":     ([a]: string[]) => `(await Bun.sleep(${a}))`,
     "exitp":     ([a]: string[]) => `process.exit(${a ?? '0'})`,
     // "" (no undefined) cuando la variable no existe — en Spork no hay
-    // undefined, el idioma habitual es comparar contra "" (ej. find_vspk:
+    // undefined, el idioma habitual es comparar contra "" (ej. find_spkui:
     // `if from_env != ""`), y process.env[x] sin esto da undefined, que
     // rompe esa comparación y cualquier llamada posterior que espere string.
     "env":       ([a]: string[]) => `(process.env[${a}] ?? "")`,
@@ -692,17 +692,17 @@ const BUN_OVERRIDES: Record<string, (args: string[]) => string> = {
   "http_get":  ([url, hdrs]) => `(await (async()=>{const __r=await fetch(${url}${hdrs ? ',{headers:'+hdrs+'}' : ''});if(!__r.ok)throw new Error('http_get '+__r.status+': '+await __r.text().catch(()=>''));return __r.text();})())`,
   "from_json": ([a]) => `(JSON.parse(${a}))`,
   // spawn([cmd, ...args]) — lanza un proceso hijo SIN esperarlo (igual que
-  // Bun.spawn nativo), para el patrón que usa vspk.spk en run(): lanzar
-  // vspk.exe y seguir corriendo para atender callbacks mientras la ventana
-  // está abierta (`let proc = spawn([_vspk_exe, htv_path])`, después
+  // Bun.spawn nativo), para el patrón que usa spkui.spk en run(): lanzar
+  // spkui.exe y seguir corriendo para atender callbacks mientras la ventana
+  // está abierta (`let proc = spawn([_spkui_exe, htv_path])`, después
   // `while !proc.exited() { ... }`). Antes no existía NINGÚN mapping para
-  // este nombre en el target bun/vspk — se emitía como llamada suelta a un
+  // este nombre en el target bun/spkui — se emitía como llamada suelta a un
   // identificador inexistente ("ReferenceError: spawn is not defined"),
   // tenían implementación nativa en prelude.rs, target Rust).
-  // stdio 'inherit' para que la consola/ventana del proceso hijo (vspk.exe
+  // stdio 'inherit' para que la consola/ventana del proceso hijo (spkui.exe
   // es un binario de ventana, no de consola, pero el patrón es genérico
   // para cualquier `spawn()`) se comporte igual que cuando spork.ts lanza
-  // sus propios subprocesos (ver Bun.spawn(...) en el `import "vspk"` de
+  // sus propios subprocesos (ver Bun.spawn(...) en el `import "spkui"` de
   // spork.ts — mismo stdio).
   "spawn": ([cmdArr]) => `(Bun.spawn(${cmdArr}, { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' }))`,
   // proc.exited() — chequeo SÍNCRONO de "¿ya terminó?", tal como lo usa el
@@ -711,25 +711,25 @@ const BUN_OVERRIDES: Record<string, (args: string[]) => string> = {
   // no como una función sync — por eso no alcanza con pasar la llamada tal
   // cual. `exitCode` en cambio es `null` mientras el proceso sigue vivo y
   // pasa a ser un número en cuanto termina — chequeo síncrono exacto de lo
-  // que vspk.spk necesita, sin await y sin bloquear el loop de polling.
+  // que spkui.spk necesita, sin await y sin bloquear el loop de polling.
   "exited": ([obj]) => `(${obj}.exitCode !== null)`,
-  // Puente HTTP/SSE de vspk.spk en Bun (equivalente a vspk_bridge de libs/rust/prelude.rs):
-  //   vspk_bridge_start(puerto)   servidor: GET /events (SSE), GET /cb/<id>, POST /event/<nombre>
-  //   vspk_bridge_poll()          siguiente mensaje {kind:'cb',id} | {kind:'event',name,body}, o nil
-  //   vspk_bridge_push_sse(texto) envía texto ya con formato SSE a todas las páginas conectadas
-  // El estado va en globalThis (__vspkQ cola, __vspkC clientes SSE). El `await Bun.sleep` del bucle de run() cede el
+  // Puente HTTP/SSE de spkui.spk en Bun (equivalente a spkui_bridge de libs/rust/prelude.rs):
+  //   spkui_bridge_start(puerto)   servidor: GET /events (SSE), GET /cb/<id>, POST /event/<nombre>
+  //   spkui_bridge_poll()          siguiente mensaje {kind:'cb',id} | {kind:'event',name,body}, o nil
+  //   spkui_bridge_push_sse(texto) envía texto ya con formato SSE a todas las páginas conectadas
+  // El estado va en globalThis (__spkuiQ cola, __spkuiC clientes SSE). El `await Bun.sleep` del bucle de run() cede el
   // control al event loop, que es lo que atiende las peticiones.
-  "vspk_bridge_start": ([port]) => `((__p) => { const __q = (globalThis.__vspkQ ??= []); const __c = (globalThis.__vspkC ??= new Set()); const __enc = new TextEncoder(); const __cors = { 'Access-Control-Allow-Origin': '*' };
-    globalThis.__vspkSrv = Bun.serve({ port: Number(__p), hostname: '0.0.0.0', idleTimeout: 0, async fetch(req) {
+  "spkui_bridge_start": ([port]) => `((__p) => { const __q = (globalThis.__spkuiQ ??= []); const __c = (globalThis.__spkuiC ??= new Set()); const __enc = new TextEncoder(); const __cors = { 'Access-Control-Allow-Origin': '*' };
+    globalThis.__spkuiSrv = Bun.serve({ port: Number(__p), hostname: '0.0.0.0', idleTimeout: 0, async fetch(req) {
       const u = new URL(req.url);
       if (req.method === 'GET' && u.pathname === '/events') { let ctl; return new Response(new ReadableStream({ start(c) { ctl = c; __c.add(c); c.enqueue(__enc.encode(': ok\\n\\n')); }, cancel() { __c.delete(ctl); } }), { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', ...__cors } }); }
       if (req.method === 'GET' && u.pathname.startsWith('/cb/')) { __q.push({ kind: 'cb', id: u.pathname.slice(4) }); return new Response('ok', { headers: __cors }); }
       if (req.method === 'POST' && u.pathname.startsWith('/event/')) { __q.push({ kind: 'event', name: u.pathname.slice(7), body: await req.text() }); return new Response('ok', { headers: __cors }); }
       if (u.pathname === '/favicon.ico') return new Response('', { status: 204 });
       return new Response('Not found', { status: 404 });
-    } }); globalThis.__vspkSrv.unref(); return null; })(${port})`,   // unref: el servidor no mantiene vivo el proceso al terminar run()
-  "vspk_bridge_poll": () => `((globalThis.__vspkQ ??= []).shift() ?? null)`,
-  "vspk_bridge_push_sse": ([text]) => `((__t) => { const __e = new TextEncoder().encode(String(__t)); const __c = (globalThis.__vspkC ??= new Set()); for (const c of [...__c]) { try { c.enqueue(__e); } catch { __c.delete(c); } } return null; })(${text})`,
+    } }); globalThis.__spkuiSrv.unref(); return null; })(${port})`,   // unref: el servidor no mantiene vivo el proceso al terminar run()
+  "spkui_bridge_poll": () => `((globalThis.__spkuiQ ??= []).shift() ?? null)`,
+  "spkui_bridge_push_sse": ([text]) => `((__t) => { const __e = new TextEncoder().encode(String(__t)); const __c = (globalThis.__spkuiC ??= new Set()); for (const c of [...__c]) { try { c.enqueue(__e); } catch { __c.delete(c); } } return null; })(${text})`,
   // input: ver inputCode (lee una línea con un iterador compartido; el handler 'data' anterior perdía líneas con stdin por pipe).
   "sleep": ([a]) => `(await Bun.sleep(${a}))`,
   "require":  ([m]) => `(require(${m}))`,

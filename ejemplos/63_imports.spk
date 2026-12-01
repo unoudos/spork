@@ -3,7 +3,7 @@ import "mi_lib"
 import "sqlite"          # libs/sqlite.spk
 
 # Interfaz web
-import "web"             # apps HTML (ventana vspk o navegador) — nombre preferido
+import "web"             # apps HTML (ventana spkui o navegador) — nombre preferido
 import "gui"             # lo mismo que "web"; se admite siempre
 
 # Gráficos y juegos (librerías .spk independientes)

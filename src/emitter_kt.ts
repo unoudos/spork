@@ -1181,9 +1181,9 @@ private fun __sporkFlattenDeep(v: Any?): List<Any?> {
 }
 `.trim();
 
-/** Stubs de SO/filesystem y puente vspk — se inyectan cuando el .spk
+/** Stubs de SO/filesystem y puente spkui — se inyectan cuando el .spk
  *  usa platform(), f_exists_q(), which(), temp_file(), spawn() o las
- *  funciones vspk_bridge_*. En el target Rust nativo estas existen en
+ *  funciones spkui_bridge_*. En el target Rust nativo estas existen en
  *  prelude.rs; en Kotlin son implementaciones JVM aproximadas. */
 const KT_SPORK_OS_RUNTIME = `
 // ── Prelude OS — filesystem, procesos, plataforma ───────────────────────────
@@ -1208,22 +1208,26 @@ private class SporkProc(private val proc: Process?, private val th: Thread? = nu
     fun exited(): Boolean = if (th != null) !th.isAlive else !proc!!.isAlive
     fun wait_exit(): Int { if (th != null) { th.join(); return 0 }; return proc!!.waitFor() }
 }
-// vspk en el propio proceso: si spawn([vspk.exe, x.htv]) y hay vspk.dll + JNA, la ventana se abre con vspk_open (sin lanzar vspk.exe).
-// JNA se usa por reflexión: sin jna.jar o sin dll cae a vspk.exe como antes. VSPK_NO_DLL=1 fuerza vspk.exe.
-@Volatile private var __vspkDllThread: Thread? = null
-private fun __vspkDllFind(exe: String): java.io.File? {
+// spkui en el propio proceso: si spawn([spkui.exe, x.htv]) y hay spkui.dll + JNA, la ventana se abre con spkui_open (sin lanzar spkui.exe).
+// JNA se usa por reflexión: sin jna.jar o sin dll cae a spkui.exe como antes. SPKUI_NO_DLL=1 fuerza spkui.exe.
+@Volatile private var __spkuiDllThread: Thread? = null
+private fun __spkuiDllFind(exe: String): java.io.File? {
     val cands = ArrayList<java.io.File>()
-    System.getenv("VSPK_DLL")?.let { if (it.isNotEmpty()) cands.add(java.io.File(it)) }
-    val ext = if (platform() == "win32") "vspk.dll" else if (platform() == "darwin") "libvspk.dylib" else "libvspk.so"
-    java.io.File(exe).absoluteFile.parentFile?.let { cands.add(java.io.File(it, ext)) }
-    for (v in listOf("SPORK_DIR", "VSPK_DIR")) System.getenv(v)?.let { if (it.isNotEmpty()) cands.add(java.io.File(it, ext)) }
-    try { java.io.File(object {}::class.java.protectionDomain.codeSource.location.toURI()).parentFile?.let { cands.add(java.io.File(it, ext)) } } catch (_: Exception) {}
-    if (platform() == "win32") { cands.add(java.io.File("C:/spork/vspk.dll")); cands.add(java.io.File("C:/spork_studio/vspk.dll")) }
-    cands.add(java.io.File(which(exe).let { if (it.isEmpty()) "." else it }).absoluteFile.parentFile?.let { java.io.File(it, ext) } ?: java.io.File(ext))
+    for (ev in listOf("SPKUI_DLL")) System.getenv(ev)?.let { if (it.isNotEmpty()) cands.add(java.io.File(it)) }
+    // spkui (nombre actual) primero; spkui = nombre antiguo (la DLL nueva exporta ambos juegos de símbolos)
+    val exts = if (platform() == "win32") listOf("spkui.dll", "vspk.dll") else if (platform() == "darwin") listOf("libspkui.dylib", "libvspk.dylib") else listOf("libspkui.so", "libvspk.so")
+    for (ext in exts) {
+        java.io.File(exe).absoluteFile.parentFile?.let { cands.add(java.io.File(it, ext)) }
+        for (v in listOf("SPORK_DIR", "SPKUI_DIR", "SPKUI_DIR")) System.getenv(v)?.let { if (it.isNotEmpty()) cands.add(java.io.File(it, ext)) }
+        try { java.io.File(object {}::class.java.protectionDomain.codeSource.location.toURI()).parentFile?.let { cands.add(java.io.File(it, ext)) } } catch (_: Exception) {}
+        if (platform() == "win32") { cands.add(java.io.File("C:/spork/" + ext)); cands.add(java.io.File("C:/spork_studio/" + ext)) }
+        cands.add(java.io.File(which(exe).let { if (it.isEmpty()) "." else it }).absoluteFile.parentFile?.let { java.io.File(it, ext) } ?: java.io.File(ext))
+    }
+    System.getenv("VSPK_DLL")?.let { if (it.isNotEmpty()) cands.add(java.io.File(it)) }   // alias antiguo: el último
     return cands.firstOrNull { it.isFile }
 }
 // JNA: del classpath si está; si no (java -jar suelto), de jna.jar junto al jar, JNA_JAR o la caché ~/.spork/jars que rellena el compilador
-private fun __vspkJnaLoader(): ClassLoader? {
+private fun __spkuiJnaLoader(): ClassLoader? {
     val sys = Thread.currentThread().contextClassLoader ?: ClassLoader.getSystemClassLoader()
     try { Class.forName("com.sun.jna.NativeLibrary", false, sys); return sys } catch (_: Throwable) {}
     val jarDir = try { java.io.File(object {}::class.java.protectionDomain.codeSource.location.toURI()).parentFile } catch (_: Throwable) { null }
@@ -1234,36 +1238,36 @@ private fun __vspkJnaLoader(): ClassLoader? {
     val f = cands.firstOrNull { it.isFile } ?: return null
     return java.net.URLClassLoader(arrayOf(f.toURI().toURL()), sys)
 }
-private fun __vspkLog(m: String) {
-    System.err.println("[vspk] " + m)
-    try { java.io.File(System.getProperty("java.io.tmpdir"), "vspk-jar.log").appendText(java.time.LocalTime.now().toString() + " " + m + "\\n") } catch (_: Throwable) {}
+private fun __spkuiLog(m: String) {
+    System.err.println("[spkui] " + m)
+    try { java.io.File(System.getProperty("java.io.tmpdir"), "spkui-jar.log").appendText(java.time.LocalTime.now().toString() + " " + m + "\\n") } catch (_: Throwable) {}
 }
-private fun __vspkDllSpawn(cmd: List<String>): SporkProc? {
-    if (System.getenv("VSPK_NO_DLL") == "1" || cmd.size != 2 || !cmd[1].endsWith(".htv")) return null
+private fun __spkuiDllSpawn(cmd: List<String>): SporkProc? {
+    if (System.getenv("SPKUI_NO_DLL") == "1" || System.getenv("SPKUI_NO_DLL") == "1" || cmd.size != 2 || !cmd[1].endsWith(".htv")) return null
     val base = java.io.File(cmd[0]).name.lowercase()
-    if (base != "vspk" && base != "vspk.exe") return null
-    val dll = __vspkDllFind(cmd[0]) ?: run { __vspkLog("no encuentro vspk.dll (cmd0=" + cmd[0] + "): se usa vspk.exe"); return null }
+    if (base != "spkui" && base != "spkui.exe" && base != "vspk" && base != "vspk.exe") return null
+    val dll = __spkuiDllFind(cmd[0]) ?: run { __spkuiLog("no encuentro spkui.dll/spkui.dll (cmd0=" + cmd[0] + "): se usa spkui.exe"); return null }
     val fn: Any; val mth: java.lang.reflect.Method
     try {
         System.setProperty("jna.encoding", "UTF-8")
-        val nlc = Class.forName("com.sun.jna.NativeLibrary", true, __vspkJnaLoader() ?: throw ClassNotFoundException("com.sun.jna.NativeLibrary (sin jna.jar en el classpath ni en ~/.spork/jars)"))
+        val nlc = Class.forName("com.sun.jna.NativeLibrary", true, __spkuiJnaLoader() ?: throw ClassNotFoundException("com.sun.jna.NativeLibrary (sin jna.jar en el classpath ni en ~/.spork/jars)"))
         val nl = nlc.getMethod("getInstance", String::class.java).invoke(null, dll.absolutePath)
-        fn = nl.javaClass.getMethod("getFunction", String::class.java).invoke(nl, "vspk_open")
+        fn = nl.javaClass.getMethod("getFunction", String::class.java).invoke(nl, "spkui_open")
         mth = fn.javaClass.getMethod("invokeInt", Array<Any>::class.java)
-    } catch (e: Throwable) { __vspkLog("sin dll/JNA (" + (e.cause ?: e) + "): se usa vspk.exe"); return null }
-    __vspkLog("abriendo " + cmd[1] + " con " + dll.absolutePath + " (" + dll.length() + " bytes, " + java.util.Date(dll.lastModified()) + ")")
+    } catch (e: Throwable) { __spkuiLog("sin dll/JNA (" + (e.cause ?: e) + "): se usa spkui.exe"); return null }
+    __spkuiLog("abriendo " + cmd[1] + " con " + dll.absolutePath + " (" + dll.length() + " bytes, " + java.util.Date(dll.lastModified()) + ")")
     val t = Thread {
-        val rc = try { mth.invoke(fn, arrayOf<Any?>(cmd[1], 0)) as Int } catch (e: Throwable) { __vspkLog("excepcion " + (e.cause ?: e)); -9 }
-        __vspkLog("vspk_open devolvio " + rc)
-        if (rc != 0) { __vspkLog("se usa vspk.exe"); try { ProcessBuilder(cmd).inheritIO().start().waitFor() } catch (e: Exception) { __vspkLog("vspk.exe tampoco: " + e) } }
+        val rc = try { mth.invoke(fn, arrayOf<Any?>(cmd[1], 0)) as Int } catch (e: Throwable) { __spkuiLog("excepcion " + (e.cause ?: e)); -9 }
+        __spkuiLog("spkui_open devolvio " + rc)
+        if (rc != 0) { __spkuiLog("se usa spkui.exe"); try { ProcessBuilder(cmd).inheritIO().start().waitFor() } catch (e: Exception) { __spkuiLog("spkui.exe tampoco: " + e) } }
     }
-    t.name = "vspk-dll"; t.isDaemon = false; __vspkDllThread = t; t.start()
+    t.name = "spkui-dll"; t.isDaemon = false; __spkuiDllThread = t; t.start()
     return SporkProc(null, t)
 }
 @Suppress("UNCHECKED_CAST")
 private fun spawn(args: Any?): SporkProc {
     val cmd = (args as List<Any?>).map { it.toString() }
-    __vspkDllSpawn(cmd)?.let { return it }
+    __spkuiDllSpawn(cmd)?.let { return it }
     try { return SporkProc(ProcessBuilder(cmd).inheritIO().start()) }
     catch (e: java.io.IOException) { throw e }
 }
@@ -1375,17 +1379,17 @@ private fun fetch_encoding(url: Any?, enc: Any? = null): String = __SporkNet.fet
 private fun fetch_auto(url: Any?): String = __SporkNet.fetch(url, null)
 private fun fetch_all(urls: Any?): List<String> = __SporkNet.many(urls, null)
 private fun fetch_all_encoding(urls: Any?, enc: Any? = null): List<String> = __SporkNet.many(urls, enc?.toString())
-// ── Puente vspk — implementación JVM con HttpServer del JDK ─────────────────
+// ── Puente spkui — implementación JVM con HttpServer del JDK ─────────────────
 // El target Rust usa prelude.rs (WebView nativo). En JVM levantamos un
 // servidor HTTP/SSE con com.sun.net.httpserver.HttpServer (JDK puro, sin deps)
-// para que vspk.exe pueda conectarse y recibir actualizaciones de estado.
+// para que spkui.exe pueda conectarse y recibir actualizaciones de estado.
 // Cada cliente SSE tiene su propia cola — push_sse encola el mensaje y el
 // hilo del handler lo escribe desde su propio contexto (thread-safe).
-private val __vspk_sse_queues  = java.util.concurrent.CopyOnWriteArrayList<java.util.concurrent.LinkedBlockingQueue<String>>()
-private val __vspk_msg_queue   = java.util.concurrent.LinkedBlockingQueue<Map<String, Any?>>()
-private val __vspk_state_cache = java.util.concurrent.ConcurrentHashMap<String, String>()
-private var __vspk_started     = false
-private fun vspk_bridge_start(port: Any?) {
+private val __spkui_sse_queues  = java.util.concurrent.CopyOnWriteArrayList<java.util.concurrent.LinkedBlockingQueue<String>>()
+private val __spkui_msg_queue   = java.util.concurrent.LinkedBlockingQueue<Map<String, Any?>>()
+private val __spkui_state_cache = java.util.concurrent.ConcurrentHashMap<String, String>()
+private var __spkui_started     = false
+private fun spkui_bridge_start(port: Any?) {
     val p = __sporkNum(port).toInt()
     val srv = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", p), 0)
     // SSE: el WebView conecta aquí y recibe eventos "state"/"eval"
@@ -1396,10 +1400,10 @@ private fun vspk_bridge_start(port: Any?) {
         ex.sendResponseHeaders(200, 0)
         val q   = java.util.concurrent.LinkedBlockingQueue<String>()
         val out = ex.responseBody.bufferedWriter(Charsets.UTF_8)
-        __vspk_sse_queues.add(q)
+        __spkui_sse_queues.add(q)
         // Replay último valor de cada estado al nuevo cliente para que
         // el DOM quede en sync aunque SSE haya reconectado tarde
-        for ((_, cached) in __vspk_state_cache) q.offer(cached)
+        for ((_, cached) in __spkui_state_cache) q.offer(cached)
         try {
             while (true) {
                 // poll con timeout para detectar cierre del cliente
@@ -1407,7 +1411,7 @@ private fun vspk_bridge_start(port: Any?) {
                 if (msg != null) { out.write(msg); out.flush() }
             }
         } catch (_: Exception) {}
-        __vspk_sse_queues.remove(q)
+        __spkui_sse_queues.remove(q)
     }
     // Callbacks: onclick="fetch('/cb/cb_1',{mode:'no-cors'})" → encola para poll()
     srv.createContext("/cb/") { ex ->
@@ -1421,7 +1425,7 @@ private fun vspk_bridge_start(port: Any?) {
         val ok = "OK".toByteArray()
         ex.sendResponseHeaders(200, ok.size.toLong())
         ex.responseBody.use { it.write(ok) }
-        __vspk_msg_queue.offer(mapOf("kind" to "cb", "id" to id))
+        __spkui_msg_queue.offer(mapOf("kind" to "cb", "id" to id))
     }
     // Eventos con cuerpo: POST /event/<nombre> (valores de Input/Checkbox/Select enlazados -> "__v")
     srv.createContext("/event/") { ex ->
@@ -1437,7 +1441,7 @@ private fun vspk_bridge_start(port: Any?) {
         val ok = "OK".toByteArray()
         ex.sendResponseHeaders(200, ok.size.toLong())
         ex.responseBody.use { it.write(ok) }
-        __vspk_msg_queue.offer(mapOf("kind" to "event", "name" to name, "body" to body))
+        __spkui_msg_queue.offer(mapOf("kind" to "event", "name" to name, "body" to body))
     }
     // Favicon: 204 sin contenido en vez de 404 (la página ya declara link rel=icon data:,
     // pero cualquier cliente que lo pida igualmente no debe ver un error en consola)
@@ -1448,12 +1452,12 @@ private fun vspk_bridge_start(port: Any?) {
     }
     srv.executor = java.util.concurrent.Executors.newCachedThreadPool()
     srv.start()
-    __vspk_started = true
+    __spkui_started = true
 }
-private fun vspk_bridge_push_sse(data: Any?) {
+private fun spkui_bridge_push_sse(data: Any?) {
     // Antes de run() los set() pre-run son inofensivos: _states ya tiene el
     // valor y _build_html() lo serializa en window.__state del HTML inicial.
-    if (!__vspk_started) return
+    if (!__spkui_started) return
     val msg = "$data"
     // Cachear eventos de estado para replay a clientes SSE que reconecten
     if (msg.startsWith("event: state\\n")) {
@@ -1461,14 +1465,14 @@ private fun vspk_bridge_push_sse(data: Any?) {
             val dataLine = msg.lineSequence().firstOrNull { it.startsWith("data:") }
             if (dataLine != null) {
                 val nameMatch = Regex(""""name"\\s*:\\s*"([^"]+)"""").find(dataLine)
-                if (nameMatch != null) __vspk_state_cache[nameMatch.groupValues[1]] = msg
+                if (nameMatch != null) __spkui_state_cache[nameMatch.groupValues[1]] = msg
             }
         } catch (_: Exception) {}
     }
-    for (q in __vspk_sse_queues) q.offer(msg)
+    for (q in __spkui_sse_queues) q.offer(msg)
 }
-private fun vspk_bridge_poll(): Any? = __vspk_msg_queue.poll()
-private fun vspk_bridge_icon_dir(): String = try {
+private fun spkui_bridge_poll(): Any? = __spkui_msg_queue.poll()
+private fun spkui_bridge_icon_dir(): String = try {
     java.io.File(object {}::class.java.protectionDomain.codeSource.location.toURI()).parent ?: ""
 } catch (_: Exception) { "" }
 // ── Utilidades XML (misma semántica que el prelude Python) ───────────────────
@@ -1659,7 +1663,7 @@ function ktOsRuntimeFor(used: Set<string>): string {
     ['// http_get —', ['http_get']],
     ['// http_post —', ['http_post']],
     ['// fetch_* —', ['fetch_encoding', 'fetch_auto', 'fetch_all', 'fetch_all_encoding']],
-    ['// ── Puente vspk', ['vspk_bridge_start', 'vspk_bridge_push_sse', 'vspk_bridge_poll', 'vspk_bridge_icon_dir']],
+    ['// ── Puente spkui', ['spkui_bridge_start', 'spkui_bridge_push_sse', 'spkui_bridge_poll', 'spkui_bridge_icon_dir']],
     ['// ── Utilidades XML', ['xml_tag', 'xml_section']],
   ];
   const pos = marks.map(([m]) => KT_SPORK_OS_RUNTIME.indexOf(m));
@@ -1818,7 +1822,7 @@ function isDynamicExpr(node: any, ctx: KtCtx): boolean {
   }
   // Una función de colección sobre algo dinámico (filas | sort_by … | take(3)) sigue siendo dinámica: sus elementos son Any?
   if (node.type === 'Call' && !node.isMethod && KT_COLL_FNS.has(node.name) && (node.args ?? [])[0] && isDynamicExpr(node.args[0], ctx)) return true;   // devuelven Any? (JSON/elemento dinámico)
-  // x.get() sin args (state.get() de vspk) -> __sporkCall(...) : Any?, hay que tratarlo como dinámico
+  // x.get() sin args (state.get() de spkui) -> __sporkCall(...) : Any?, hay que tratarlo como dinámico
   if (node.type === 'Call' && node.isMethod && node.name === 'get' && (node.args ?? []).length === 0) return true;
   if (node.type === 'Call' && node.isMethod && (node.name === 'slice' || (node.name === 'sort' && (node.args ?? []).length > 0))) return true;   // __sporkSliceAny / sort con comparador devuelven Any?
   if (node.type === 'BinaryOp' && DYN_ARITH_OPS.has(node.op)) {
@@ -2463,7 +2467,7 @@ const KT_MAP_CLASH = new Set(['put', 'remove', 'clear', 'putAll', 'containsKey',
 /** Funciones de nivel superior cuya última expresión es un hash con funciones (`{ state, canvas, ... }`): ver KtCtx.factories. */
 function collectFactories(body: any[], ctx: KtCtx): void {
   const top = new Map<string, any>();
-  // Funciones de las librerías .spk importadas (vspk.spk…): el Import las parsea y emite más tarde, pero las factorías (App, state) viven ahí
+  // Funciones de las librerías .spk importadas (spkui.spk…): el Import las parsea y emite más tarde, pero las factorías (App, state) viven ahí
   for (const n of body ?? []) {
     if (n?.type !== 'Import') continue;
     const lib = String(n.path ?? n.name ?? '');
@@ -3476,7 +3480,7 @@ function emitExprKt(node: any, ctx: KtCtx): string {
   if (node.type === 'Call' && !node.isMethod) {
     if (node.name === 'to_json' || node.name === 'read_json' || node.name === 'write_json' || node.name === 'from_json' || node.name === 'from_json_ht' || node.name === 'http_post') ctx.usesSporkJson = true;   // http_post serializa el cuerpo con __sporkToJson
     if (['platform','f_exists_q','which','temp_file','f_delete','spawn',
-         'vspk_bridge_start','vspk_bridge_push_sse','vspk_bridge_poll','vspk_bridge_icon_dir',
+         'spkui_bridge_start','spkui_bridge_push_sse','spkui_bridge_poll','spkui_bridge_icon_dir',
          'http_get','http_post','fetch_encoding','fetch_auto','fetch_all','fetch_all_encoding','xml_tag','xml_section'].includes(node.name)) { ctx.usesSporkOs = true; ctx.osUsed.add(node.name); }
     if (node.name === 'to_csv' || node.name === 'from_csv') ctx.usesSporkCsv = true;
     // sorted()/product()/min_a()/max_a()/sum_by() usan __sporkNum y/o
@@ -3763,7 +3767,7 @@ return emitKtExprBase(node, {
     isUserFunc: (name: string) =>
       (ctx.userFuncs.has(name) || ctx.localFuncs.has(name)) && !ctx.localVars.has(name),
     // Una función ANIDADA con parámetros por defecto guardada como valor (p. ej. en el hash que
-    // devuelve state() de vspk: "inc" to ::inc) perdía los defaults al invocarse vía __sporkCall:
+    // devuelve state() de spkui: "inc" to ::inc) perdía los defaults al invocarse vía __sporkCall:
     // ::inc es Function1, la llamada con 0 args fallaba el cast a Function0 y caía al camino
     // "vararg", que pasaba un Array vacío como primer parámetro (n.inc() / m.js_inc() no hacían
     // nada). Se envuelve en un lambda que acepta el Array de ese camino O un único argumento.
@@ -4634,7 +4638,7 @@ export function compileKtNative(
   if (!fs.existsSync(absSpk)) { err(`No encontrado: ${absSpk}`); return null; }
 
   const source = fs.readFileSync(absSpk, 'utf8');
-  // (guardia GUI eliminada — vspk.spk se inlinea como librería normal)
+  // (guardia GUI eliminada — spkui.spk se inlinea como librería normal)
   if (!force && !hasKtHeader(source) && !hasKotlinBlock(source)) {
     err(`'${path.basename(spkFile)}' no tiene la directiva #@kt ni un bloque kotlin{}`);
     return null;
@@ -4919,9 +4923,9 @@ export function compileKtNative(
     const suspendMain = hasAsyncFns ? 'suspend ' : '';
     const utf8Out = '    System.setOut(java.io.PrintStream(java.io.FileOutputStream(java.io.FileDescriptor.out), true, "UTF-8"))';
     const bodyLines = utf8Out + '\n' + (topHoistDecls ? `${topHoistDecls}\n${executableStmts.join('\n')}` : executableStmts.join('\n'));
-    // Con puente vspk (HttpServer de hilos no-daemon) la JVM no termina sola al cerrar la ventana → salir explícitamente.
-    const usesBridge = declarations.some((d: string) => d && d.includes('vspk_bridge_start('));
-    const exitLine = usesBridge ? '\n    if (__vspk_started) kotlin.system.exitProcess(0)' : '';
+    // Con puente spkui (HttpServer de hilos no-daemon) la JVM no termina sola al cerrar la ventana → salir explícitamente.
+    const usesBridge = declarations.some((d: string) => d && d.includes('spkui_bridge_start('));
+    const exitLine = usesBridge ? '\n    if (__spkui_started) kotlin.system.exitProcess(0)' : '';
     mainBlock = `\n${suspendMain}fun main() {\n${bodyLines}${exitLine}\n}`;
   } else if (executableStmts.length === 0 && !hasMain) {
     mainBlock = '\nfun main() {\n    System.setOut(java.io.PrintStream(java.io.FileOutputStream(java.io.FileDescriptor.out), true, "UTF-8"))\n}';

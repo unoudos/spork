@@ -12,10 +12,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from
 import { join, resolve, dirname, basename, extname } from 'node:path';
 import { findCargo } from './spork_rs';
 
-const isVspk = !!process.env.VSPK_DIR;
-const info = (m: string) => { if (!isVspk) process.stdout.write('\x1b[36mℹ\x1b[0m ' + m + '\n'); };
+const isSpkui = !!process.env.SPKUI_DIR;
+const info = (m: string) => { if (!isSpkui) process.stdout.write('\x1b[36mℹ\x1b[0m ' + m + '\n'); };
 const err  = (m: string) => process.stdout.write('\x1b[31m✘\x1b[0m ' + m + '\n');
-const ok   = (m: string) => { if (!isVspk) process.stdout.write('\x1b[32m✔\x1b[0m ' + m + '\n'); };
+const ok   = (m: string) => { if (!isSpkui) process.stdout.write('\x1b[32m✔\x1b[0m ' + m + '\n'); };
 
 export interface NativeSource { code: string; deps: Array<{ name: string; version: string }> }
 

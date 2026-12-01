@@ -6,7 +6,7 @@
 //
 // Las libs son .spk normales: traen su JS en bloques `@if target == "browser" { html { … } }`. Aquí se cogen esos
 // bloques, se compila el resto con emitJs y se monta el HTML. OJO: q5 y three cargan su JS desde un CDN (jsdelivr),
-// así que necesitan conexión. compileSketch() devuelve lo mismo que compileVisual(): spork run, spork web, vspk y #@rs lo usan sin más.
+// así que necesitan conexión. compileSketch() devuelve lo mismo que compileVisual(): spork run, spork web, spkui y #@rs lo usan sin más.
 import './host_bun';
 import './assets_bun';   // registran el Host y los assets de Bun antes de cargar core/ (antes lo hacían los puentes lexer.ts, parser.ts…)
 import { load } from './spork';

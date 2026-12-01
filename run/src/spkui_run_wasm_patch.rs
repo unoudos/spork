@@ -1,6 +1,6 @@
-// vspk_run_wasm_patch.rs
+// spkui_run_wasm_patch.rs
 //
-// Patch para añadir "vspk run-wasm <archivo.wasm> [args...]" a vspk.
+// Patch para añadir "spkui run-wasm <archivo.wasm> [args...]" a spkui.
 //
 // ── 1. Cargo.toml — añadir en [dependencies] ─────────────────────────────────
 //
@@ -21,22 +21,22 @@
 //   mod binaryen;
 //
 // En la función main(), dentro del match de args/subcomandos.
-// Busca el bloque donde se despachan los subcomandos de vspk
+// Busca el bloque donde se despachan los subcomandos de spkui
 // (probablemente algo como match args[0].as_str() { ... })
 // y añade ANTES del arm catch-all (_) o del arm de ayuda:
 
 /*
     // ── run-wasm: ejecutar un .wasm generado por emitter_binaryen ────────────
-    // Comando: vspk run-wasm <archivo.wasm> [args para el programa...]
-    // Ejemplo: vspk run-wasm app.wasm arg1 arg2
+    // Comando: spkui run-wasm <archivo.wasm> [args para el programa...]
+    // Ejemplo: spkui run-wasm app.wasm arg1 arg2
     //
     // Este es el runner nativo que reemplaza a "bun prelude_binaryen.ts".
-    // Lo invoca spork_binaryen.ts cuando detecta que vspk está disponible.
+    // Lo invoca spork_binaryen.ts cuando detecta que spkui está disponible.
     ["run-wasm", rest @ ..] => {
         let wasm_path = match rest.first() {
             Some(p) => p.as_str(),
             None => {
-                eprintln!("\x1b[31m✘\x1b[0m Uso: vspk run-wasm <archivo.wasm> [args...]");
+                eprintln!("\x1b[31m✘\x1b[0m Uso: spkui run-wasm <archivo.wasm> [args...]");
                 std::process::exit(1);
             }
         };
@@ -48,9 +48,9 @@
     }
 */
 
-// ── Forma alternativa si vspk usa clap o una estructura diferente ─────────────
+// ── Forma alternativa si spkui usa clap o una estructura diferente ─────────────
 //
-// Si vspk tiene clap, añadir el subcomando así:
+// Si spkui tiene clap, añadir el subcomando así:
 //
 //   .subcommand(
 //       Command::new("run-wasm")
@@ -74,9 +74,9 @@
 // ── Verificar que funciona ────────────────────────────────────────────────────
 //
 //   cargo build --release
-//   ./target/release/vspk run-wasm app.wasm
+//   ./target/release/spkui run-wasm app.wasm
 //   # debe ejecutar el programa Spork y salir con código 0
 //
 //   # Desde spork:
 //   spork run binaryen app.spk
-//   # Ahora usa vspk en vez de Bun para ejecutar
+//   # Ahora usa spkui en vez de Bun para ejecutar

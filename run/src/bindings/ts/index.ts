@@ -1,12 +1,12 @@
 /**
- * vspk — ventanas de escritorio con HTML/CSS/JS desde Bun, Deno o Node (WebView nativo, sin Electron).
+ * spkui — ventanas de escritorio con HTML/CSS/JS desde Bun, Deno o Node (WebView nativo, sin Electron).
  *
- *   import vspk from "vspk";           // o: import * as vspk from "vspk";
- *   vspk.onMessage((name, data) => { vspk.evalJs("document.title = " + JSON.stringify(name)); });
- *   vspk.run("<button onclick=\"vspk_emit('clic', {})\">Pulsa</button>", { title: "Demo" });
+ *   import spkui from "spkui";           // o: import * as spkui from "spkui";
+ *   spkui.onMessage((name, data) => { spkui.evalJs("document.title = " + JSON.stringify(name)); });
+ *   spkui.run("<button onclick=\"spkui_emit('clic', {})\">Pulsa</button>", { title: "Demo" });
  *
  * run() bloquea el hilo hasta que se cierra la ventana (como mainloop() de tkinter).
- * Desde la página, vspk_emit(nombre, datos) llega al callback de onMessage.
+ * Desde la página, spkui_emit(nombre, datos) llega al callback de onMessage.
  * Deno: ejecutar con --allow-ffi --allow-read --allow-env.   Node: npm install koffi.
  */
 import type { Backend, RunOptions } from "./types.ts";

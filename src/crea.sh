@@ -3,7 +3,7 @@
 # SPORK_HOME = carpeta de instalación (por defecto ~/.spork/bin; en Windows es C:\spork).
 set -euo pipefail
 cd "$(dirname "$0")"
-R="$(cd .. && pwd)"                       # raíz del proyecto (donde están src, run, vspk...)
+R="$(cd .. && pwd)"                       # raíz del proyecto (donde están src, run, spkui...)
 D="$R/run"
 H="${SPORK_HOME:-$HOME/.spork/bin}"
 

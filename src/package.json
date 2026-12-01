@@ -6,8 +6,8 @@
     "build:core": "bun scripts/build-core.mjs",
     "build:core:dev": "bun scripts/build-core.mjs --no-minify",
     "build:cli": "bun build spork.ts --outfile ../run/src/sporkc.js --target=bun --minify",
-    "sync:vspk": "bun scripts/sync.mjs",
-    "build": "bun run build:core && bun run build:cli && bun run sync:vspk",
+    "sync:spkui": "bun scripts/sync.mjs",
+    "build": "bun run build:core && bun run build:cli && bun run sync:spkui",
     "test": "bun test.ts",
     "test:targets": "bun test_targets.ts",
     "compat": "bun scripts/compat.mjs"

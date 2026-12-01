@@ -515,7 +515,7 @@ const SQLITE_JARS: Array<{ group: string; artifact: string; version: string }> =
 /** Devuelve los jars (sqlite-jdbc + slf4j), descargándolos de Maven Central la primera vez a ~/.spork/jars (o /tmp/spork-jars si el home no es escribible). */
 async function ensureSqliteJdbc(): Promise<string[] | null> { return ensureJars(SQLITE_JARS); }
 
-/** JNA (llamar a vspk.dll desde la JVM, como ctypes en Python): jar en la misma caché. Es opcional: sin él el programa usa vspk.exe. */
+/** JNA (llamar a spkui.dll desde la JVM, como ctypes en Python): jar en la misma caché. Es opcional: sin él el programa usa spkui.exe. */
 async function ensureJna(): Promise<string[] | null> { return ensureJars([{ group: 'net.java.dev.jna', artifact: 'jna', version: '5.14.0' }]); }
 
 async function ensureJars(list: Array<{ group: string; artifact: string; version: string }>): Promise<string[] | null> {
@@ -590,11 +590,11 @@ async function buildKtNativeMode(spkFile: string, cwd: string, runAfter = false,
   info(`Compilando con kotlinc...`);
   let sqliteJars = result.code.includes('org.sqlite.JDBC') ? await ensureSqliteJdbc() : null;
   if (result.code.includes('org.sqlite.JDBC') && !sqliteJars) return;
-  // import "vspk": la ventana se abre con vspk.dll vía JNA (reflexión) si el jar está; si no, vspk.exe como antes
-  if (result.code.includes('__vspkDllSpawn') && result.code.includes('vspk_bridge_start(') && process.env.VSPK_NO_DLL !== '1') {
+  // import "spkui": la ventana se abre con spkui.dll vía JNA (reflexión) si el jar está; si no, spkui.exe como antes
+  if (result.code.includes('__spkuiDllSpawn') && result.code.includes('spkui_bridge_start(') && process.env.SPKUI_NO_DLL !== '1') {
     const jna = await ensureJna();
     if (jna) sqliteJars = [...(sqliteJars ?? []), ...jna];
-    else info('JNA no disponible: la ventana vspk se abrirá con vspk.exe');
+    else info('JNA no disponible: la ventana spkui se abrirá con spkui.exe');
   }
   const compileCode = run([kotlinc, ktFile, ...(sqliteJars ? ['-cp', sqliteJars.join(path.delimiter)] : []), '-include-runtime', '-d', jarFile], path.dirname(ktFile), ktExplain(ktFile));
   if (compileCode !== 0) {
@@ -605,7 +605,7 @@ async function buildKtNativeMode(spkFile: string, cwd: string, runAfter = false,
   ok(`JAR: ${C.bright}${path.basename(jarFile)}${C.reset}`);
 
   // Ejecutar con java
-  process.env.SPORK_SCRIPT_DIR = path.dirname(path.resolve(ktFile)); process.env.SPORK_SCRIPT = path.basename(ktFile, '.kt');   // vspk.spk busca ahí el icono (<nombre>.ico / icon.ico)
+  process.env.SPORK_SCRIPT_DIR = path.dirname(path.resolve(ktFile)); process.env.SPORK_SCRIPT = path.basename(ktFile, '.kt');   // spkui.spk busca ahí el icono (<nombre>.ico / icon.ico)
   info(`Ejecutando...`);
   info(`─────────────────────────────────────`);
   if (sqliteJars) run(['java', '-cp', [jarFile, ...sqliteJars].join(path.delimiter), ktMainClass(ktFile)], path.dirname(ktFile));   // los jars de sqlite no van dentro de out.jar
@@ -800,7 +800,7 @@ export async function compileKtTarget(spkFile: string, cwd: string, guiMode: KtG
 
 // ── #@dex — módulo Kotlin como .dex para proc() en Android ───────────────────────
 // Un .spk de consola (readLine()/println) → Kotlin → .jar (kotlinc) → <nombre>.dex (d8). El .dex queda junto al .spk;
-// la página lo usa con proc("<nombre>"): vspk-android lo carga con DexClassLoader y conecta su stdin/stdout con la página.
+// la página lo usa con proc("<nombre>"): spkui-android lo carga con DexClassLoader y conecta su stdin/stdout con la página.
 // El runtime de Kotlin NO se incluye (la app ya lo trae). exit()/exitp() no pueden matar la app: se convierten en una excepción
 // SporkExit que ProcBridge entiende como "fin del programa con ese código".
 

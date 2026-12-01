@@ -8,41 +8,41 @@ call bun scripts\build-core.mjs || goto :fin
 
 echo.
 echo === copiando ===
-rem vspk (webcompile.rs lo incrusta con include_str!)
-call :cp "%S%\sporkc.core.js" "%R%\vspk\src\web\"
+rem spkui (webcompile.rs lo incrusta con include_str!)
+call :cp "%S%\sporkc.core.js" "%R%\spkui\src\web\"
 
-rem vspk Android
-call :cp "%S%\sporkc.core.js" "%R%\vspk-android\app\src\main\assets\spork\"
-call :cp "%S%\sporkc.js"      "%R%\vspk-android\app\src\main\assets\spork\"
-call :cp "%S%\libs\*.spk"     "%R%\vspk-android\app\src\main\assets\spork\libs\"
+rem spkui Android
+call :cp "%S%\sporkc.core.js" "%R%\spkui-android\app\src\main\assets\spork\"
+call :cp "%S%\sporkc.js"      "%R%\spkui-android\app\src\main\assets\spork\"
+call :cp "%S%\libs\*.spk"     "%R%\spkui-android\app\src\main\assets\spork\libs\"
 
 rem plantilla y libs instaladas (sporkc.js tipo navegador)
 call :cp "%S%\sporkc.js" "%R%\plantilla\assets\"
 call :cp "%S%\sporkc.js" "C:\spork\libs\assets\"
 
 echo.
-echo === vspk (cargo build --release) ===
-pushd "%R%\vspk"
+echo === spkui (cargo build --release) ===
+pushd "%R%\spkui"
 call cargo build --release
 set E=%errorlevel%
 popd
-if not "%E%"=="0" (echo ERROR compilando vspk & goto :fin)
+if not "%E%"=="0" (echo ERROR compilando spkui & goto :fin)
 
 echo.
-echo === copiando vspk a C:\spork ===
-call :cp "%R%\vspk\target\release\vspk.dll" "C:\spork\"
-call :cp "%R%\vspk\target\release\vspk.exe" "C:\spork\"
+echo === copiando spkui a C:\spork ===
+call :cp "%R%\spkui\target\release\spkui.dll" "C:\spork\"
+call :cp "%R%\spkui\target\release\spkui.exe" "C:\spork\"
 
 echo.
-echo === vspk Android (gradlew assembleDebug) ===
-pushd "%R%\vspk-android"
+echo === spkui Android (gradlew assembleDebug) ===
+pushd "%R%\spkui-android"
 call gradlew.bat assembleDebug
 set E=%errorlevel%
 popd
-if not "%E%"=="0" (echo ERROR compilando vspk Android & goto :fin)
+if not "%E%"=="0" (echo ERROR compilando spkui Android & goto :fin)
 
 echo.
-echo Listo. APK: %R%\vspk-android\app\build\outputs\apk\debug
+echo Listo. APK: %R%\spkui-android\app\build\outputs\apk\debug
 goto :fin
 
 :cp

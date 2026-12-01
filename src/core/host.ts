@@ -1,5 +1,5 @@
 // host.ts — lo único que el compilador pide al entorno. Sin Bun, sin Node, sin fs: cada plataforma pasa el suyo.
-//   · navegador / WebView (vspk escritorio y Android): lecturas síncronas contra el servidor local (/__fs/…)
+//   · navegador / WebView (spkui escritorio y Android): lecturas síncronas contra el servidor local (/__fs/…)
 //   · Bun / Node (spork.exe, tests): fs normal
 export interface Host {
   /** contenido de un fichero de texto, o null si no existe */

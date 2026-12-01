@@ -129,17 +129,17 @@ export interface WebResult {
   /** ficheros que el HTML enlaza (ruta relativa al HTML → contenido); solo con WebOpts.assetsPrefix */
   assets?: Record<string, string>;
 }
-export const WS_PLACEHOLDER = 59999;   // vspk lo sustituye por el puerto real del sidecar
+export const WS_PLACEHOLDER = 59999;   // spkui lo sustituye por el puerto real del sidecar
 
 // ── Detección, parseo y metadatos ────────────────────────────────────────────────────
 /** ¿Es un fichero de Spork visual? (bloque app / page / component a nivel superior) */
-/** `import "vspk"` + un vspk.spk (la LIBRERÍA que llama a vspk.exe) en la carpeta del fuente, en libs/ o en una carpeta superior:
- *  ahí `vspk` no es el marcador de app visual sino una lib normal que se inlinea (App, state, Col… las define ella). */
-function importsVspkLib(s: string, dir: string): boolean {
-  if (!/^[ \t]*import[ \t]+["']vspk["']/m.test(s)) return false;
+/** `import "spkui"` + un spkui.spk (la LIBRERÍA que llama a spkui.exe) en la carpeta del fuente, en libs/ o en una carpeta superior:
+ *  ahí `spkui` no es el marcador de app visual sino una lib normal que se inlinea (App, state, Col… las define ella). */
+function importsSpkuiLib(s: string, dir: string): boolean {
+  if (!/^[ \t]*import[ \t]+["'](?:spkui|vspk)["']/m.test(s)) return false;
   let d = pathResolve(dir);
   for (let i = 0; i < 8; i++) {
-    if (existsSync(pathJoin(d, 'vspk.spk')) || existsSync(pathJoin(d, 'libs', 'vspk.spk'))) return true;
+    for (const n of ['spkui.spk', 'vspk.spk']) if (existsSync(pathJoin(d, n)) || existsSync(pathJoin(d, 'libs', n))) return true;
     const up = pathDirname(d); if (up === d) break; d = up;
   }
   return false;
@@ -173,9 +173,9 @@ export function isVisual(source: string, dir?: string): boolean {
   const s = normalizeImports(source).replace(/^[ \t]*#.*$/gm, '');
   if (/^[ \t]*window[ \t]+["']/m.test(s)) return true;   // window "Título" { … }: ver window.ts
   const hasBlock = /^[ \t]*(app[ \t]+["']|page[ \t]+\w+[ \t]+["']|component[ \t]+\w+[ \t]*[({])/m.test(s);
-  if (dir && !hasBlock && importsVspkLib(s, dir)) return false;
+  if (dir && !hasBlock && importsSpkuiLib(s, dir)) return false;
   if (/^[ \t]*import[ \t]+["']wasm=/m.test(s)) return true;   // import "wasm=x": módulo wasm para la página
-  return /^(?:[^\n#]*;)?[ \t]*import[ \t]+["'](web|gui|vspk|pixi|zero|q5|three|three2|turtle|plot|graphics|canvas)["']/m.test(s) || /;[ \t]*import[ \t]+["'](web|gui|vspk|pixi|zero|q5|three|three2|turtle|plot|graphics|canvas)["']/.test(s) || /^[ \t]*(app[ \t]+["']|page[ \t]+\w+[ \t]+["']|component[ \t]+\w+[ \t]*[({])/m.test(s);
+  return /^(?:[^\n#]*;)?[ \t]*import[ \t]+["'](web|gui|spkui|pixi|zero|q5|three|three2|turtle|plot|graphics|canvas)["']/m.test(s) || /;[ \t]*import[ \t]+["'](web|gui|spkui|pixi|zero|q5|three|three2|turtle|plot|graphics|canvas)["']/.test(s) || /^[ \t]*(app[ \t]+["']|page[ \t]+\w+[ \t]+["']|component[ \t]+\w+[ \t]*[({])/m.test(s);
 }
 
 export function parseVisual(source: string): { nodes: any[]; errors: string[] } {

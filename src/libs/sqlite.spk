@@ -1,6 +1,6 @@
 # libs/sqlite.spk — SQLite para Spork (Bun + Web + Deno + Rust)
 # Bun:  bun:sqlite nativo
-# Web:  puente SQLite de vspk (escritorio, rusqlite) y vspk-android (SQLite del sistema): window.__vspk.sql
+# Web:  puente SQLite de spkui (escritorio, rusqlite) y spkui-android (SQLite del sistema): window.__spkui.sql
 # Deno: jsr:@db/sqlite (WebAssembly, sin compilar nada)
 # Rust: rusqlite bundled — Cargo.toml generado por spork_rs.ts al detectar import "sqlite"
 
@@ -27,9 +27,9 @@ function sqlite_changes(c: SqliteConn): number { return (c._db.query<{n:number},
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  WEB  (.htv / .htx en vspk y vspk-android, import "web")
+#  WEB  (.htv / .htx en spkui y spkui-android, import "web")
 #
-#  Mismas funciones que en Bun, sobre el puente __vspk.sql. Diferencias:
+#  Mismas funciones que en Bun, sobre el puente __spkui.sql. Diferencias:
 #   · La base se guarda en la carpeta de datos de la app; de la ruta que se pasa a
 #     sqlite_open solo cuenta el nombre del fichero (sqlite_open(script_dir() + "/tienda.db")
 #     abre "tienda.db" en esa carpeta de datos).
@@ -38,13 +38,13 @@ function sqlite_changes(c: SqliteConn): number { return (c._db.query<{n:number},
 #     (las separa respetando comillas y comentarios; un CREATE TRIGGER con ';' dentro no).
 #   · sqlite_last_id / sqlite_changes devuelven los de la última sentencia ejecutada
 #     con sqlite_exec / sqlite_run / sqlite_run1.
-#   · Fuera de vspk (navegador normal) lanza un error claro: no hay puente SQLite.
+#   · Fuera de spkui (navegador normal) lanza un error claro: no hay puente SQLite.
 # ══════════════════════════════════════════════════════════════════════════════
 @if target == "web" {
 # Ayudantes internos (cada uno es una función normal: se iza igual en scripts y en apps visuales)
 fn __sqlite_api() { js {
-  const s = window.__vspk && window.__vspk.sql;
-  if (!s) throw new Error("sqlite: no hay puente SQLite (solo funciona dentro de vspk / vspk-android)");
+  const s = window.__spkui && window.__spkui.sql;
+  if (!s) throw new Error("sqlite: no hay puente SQLite (solo funciona dentro de spkui / spkui-android)");
   return s;
 } }
 fn __sqlite_name(path) { js {

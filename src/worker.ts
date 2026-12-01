@@ -199,7 +199,7 @@ export async function runWorker(file: string, flags: string[]): Promise<number> 
   if (r.errors.length) { r.errors.forEach(err); return 1; }
   const out = await writeWorker(abs, r.code);
   ok(`worker generado: ${C.cyan}${out}${C.reset}`);
-  if (r.imports.length) warn('import "https://…" / "x.js": en la consola de Bun no existe importScripts; solo se cargará en el navegador/vspk');
+  if (r.imports.length) warn('import "https://…" / "x.js": en la consola de Bun no existe importScripts; solo se cargará en el navegador/spkui');
   const timeout = Number(flags.find(f => f.startsWith('--timeout='))?.slice(10)) || 0;
 
   const w = new Worker(pathToFileURL(out).href);

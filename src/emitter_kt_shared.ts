@@ -109,10 +109,10 @@ export const KT_PRELUDE_FUNCS = new Set([
   'none_q', 'min_by', 'max_by', 'sum_by', 'average', 'average_by',
   'find_index', 'index_of_q', 'frequencies', 'zip_with', 'sliding',
   'flat_map_deep', 'to_pairs', 'from_pairs', 'tap',
-  // Sistema operativo / filesystem — usados por vspk.spk y similares
+  // Sistema operativo / filesystem — usados por spkui.spk y similares
   'platform', 'f_exists_q', 'which', 'temp_file', 'spawn',
-  // Puente vspk (Rust-native en el target nativo, stubs en Kotlin)
-  'vspk_bridge_start', 'vspk_bridge_push_sse', 'vspk_bridge_poll',
+  // Puente spkui (Rust-native en el target nativo, stubs en Kotlin)
+  'spkui_bridge_start', 'spkui_bridge_push_sse', 'spkui_bridge_poll',
 ]);
 
 // Un solo set combinado, mismo patrón que RESERVED en rustIdent
@@ -258,7 +258,7 @@ export interface KtExprOpts {
    *  (Kotlin: `val y = xs.getOrNull(i)`, tipo T?). En contextos que admiten nil (print, interpolación,
    *  comparación con nil) se emite tal cual; en cualquier otro, emitter_kt.ts le añade `!!`. */
   isNilVar?: (node: any) => boolean;
-  /** Si `node` (obj.metodo(args)) se resuelve a un método tipado de un objeto factoría (App/state de vspk), su nombre Kotlin; si no, null. */
+  /** Si `node` (obj.metodo(args)) se resuelve a un método tipado de un objeto factoría (App/state de spkui), su nombre Kotlin; si no, null. */
   factoryMethod?: (node: any) => string | null;
   /** Número de parámetros declarados por la función de usuario `name`
    *  (nivel superior), o null si `name` no es una función conocida del
@@ -1418,7 +1418,7 @@ export function emitKtExprBase(node: any, opts: KtExprOpts): string {
             // type_of(x) == "hash" funcione igual en todos los targets.
             return `(when (val __tv = (${a(0)})) { null -> "null"; is Map<*, *> -> "hash"; is MutableList<*>, is List<*> -> "array"; is String -> "string"; is Boolean -> "bool"; is Int, is Long, is Double, is Float -> "number"; else -> (__tv::class.simpleName ?: "object") })`;
           // sleep(ms): milisegundos, igual que Rust y JS (antes *1000 = segundos, lo que
-          // dejaba el bucle de vspk.run() durmiendo 15 s por vuelta).
+          // dejaba el bucle de spkui.run() durmiendo 15 s por vuelta).
           case 'sleep':   return `Thread.sleep((${a(0)}).toLong())`;
           case 'assert': {
             const msg = argsArr[1] ? a(1) : '"Assertion failed"';
@@ -2147,7 +2147,7 @@ export function emitKtExprBase(node: any, opts: KtExprOpts): string {
           case 'items':      return `(${obj0}).entries.toList()`;
           case 'has_key': case 'has_key_q': case 'has': return `(${obj0}).containsKey(${a0[0]})`;
           case 'get':
-            // .get() SIN argumentos = getter de un closure en un hash (state.get() de vspk),
+            // .get() SIN argumentos = getter de un closure en un hash (state.get() de spkui),
             // no acceso a Map: antes salía `(obj)[undefined]` -> "no 'get' operator method".
             if (a0.length === 0) return `__sporkCall(__sporkProp(${obj0}, "get"), listOf<Any?>())`;
             return a0[1] ? `(${obj0}).getOrDefault(${a0[0]}, ${a0[1]})` : `(${obj0})[${a0[0]}]`;
@@ -2196,7 +2196,7 @@ export function emitKtExprBase(node: any, opts: KtExprOpts): string {
           // Si el nombre es una función libre conocida (prelude o userFuncs),
           // convertir a llamada libre: intersection(a,b), union(a,b), etc.
           // Si NO es una función conocida, es probablemente un closure
-          // almacenado en un hash (p.ej. ciudad.set(val) de vspk) —
+          // almacenado en un hash (p.ej. ciudad.set(val) de spkui) —
           // usar __sporkCall(__sporkProp(obj, "method"), listOf(args)).
           const isKnownFreeFunc = opts.isPreludeFunc
             ? opts.isPreludeFunc(node.name)

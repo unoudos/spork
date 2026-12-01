@@ -9,12 +9,12 @@ import { findLib } from "./find.ts";
 import type { Backend, RunOptions } from "./types.ts";
 
 const lib = dlopen(findLib(), {
-  vspk_version:              { args: [], returns: FFIType.cstring },
-  vspk_set_message_callback: { args: [FFIType.function, FFIType.ptr], returns: FFIType.void },
-  vspk_eval:                 { args: [FFIType.ptr], returns: FFIType.i32 },
-  vspk_close:                { args: [], returns: FFIType.i32 },
-  vspk_open:                 { args: [FFIType.ptr, FFIType.u32], returns: FFIType.i32 },
-  vspk_run_html:             { args: [FFIType.ptr, FFIType.ptr, FFIType.u32, FFIType.u32, FFIType.ptr, FFIType.u32],
+  spkui_version:              { args: [], returns: FFIType.cstring },
+  spkui_set_message_callback: { args: [FFIType.function, FFIType.ptr], returns: FFIType.void },
+  spkui_eval:                 { args: [FFIType.ptr], returns: FFIType.i32 },
+  spkui_close:                { args: [], returns: FFIType.i32 },
+  spkui_open:                 { args: [FFIType.ptr, FFIType.u32], returns: FFIType.i32 },
+  spkui_run_html:             { args: [FFIType.ptr, FFIType.ptr, FFIType.u32, FFIType.u32, FFIType.ptr, FFIType.u32],
                                returns: FFIType.i32 },
 });
 
@@ -22,7 +22,7 @@ const cstr = (s: string) => Buffer.from(s + "\0", "utf8");
 let keep: JSCallback | null = null;   // el callback tiene que seguir vivo mientras la librería pueda llamarlo
 
 function version(): string {
-  return String(lib.symbols.vspk_version());
+  return String(lib.symbols.spkui_version());
 }
 
 /** fn(nombre, datos). Se llama en el hilo del bucle de la ventana, dentro de run(). */
@@ -34,26 +34,26 @@ function onMessage(fn: (name: string, data: string) => void): void {
     },
     { args: [FFIType.ptr, FFIType.ptr, FFIType.ptr], returns: FFIType.void },
   );
-  lib.symbols.vspk_set_message_callback(keep.ptr as any, null);
+  lib.symbols.spkui_set_message_callback(keep.ptr as any, null);
 }
 
 function evalJs(js: string): number {
-  return lib.symbols.vspk_eval(cstr(js));
+  return lib.symbols.spkui_eval(cstr(js));
 }
 
 function close(): number {
-  return lib.symbols.vspk_close();
+  return lib.symbols.spkui_close();
 }
 
 /** Abre la ventana y NO vuelve hasta que se cierra. Devuelve 0 si fue bien. */
 function run(html: string, o: RunOptions = {}): number {
-  return lib.symbols.vspk_run_html(
-    cstr(html), cstr(o.title ?? "vspk"), o.width ?? 800, o.height ?? 600, cstr(o.baseDir ?? "."), o.flags ?? 0,
+  return lib.symbols.spkui_run_html(
+    cstr(html), cstr(o.title ?? "spkui"), o.width ?? 800, o.height ?? 600, cstr(o.baseDir ?? "."), o.flags ?? 0,
   );
 }
 
 function open(path: string, flags = 0): number {
-  return lib.symbols.vspk_open(cstr(path), flags);
+  return lib.symbols.spkui_open(cstr(path), flags);
 }
 
 const backend: Backend = { version, onMessage, evalJs, close, run, open };

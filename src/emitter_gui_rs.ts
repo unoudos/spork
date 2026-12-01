@@ -4,7 +4,7 @@
 //   · compileVisual() (spork.ts → emitter_web.ts) da el HTML autónomo, el backend bun{}/python{} y el AST.
 //   · El HTML se incrusta en main.rs; la ventana (tao + wry) lo sirve por el protocolo `spork://`.
 //   · bun{} / python{}: el módulo backend se incrusta también; al arrancar, el ejecutable lo lanza con `bun run`,
-//     lee `WS_PORT=n` de su stderr y sustituye WS_PLACEHOLDER en el HTML (igual que hace vspk con --run-ws).
+//     lee `WS_PORT=n` de su stderr y sustituye WS_PLACEHOLDER en el HTML (igual que hace spkui con --run-ws).
 //     Requiere bun en el PATH o en ~/.bun/bin. Con backend la página se sirve desde 127.0.0.1 (origen que el
 //     backend acepta); sin backend se queda el protocolo spork://.
 //   · load_server { } se compila a Rust nativo (emitLoadServerFn), se ejecuta ANTES de abrir la ventana y su
@@ -422,7 +422,7 @@ document.addEventListener('keydown', function(e) {
 
 // ── Proyecto Cargo ──────────────────────────────────────────────────────────────────
 
-/** Proxy HTTP sin CORS para la página (igual que /proxy?url= de vspk y de la MainActivity Kotlin). Solo se emite si la página lo usa (fetch_*, http_get). */
+/** Proxy HTTP sin CORS para la página (igual que /proxy?url= de spkui y de la MainActivity Kotlin). Solo se emite si la página lo usa (fetch_*, http_get). */
 const PROXY_RS = `
 fn spork_urldecode(s: &str) -> String {
     let b = s.as_bytes();

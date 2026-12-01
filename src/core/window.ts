@@ -1,5 +1,5 @@
 // window.ts — azúcar `window "Título", ancho, alto { … }`: ventanas con widgets sin escribir HTML (misma capa que
-// vspk_ui.h de C, vspk.ui de Python, Ui.jl de Julia…; los nombres son los de ui/UI.md).
+// spkui_ui.h de C, spkui.ui de Python, Ui.jl de Julia…; los nombres son los de ui/UI.md).
 //
 //   import "web"
 //
@@ -20,7 +20,7 @@
 // El bloque `window` se lee aquí (no en parser.ts): se recorta del fuente (conservando los números de línea), se convierte
 // en el árbol JSON que pinta ui.js, y el resto del fichero se compila como Spork normal (emitJs) en la misma página.
 // A diferencia de los demás lenguajes, el programa corre DENTRO de la página: los eventos llegan por `ui.on(id, fn)` sin
-// pasar por vspk_emit. `ui` ofrece: on · set · every · cancel · plot_data · push · build. Los atributos mal escritos los
+// pasar por spkui_emit. `ui` ofrece: on · set · every · cancel · plot_data · push · build. Los atributos mal escritos los
 // avisa ui.js por la consola, igual que en los otros lenguajes.
 //
 // Línea de cabecera:  window "Título"[, ancho[, alto]][, theme: "dark"][, primary: "#7c3aed"] {

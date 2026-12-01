@@ -8,7 +8,7 @@
 #   enlaces = cheerio_attrs(html, "a", "href")          # un atributo de cada elemento
 #   trozos  = cheerio_html(html, "li.ok")               # HTML interior de cada elemento
 #   n       = cheerio_contar(html, "li")                # cuántos elementos hay
-#   pagina  = await cheerio_descargar("https://example.com")   # baja una página por el proxy de vspk
+#   pagina  = await cheerio_descargar("https://example.com")   # baja una página por el proxy de spkui
 html {
   <script>
   var __cheerio = null;

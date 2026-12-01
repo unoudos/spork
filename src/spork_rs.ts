@@ -435,7 +435,7 @@ export async function compileToRust(spkFile: string, cwd: string): Promise<{
   // Fuente con imports inlineados (misma resolución que usa parseSpk por
   // dentro) — los chequeos needsHttp/needsServer/etc. de abajo tienen que
   // mirar ESTA, no la `source` cruda del archivo. Si no, cualquier cosa que
-  // viva solo en una lib importada (p.ej. vspk_bridge_start en vspk.spk)
+  // viva solo en una lib importada (p.ej. spkui_bridge_start en spkui.spk)
   // es invisible acá y Cargo.toml se genera sin la feature que hace falta
   // (p.ej. sin tiny_http → "cannot find module tiny_http").
   const fullSourceForDetection = resolveImportsRs(source, dirname(absSpk), new Set());
@@ -492,7 +492,7 @@ export async function compileToRust(spkFile: string, cwd: string): Promise<{
 
   const needsHttp   = /\b(http_get|http_post|http_head|fetch_json|fetch_encoding|fetch_auto|fetch_all|fetch_all_json|fetch_all_encoding)\s*\(/.test(fullSourceForDetection) || /\bureq::/.test(fullSourceForDetection);
   const needsDates  = /\b(now|today|timestamp|year|month|day|hour|minute|second|time|date|date_parse|date_format|date_add|date_diff)\s*\(/.test(fullSourceForDetection);
-  const needsServer = /spk\.server\s*\(/.test(fullSourceForDetection) || /vspk_bridge_start\s*\(/.test(fullSourceForDetection);
+  const needsServer = /spk\.server\s*\(/.test(fullSourceForDetection) || /spkui_bridge_start\s*\(/.test(fullSourceForDetection);
   // crates que el emitter marcó como necesarios (async→tokio, @parallel→rayon,
   // recursión async→async-recursion). Nombres sueltos; se resuelven abajo.
   const reqCrates = (result as any).requiredCrates ?? [];
@@ -507,7 +507,7 @@ export async function compileToRust(spkFile: string, cwd: string): Promise<{
   if (needsServer) info(
     /spk\.server\s*\(/.test(fullSourceForDetection)
       ? 'spk.server detectado → tiny_http activado en Cargo.toml'
-      : 'vspk_bridge_start detectado → tiny_http activado en Cargo.toml'
+      : 'spkui_bridge_start detectado → tiny_http activado en Cargo.toml'
   );
   const { rustDir, srcDir, binName } = setupRustProject(spkFile, cwd, needsHttp, needsDates, needsAsync, needsSqlite, source, needsServer);
 
@@ -524,7 +524,7 @@ name    = "${nm}"
 version = "0.1.0"
 edition = "2021"
 
-${(() => { const f: string[] = []; if (/mod prelude;/.test(result.code) && !/spork_vspk_bridge/.test(result.code) && !reqCrates.includes('tiny_http')) f.push('no_vspk_bridge'); const feats = f.length ? `[features]\n${f.map(x => `${x} = []`).join('\n')}\ndefault = [${f.map(x => `"${x}"`).join(', ')}]\n\n` : ''; return feats; })()}[dependencies]
+${(() => { const f: string[] = []; if (/mod prelude;/.test(result.code) && !/spork_spkui_bridge/.test(result.code) && !reqCrates.includes('tiny_http')) f.push('no_spkui_bridge'); const feats = f.length ? `[features]\n${f.map(x => `${x} = []`).join('\n')}\ndefault = [${f.map(x => `"${x}"`).join(', ')}]\n\n` : ''; return feats; })()}[dependencies]
 
 [profile.release]
 opt-level     = 3
@@ -573,7 +573,7 @@ ${hasIcon ? '\n[build-dependencies]\nwinres = "0.1"\n' : ''}`;
     if (!/^\[features\]/m.test(cc0) && /^\[dependencies\]/m.test(cc0)) {
       cc0 = cc0.replace(/^\[dependencies\]/m, '[features]\nhttp = []\ndefault = ["http"]\n\n[dependencies]');
       writeFileSync(cp0, cc0, 'utf8');
-    } else if (/^\[features\]/m.test(cc0) && !/^http\s*=/m.test(cc0)) {   // ya hay [features] (p. ej. no_vspk_bridge): se añade http
+    } else if (/^\[features\]/m.test(cc0) && !/^http\s*=/m.test(cc0)) {   // ya hay [features] (p. ej. no_spkui_bridge): se añade http
       cc0 = cc0.replace(/^\[features\]\n/m, '[features]\nhttp = []\n').replace(/^default = \[/m, 'default = ["http", ');
       writeFileSync(cp0, cc0, 'utf8');
     }
@@ -602,8 +602,8 @@ ${depLine}`);
 
   const mainPath = join(srcDir, 'main.rs');
   // # @noconsole → sin ventana de consola en Windows (programas que abren su propia ventana, como Studio)
-  // También se activa solo con import "vspk"/"vspk.spk"/"gui" (abren su ventana); `# @console` lo desactiva (para ver println!/pánicos en consola)
-  const noConsole = !/^#\s*@console\b/m.test(source) && (/^#\s*@noconsole\b/m.test(source) || /^\s*import\s+["'](?:vspk(?:\.spk)?|gui|web)["']/m.test(source));
+  // También se activa solo con import "spkui"/"spkui.spk"/"gui" (abren su ventana); `# @console` lo desactiva (para ver println!/pánicos en consola)
+  const noConsole = !/^#\s*@console\b/m.test(source) && (/^#\s*@noconsole\b/m.test(source) || /^\s*import\s+["'](?:spkui(?:\.spk)?|gui|web)["']/m.test(source));
   let mainCode = result.code;
   if (noConsole && !mainCode.includes('windows_subsystem')) {
     const nl = mainCode.indexOf('\n');
@@ -644,7 +644,7 @@ async function viaGui(spkFile: string, cwd: string, flags: string[]): Promise<bo
   if (!existsSync(abs)) return false;
   const { isVisual } = await import('./core/emitter_web');
   const __src = readFileSync(abs, 'utf8');
-  if (/^[ \t]*import[ \t]+["']vspk(\.spk)?["']/m.test(__src)) return false;   // import "vspk": Rust de consola + vspk como ventana
+  if (/^[ \t]*import[ \t]+["'](?:spkui|vspk)(\.spk)?["']/m.test(__src)) return false;   // import "spkui": Rust de consola + spkui como ventana
   if (!/\.(htx|htv)$/i.test(abs) && !isVisual(__src, dirname(abs))) return false;   // .htx/.htv: siempre web; .spk: lo decide el import
   await (await import('./emitter_gui_rs')).runGuiRust(spkFile, cwd, flags);
   return true;
@@ -763,7 +763,7 @@ export async function runRust(spkFile: string, cwd: string): Promise<void> {
     stdout: 'inherit',
     stderr: 'inherit',
     cwd:    result.rustDir,
-    env:    { ...process.env, SPORK_SCRIPT_DIR: dirname(_absSpk) },   // carpeta del .spk (el exe corre desde target/release): vspk.spk busca ahí el icono
+    env:    { ...process.env, SPORK_SCRIPT_DIR: dirname(_absSpk) },   // carpeta del .spk (el exe corre desde target/release): spkui.spk busca ahí el icono
   });
   const code = await proc.exited;
   if (code !== 0) { err(`cargo run terminó con código ${code}`); return; }
