@@ -607,6 +607,7 @@ export function emitKtExprBase(node: any, opts: KtExprOpts): string {
     (expr.startsWith('__sporkCall(') || expr.startsWith('__sporkProp(') ||
      expr.startsWith('__sporkIndex('))
       ? `__sporkIter(${expr})` : expr;
+  const ktIterN = (expr: string): string => (!expr.startsWith('__sporkIter(') && (node.object ?? node.obj) && opts.isDynamic && opts.isDynamic(node.object ?? node.obj)) ? `__sporkIter(${expr})` : ktIter(expr);
   // Emite argNode como VALOR invocable. Si es un Identifier que resuelve a
   // una función de nivel superior (opts.isUserFunc), usa la forma "::nombre"
   // en vez del nombre suelto — ver el comentario de isUserFunc en
@@ -726,8 +727,9 @@ export function emitKtExprBase(node: any, opts: KtExprOpts): string {
 
     case 'UnaryOp': {
       const operand = recurse(node.operand ?? node.argument);
-      if (node.op === 'not' || node.op === '!') return `!${operand}`;
-      if (node.op === 'neg' || node.op === '-')  return `-${operand}`;
+      const opD = !!(opts.isDynamic && opts.isDynamic(node.operand ?? node.argument));
+      if (node.op === 'not' || node.op === '!') return opD ? `!__sporkTruthy(${operand})` : `!${operand}`;
+      if (node.op === 'neg' || node.op === '-')  return opD ? `sporkMul(-1, ${operand})` : `-${operand}`;
       return `${node.op}${operand}`;
     }
 
@@ -798,6 +800,8 @@ export function emitKtExprBase(node: any, opts: KtExprOpts): string {
       const tn = node.consequent ?? node.then, en = node.alternate ?? node.else_;
       if (jsonCall(tn) && litKt(en)) then_ = `(${then_} as ${litKt(en)})`;
       else if (jsonCall(en) && litKt(tn)) else_ = `(${else_} as ${litKt(tn)})`;
+      { const tn0 = node.test ?? node.condition; const tD = !!(opts.isDynamic && opts.isDynamic(tn0));
+        if (tD) return `(if (__sporkTruthy(${unparen(test_)})) ${then_} else ${else_})`; }
       return `(if (${unparen(test_)}) ${then_} else ${else_})`;
     }
 
@@ -979,9 +983,9 @@ export function emitKtExprBase(node: any, opts: KtExprOpts): string {
             return `__pdRange(${a(0)}, ${a(1)}, ${a(2)})`;
           }
           // Matemáticas
-          case 'abs':   return `Math.abs(${args})`;
-          case 'min':   return `minOf(${args})`;
-          case 'max':   return `maxOf(${args})`;
+          case 'abs':   return `Math.abs(${argsArr.some((x: any) => opts.isDynamic && opts.isDynamic(x)) ? toD(argsArr[0], a(0)) : args})`;
+          case 'min':   return (argsArr.some((x: any) => opts.isDynamic && opts.isDynamic(x)) || (argsArr.length > 1 && argsArr.some((x: any) => (x?.type === 'Literal' && /^-?\d+\.\d/.test(String(x.value))) || (x?.type === 'Call' && ['min','max','abs','sqrt','pow','sin','cos','tan','atan','atan2','exp','log'].includes(x.name)) ))) ? `minOf(${argsArr.map((x: any, i: number) => toD(x, a(i))).join(', ')})` : `minOf(${args})`;
+          case 'max':   return (argsArr.some((x: any) => opts.isDynamic && opts.isDynamic(x)) || (argsArr.length > 1 && argsArr.some((x: any) => (x?.type === 'Literal' && /^-?\d+\.\d/.test(String(x.value))) || (x?.type === 'Call' && ['min','max','abs','sqrt','pow','sin','cos','tan','atan','atan2','exp','log'].includes(x.name)) ))) ? `maxOf(${argsArr.map((x: any, i: number) => toD(x, a(i))).join(', ')})` : `maxOf(${args})`;
           case 'sqrt':  return `Math.sqrt(${toD(argsArr[0], a(0))})`;
           case 'floor': return `Math.floor(${toD(argsArr[0], a(0))}).toInt()`;
           case 'ceil':  return `Math.ceil(${toD(argsArr[0], a(0))}).toInt()`;
@@ -1518,12 +1522,13 @@ export function emitKtExprBase(node: any, opts: KtExprOpts): string {
           // Bitwise — Spork los expone como funciones infijas (no &/|/^/<</>>,
           // ver el comentario sobre esto en el BinaryOp '>>' de emitter_kt.ts);
           // Int de Kotlin ya trae and/or/xor/inv/shl/shr como métodos nativos.
-          case 'bit_and': return `(${a(0)}).and(${a(1)})`;
-          case 'bit_or':  return `(${a(0)}).or(${a(1)})`;
-          case 'bit_xor': return `(${a(0)}).xor(${a(1)})`;
-          case 'bit_not': return `(${a(0)}).inv()`;
-          case 'shl':     return `(${a(0)}).shl(${a(1)})`;
-          case 'shr':     return `(${a(0)}).shr(${a(1)})`;
+          case 'bit_and': case 'bit_or': case 'bit_xor': case 'bit_not': case 'shl': case 'shr': {
+            const nm = node.name as string;
+            const dyn = argsArr.some((x: any) => opts.isDynamic && opts.isDynamic(x));
+            const op = { bit_and: 'and', bit_or: 'or', bit_xor: 'xor', bit_not: 'not', shl: 'shl', shr: 'shr' }[nm as 'shl'];
+            if (dyn) return `__sporkBit("${op}", ${a(0)}, ${nm === 'bit_not' ? 'null' : a(1)})`;
+            return nm === 'bit_not' ? `(${a(0)}).inv()` : `(${a(0)}).${op}(${a(1)})`;
+          }
           // Predicados numéricos — Double ya trae isNaN()/isInfinite()/
           // isFinite(); toD() (igual que sqrt/sin/... de arriba) resuelve a
           // __sporkNum() cuando el argumento es dinámico (Any?).
@@ -2107,13 +2112,15 @@ export function emitKtExprBase(node: any, opts: KtExprOpts): string {
           // cast hasta tener una forma de distinguir el tipo real del
           // receptor.
           case 'remove':     return `(${obj0}).remove(${a0[0]})`;
-          case 'sort':       return `run { (${obj0} as MutableList<Any?>).sort(); ${obj0} }`;
+          case 'sort':
+            if (a0.length === 1) return `run { val __cmp: (Any?, Any?) -> Any? = ${a0[0]}; (${obj0} as MutableList<Any?>).sortWith { __x, __y -> __sporkNum(__cmp(__x, __y)).let { if (it < 0) -1 else if (it > 0) 1 else 0 } }; ${obj0} }`;
+            return `run { (${obj0} as MutableList<Any?>).sort(); ${obj0} }`;
           case 'reverse':    return `run { (${obj0} as MutableList<Any?>).reverse(); ${obj0} }`;
-          case 'join':       return `${recv(ktIter(obj0))}.joinToString(${a0[0] ?? '""'})`;
+          case 'join':       return `${recv(ktIterN(obj0))}.joinToString(${a0[0] ?? '""'})`;
           // Misma mapT() que la versión libre de map() más arriba.
           case 'map':        return mapT(node.object ?? node.obj, obj0, a0[0]);
-          case 'filter':     return `${recv(ktIter(obj0))}.filter(${a0[0]}).toMutableList()`;
-          case 'find':       return `${recv(ktIter(obj0))}.find(${a0[0]})`;
+          case 'filter':     return `${recv(ktIterN(obj0))}.filter(${a0[0]}).toMutableList()`;
+          case 'find':       return `${recv(ktIterN(obj0))}.find(${a0[0]})`;
           // intersection/union/difference solo existían en el switch de
           // función libre (más arriba) — llamados como método
           // (english.intersection(spanish)) caían al fallback genérico
@@ -2148,6 +2155,7 @@ export function emitKtExprBase(node: any, opts: KtExprOpts): string {
           case 'slice': case 'substring':
             // Mismo bug y mismo fix que la versión libre de slice() más
             // arriba — ver el comentario largo ahí.
+            if (node.name === 'slice' || a0.length === 0) return `__sporkSliceAny(${obj0}${a0.length ? ', ' + a0.join(', ') : ''})`;
             return a0[1]
               ? `run { val __o: Any? = (${obj0}); if (__o is String) __o.substring(${a0[0]}, ${a0[1]}) else (__o as List<Any?>).subList(${a0[0]}, ${a0[1]}) }`
               : `(${obj0}).drop(${a0[0]})`;

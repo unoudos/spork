@@ -146,6 +146,7 @@ function sporkTypeToKt(t: string | null | undefined): string {
     return `${base.charAt(0).toUpperCase() + base.slice(1)}<${sporkTypeToKt(innerRaw)}>`;
   }
   switch (t) {
+    case 'Float32Array': case 'Float64Array': case 'Uint8ClampedArray': case 'Int32Array': return 'SporkTyped';
     case 'int':    return 'Int';
     case 'float':  return 'Double';
     case 'bool':   return 'Boolean';
@@ -280,6 +281,8 @@ function sanitizeId(name: string): string {
 // ── Contexto de emisión ───────────────────────────────────────────────────────
 
 interface KtCtx {
+  impSeq?: number;
+  usesTyped?: boolean;
   indent:    number;
   errors:    string[];
   warnings:  string[];
@@ -880,12 +883,76 @@ private fun __sporkXmlSection(xml: Any?, tag: Any?): String {
 }
 `;
 
+
+/** Arrays tipados de JS (Float32Array, Float64Array, Uint8ClampedArray, Int32Array) sobre DoubleArray, con la conversión de cada tipo
+ *  al guardar: f32 redondea a 32 bits, u8 recorta a 0–255 con redondeo half-even. `subarray` copia (no es una vista). */
+const KT_TYPED_RUNTIME = `
+// ── Arrays tipados (Float32Array, Float64Array, Uint8ClampedArray, Int32Array) ──
+class SporkTyped(val kind: Int, n: Int) {
+    val d = DoubleArray(n)
+    val size: Int get() = d.size
+    val length: Int get() = d.size
+    fun st(x: Double): Double = when (kind) {
+        0 -> x.toFloat().toDouble()
+        2 -> if (x.isNaN() || x <= 0.0) 0.0 else if (x >= 255.0) 255.0 else Math.rint(x)
+        3 -> if (x.isNaN() || x.isInfinite()) 0.0 else x.toLong().toInt().toDouble()
+        else -> x
+    }
+    operator fun get(i: Int): Double = if (i >= 0 && i < d.size) d[i] else Double.NaN
+    operator fun set(i: Int, v: Double) { if (i >= 0 && i < d.size) d[i] = st(v) }
+    operator fun get(i: Any?): Any? { val k = __sporkNum(i).toInt(); return if (k >= 0 && k < d.size) d[k] else null }
+    operator fun set(i: Any?, v: Any?) { val k = __sporkNum(i).toInt(); if (k >= 0 && k < d.size) d[k] = st(__sporkNum(v)) }
+    override fun toString(): String = d.joinToString(",")
+}
+private fun __sporkTypedNew(kind: Int, a: Any?): SporkTyped {
+    if (a is SporkTyped) { val t = SporkTyped(kind, a.d.size); for (i in a.d.indices) t.d[i] = t.st(a.d[i]); return t }
+    if (a is List<*>) { val t = SporkTyped(kind, a.size); for (i in a.indices) t.d[i] = t.st(__sporkNum(a[i])); return t }
+    return SporkTyped(kind, __sporkNum(a).toInt())
+}
+fun Float32Array(a: Any? = 0): SporkTyped = __sporkTypedNew(0, a)
+fun Float64Array(a: Any? = 0): SporkTyped = __sporkTypedNew(1, a)
+fun Uint8ClampedArray(a: Any? = 0): SporkTyped = __sporkTypedNew(2, a)
+fun Int32Array(a: Any? = 0): SporkTyped = __sporkTypedNew(3, a)
+// índice relativo estilo JS (negativo cuenta desde el final; se recorta a [0, len])
+private fun __sporkRel(v: Any?, len: Int, def: Int): Int {
+    if (v == null) return def
+    val x = __sporkNum(v)
+    return (if (x.isNaN()) 0.0 else if (x < 0) maxOf(0.0, len + x) else minOf(x, len.toDouble())).toInt()
+}
+@Suppress("UNCHECKED_CAST")
+private fun __sporkSliceAny(v: Any?, a: Any? = null, b: Any? = null): Any? = when (v) {
+    is String -> { val s = __sporkRel(a, v.length, 0); val e = __sporkRel(b, v.length, v.length); if (s < e) v.substring(s, e) else "" }
+    is SporkTyped -> { val s = __sporkRel(a, v.d.size, 0); val e = maxOf(s, __sporkRel(b, v.d.size, v.d.size)); val t = SporkTyped(v.kind, e - s); for (i in 0 until e - s) t.d[i] = v.d[s + i]; t }
+    is List<*> -> { val s = __sporkRel(a, v.size, 0); val e = __sporkRel(b, v.size, v.size); if (s < e) (v as List<Any?>).subList(s, e).toMutableList() else mutableListOf<Any?>() }
+    else -> v
+}
+private fun __sporkTypedProp(o: SporkTyped, prop: String): Any? = when (prop) {
+    "length", "size" -> o.d.size
+    "set" -> ({ a: Array<Any?> ->
+        val src = a[0]; val off = if (a.size > 1) __sporkNum(a[1]).toInt() else 0
+        val n = if (src is SporkTyped) src.d.size else (src as List<*>).size
+        for (i in 0 until n) { val k = off + i; if (k >= 0 && k < o.d.size) o.d[k] = o.st(if (src is SporkTyped) src.d[i] else __sporkNum((src as List<*>)[i])) }
+        null } as (Array<Any?>) -> Any?)
+    "fill" -> ({ a: Array<Any?> ->
+        val v = o.st(__sporkNum(a[0])); val s = __sporkRel(a.getOrNull(1), o.d.size, 0); val e = __sporkRel(a.getOrNull(2), o.d.size, o.d.size)
+        for (i in s until e) o.d[i] = v
+        o } as (Array<Any?>) -> Any?)
+    "copyWithin" -> ({ a: Array<Any?> ->
+        val t = __sporkRel(a[0], o.d.size, 0); val s = __sporkRel(a.getOrNull(1), o.d.size, 0); val e = __sporkRel(a.getOrNull(2), o.d.size, o.d.size)
+        if (s < e) System.arraycopy(o.d, s, o.d, t, minOf(e - s, o.d.size - t))
+        o } as (Array<Any?>) -> Any?)
+    "subarray", "slice" -> ({ a: Array<Any?> -> __sporkSliceAny(o, a.getOrNull(0), a.getOrNull(1)) } as (Array<Any?>) -> Any?)
+    else -> null
+}
+`.trim();
+
 const KT_SPORK_PROP_RUNTIME = `
 // ── Acceso a propiedad dinámico — obj.campo sobre hash o struct ────────────
 private fun __sporkHtmlEscape(s: Any?): String = s.toString().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"'.toString(), "&quot;").replace("'", "&#39;")
 @Suppress("UNCHECKED_CAST")
 fun __sporkProp(obj: Any?, prop: String): Any? {
     if (obj == null) return null
+    if (obj is SporkTyped) return __sporkTypedProp(obj, prop)
     if (obj is Map<*, *>) return when (prop) {
         // Métodos de mapa que Spork llama como obj.method()
         "entries" -> ({ -> obj.entries.map { listOf(it.key, it.value) } } as () -> Any?)
@@ -948,6 +1015,7 @@ const KT_SPORK_INDEX_RUNTIME = `
 // ── Indexación dinámica — obj[idx] sobre un valor sin tipo conocido ────────
 private fun __sporkIndex(obj: Any?, idx: Any?): Any? = try {
     when (obj) {
+        is SporkTyped -> obj[idx]
         is List<*>   -> obj[__sporkNum(idx).toInt()]
         is Map<*, *>  -> obj[idx]
         is String    -> obj[__sporkNum(idx).toInt()].toString()
@@ -957,6 +1025,7 @@ private fun __sporkIndex(obj: Any?, idx: Any?): Any? = try {
 @Suppress("UNCHECKED_CAST")
 private fun __sporkSetIndex(obj: Any?, idx: Any?, v: Any?) {
     when (obj) {
+        is SporkTyped -> obj[idx] = v
         is MutableList<*> -> (obj as MutableList<Any?>)[__sporkNum(idx).toInt()] = v
         is MutableMap<*, *> -> (obj as MutableMap<Any?, Any?>)[idx] = v
         else -> {}
@@ -1078,6 +1147,23 @@ fun __sporkTruthy(v: Any?): Boolean = v != null && v != false
 // Itera un resultado dinámico como Iterable<Any?> (p.ej. el retorno de __sporkCall).
 @Suppress("UNCHECKED_CAST")
 fun __sporkIter(v: Any?): Iterable<Any?> = v as Iterable<Any?>
+// for a in x..y step s: acumula a += s como el JS generado; Int si inicio y paso son enteros, Double si no.
+fun __sporkRangeStep(from: Any?, to: Any?, excl: Boolean, step: Any?): Iterable<Any?> {
+    val f = __sporkNum(from); val t = __sporkNum(to); val st = Math.abs(__sporkNum(step))
+    if (st == 0.0) throw IllegalArgumentException("step 0")
+    val asInt = f == Math.floor(f) && st == Math.floor(st)
+    val out = ArrayList<Any?>()
+    var a = f
+    if (f <= t) { while (if (excl) a < t else a <= t) { out.add(if (asInt) a.toInt() else a); a += st } }
+    else { while (if (excl) a > t else a >= t) { out.add(if (asInt) a.toInt() else a); a -= st } }
+    return out
+}
+// Operadores de bits sobre valores dinámicos (semántica de 32 bits como JS).
+fun __sporkBit(op: String, a: Any?, b: Any?): Any? {
+    val x = __sporkNum(a).toLong().toInt()
+    val y = if (b == null) 0 else __sporkNum(b).toLong().toInt()
+    return when (op) { "and" -> x and y; "or" -> x or y; "xor" -> x xor y; "not" -> x.inv(); "shl" -> x shl (y and 31); "shr" -> x shr (y and 31); "ushr" -> x ushr (y and 31); else -> 0 }
+}
 `.trim();
 
 /** __sporkFlattenDeep — aplana recursivamente listas anidadas a cualquier
@@ -1734,8 +1820,15 @@ function isDynamicExpr(node: any, ctx: KtCtx): boolean {
   if (node.type === 'Call' && !node.isMethod && KT_COLL_FNS.has(node.name) && (node.args ?? [])[0] && isDynamicExpr(node.args[0], ctx)) return true;   // devuelven Any? (JSON/elemento dinámico)
   // x.get() sin args (state.get() de vspk) -> __sporkCall(...) : Any?, hay que tratarlo como dinámico
   if (node.type === 'Call' && node.isMethod && node.name === 'get' && (node.args ?? []).length === 0) return true;
+  if (node.type === 'Call' && node.isMethod && (node.name === 'slice' || (node.name === 'sort' && (node.args ?? []).length > 0))) return true;   // __sporkSliceAny / sort con comparador devuelven Any?
   if (node.type === 'BinaryOp' && DYN_ARITH_OPS.has(node.op)) {
     return isDynamicExpr(node.left, ctx) || isDynamicExpr(node.right, ctx);
+  }
+  if (node.type === 'BinaryOp' && ['&', '|', '^', '<<', '>>', '>>>'].includes(node.op)) return isDynamicExpr(node.left, ctx) || isDynamicExpr(node.right, ctx);
+  if (node.type === 'Call' && !node.isMethod && ['bit_and', 'bit_or', 'bit_xor', 'bit_not', 'shl', 'shr'].includes(node.name) && (node.args ?? []).some((x: any) => isDynamicExpr(x, ctx))) return true;
+  if (node.type === 'UnaryOp' && (node.op === '-' || node.op === 'neg')) return isDynamicExpr(node.operand ?? node.argument, ctx);
+  if (node.type === 'Ternary' || node.type === 'IfExpr') {
+    return isDynamicExpr(node.consequent ?? node.then, ctx) || isDynamicExpr(node.alternate ?? node.else_, ctx);
   }
   return false;
 }
@@ -2055,7 +2148,9 @@ function collectDynCompound(body: any, out: Set<string>): void {
     return Object.keys(n).some(k => k !== 'type' && dynIn(n[k], dyn)); };
   const walk = (n: any, dyn: Set<string>): void => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(x => walk(x, dyn)); return; }
     if (n.type === 'Lambda') { const d2 = new Set(dyn); for (const q of (n.params ?? [])) if (q?.name && !q.typeName) d2.add(q.name); walk(n.body, d2); return; }
-    if (n.type === 'CompoundAssign' && n.name && ['+=', '-=', '*='].includes(n.op) && dynIn(n.value, dyn)) out.add(n.name);
+    if ((n.type === 'FunctionDef' || n.type === 'AsyncFunctionDef') && Array.isArray(n.params)) { const d2 = new Set(dyn); for (const q of n.params) if (q?.name && !q.typeName) d2.add(q.name); walk(n.body, d2); return; }
+    if (n.type === 'CompoundAssign' && n.name && ['+=', '-=', '*='].includes(n.op) && dynIn(n.value, dyn)) { out.add(n.name); dyn.add(n.name); }
+    else if ((n.type === 'Assign' || n.type === 'LocalVar') && n.name && !n.typeName && n.value && dyn.size && dynIn(n.value, dyn)) dyn.add(n.name);
     for (const k of Object.keys(n)) if (k !== 'type') walk(n[k], dyn); };
   walk(body, new Set<string>());
 }
@@ -2290,6 +2385,27 @@ function collectIdentifiersExcluding(node: any, exclude: any, out: Set<string>):
  *  collectIdentifiersExcluding: solo se hoistea si el nombre aparece en
  *  algún Identifier fuera del bloque exacto (el cuerpo del for, o el
  *  array de sentencias donde vive la asignación) donde se declaró. */
+/** Variables de módulo declaradas con `global` y sin asignación en el nivel superior (siempre Any?): se siembran en cada función. */
+let KT_GLOBAL_DYN = new Set<string>();
+
+/** `global x, y` en cualquier parte del cuerpo (también dentro de funciones): variables de módulo. Devuelve las declaraciones
+ *  `var x: Any? = null` de las que no tienen asignación en el nivel superior y las registra como globales dinámicas
+ *  (así las funciones las reasignan en vez de crear un local que las tape). */
+function declareGlobalNames(body: any[], ctx: KtCtx, topAssigned: Set<string>): string[] {
+  const gnames: string[] = [];
+  const gs = (x: any): void => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) { x.forEach(gs); return; }
+    if (x.type === 'GlobalDecl') for (const v of x.vars ?? []) if (!gnames.includes(v)) gnames.push(v);
+    for (const k of Object.keys(x)) if (k !== 'line') gs(x[k]); };
+  gs(body);
+  const out: string[] = [];
+  for (const g of gnames) {
+    if (topAssigned.has(g) || ctx.globalVars.has(g) || ctx.userFuncs.has(g)) continue;
+    ctx.globalVars.add(g); ctx.dynamicVars.add(g); ctx.forcedDynamicVars.add(g); KT_GLOBAL_DYN.add(g);
+    out.push(`var ${sanitizeId(g)}: Any? = null`);
+  }
+  return out;
+}
+
 function collectHoistVars(root: any[], topNames: Set<string>, out: Set<string>): void {
   // Primera asignación de nivel superior de cada nombre: si una asignación ANIDADA (en un if/for…) la precede, el nombre también
   // se eleva — si no, `var y` queda dentro del bloque y la asignación posterior de nivel superior (`y = y + 10`) no lo ve.
@@ -3243,7 +3359,7 @@ function emitExprKt(node: any, ctx: KtCtx): string {
     // Double == literal entero (`x == 3` con x: float / p.x float): kotlinc rechaza Double == Int
     // ("operator '==' cannot be applied to 'Double' and 'Int'"). El literal pasa a 3.0.
     if ((node.op === '==' || node.op === '!=') && !leftIsDyn && !rightIsDyn) {
-      const isDbl = (n: any) => n?.__ty === 'float' || nativeFieldKtType(n, ctx) === 'Double' || (n?.type === 'Identifier' && ctx.varKtType.get(n.name) === 'Double');
+      const isDbl = (n: any) => n?.__ty === 'float' || nativeFieldKtType(n, ctx) === 'Double' || (n?.type === 'Identifier' && (ctx.varKtType.get(n.name) === 'Double' || ((ctx as any).__dblLocals as Set<string> | undefined)?.has(n.name) === true));
       const isIntLit = (n: any) => n?.type === 'Literal' && /^-?\d+$/.test(String(n.value));
       if (isDbl(node.left) && isIntLit(node.right)) r = `${r}.0`;
       else if (isDbl(node.right) && isIntLit(node.left)) l = `${l}.0`;
@@ -3289,6 +3405,10 @@ function emitExprKt(node: any, ctx: KtCtx): string {
         const sym = node.op === 'and' ? '&&' : '||';
         return `(${lk} ${sym} ${rk})`;
       }
+    }
+    if (['&', '|', '^', '<<', '>>', '>>>'].includes(node.op) && (leftIsDyn || rightIsDyn)) {
+      const bo = ({ '&': 'and', '|': 'or', '^': 'xor', '<<': 'shl', '>>': 'shr', '>>>': 'ushr' } as any)[node.op];
+      return `__sporkBit("${bo}", ${l}, ${r})`;
     }
     switch (node.op) {
       case '**':     return `Math.pow(${ktToDoubleCtxAware(node.left, l, ctx)}, ${ktToDoubleCtxAware(node.right, r, ctx)})`;
@@ -3708,11 +3828,21 @@ function emitStmtKt0(node: any, ctx: KtCtx, inline = false): string {
       if (isBig) val = bigIntCoerce(node.value, val, ctx);
       val = unparen(val);
       if (node.__dbl) val = /^-?\d+$/.test(val) ? `${val}.0` : `(${val}).toDouble()`;   // acumulador numérico ampliado a Double (ktMarkWidening)
-      if (isDyn) ctx.dynamicVars.add(node.name);
+      if (node.typeName && isDynamicExpr(node.value, ctx)) {
+        const tk = sporkTypeToKt(node.typeName);
+        if (tk === 'SporkTyped') val = `(${val} as SporkTyped)`;
+        else if (tk === 'Double') val = `__sporkNum(${val})`;
+        else if (tk === 'Int') val = `__sporkNum(${val}).toInt()`;
+      }
+      if (isDyn) { ctx.dynamicVars.add(node.name); if (!ctx.inFunction) KT_GLOBAL_DYN.add(node.name); }
+      if (!node.typeName) { const arrDyn = (v: any): boolean => !!v && ((v.type === 'ArrayLiteral' && (v.elements ?? []).some((e: any) => isDynamicExpr(e, ctx))) || ((v.type === 'Ternary' || v.type === 'IfExpr') && (arrDyn(v.consequent ?? v.then) || arrDyn(v.alternate ?? v.else_)))); if (arrDyn(node.value)) ctx.anyColls.add(node.name); }
+      if (!node.typeName && node.value?.type === 'Call' && node.value.isMethod && ['filter', 'map', 'select', 'reject', 'sort', 'sorted', 'reverse', 'take', 'drop', 'uniq', 'compact', 'flat_map', 'slice'].includes(node.value.name) && isDynamicExpr(node.value.object ?? node.value.obj, ctx)) ctx.anyColls.add(node.name);
       if (!node.typeName && (node.value?.type === 'ArrayLiteral' || node.value?.type === 'HashLiteral') && ((node.value.elements ?? node.value.pairs ?? node.value.entries ?? node.value.properties ?? [null]).length === 0)) ctx.anyColls.add(node.name);
       const typeSuffix = node.typeName
         ? `: ${sporkTypeToKt(node.typeName)}`
-        : (isBig ? ': java.math.BigInteger' : isForced ? ': Any?' : lambdaTypeSuffix(node.value, ctx));
+        : (isBig ? ': java.math.BigInteger' : (isForced || val === 'null') ? ': Any?' : lambdaTypeSuffix(node.value, ctx));
+      { const iset: Set<string> = ((ctx as any).__intLocals ??= new Set<string>()); if (!node.typeName && !isDyn && /^-?\d+$/.test(val)) iset.add(node.name); }
+      { const dset: Set<string> = ((ctx as any).__dblLocals ??= new Set<string>()); if (!node.typeName && !isDyn && /^-?\d+\.\d+$/.test(val)) dset.add(node.name); else if (node.typeName) dset.delete(node.name); }
       if (node.typeName) ctx.varKtType.set(node.name, sporkTypeToKt(node.typeName));
       else if (!ctx.varKtType.has(node.name)) { const sty = structTypeOfExpr(node.value, ctx); if (sty) ctx.varKtType.set(node.name, sty); }   // p = Punto(1, 2) / data = carga() / d = data.dia → struct conocido
       if (ctx.inFunction) {
@@ -3737,6 +3867,10 @@ function emitStmtKt0(node: any, ctx: KtCtx, inline = false): string {
             val = `(${val} as ${knownType})`;
           }
         }
+        if (isDyn && !node.typeName) { const vt0 = ctx.varKtType.get(node.name);
+          if (vt0 === 'SporkTyped') val = `(${val} as SporkTyped)`; else if (vt0 === 'Double') val = `__sporkNum(${val})`; else if (vt0 === 'Int') val = `__sporkNum(${val}).toInt()`; }
+        if (isDyn && !node.typeName && ((ctx as any).__intLocals as Set<string> | undefined)?.has(node.name) && (val.startsWith('__sporkBit(') || /^\(?__sporkBit\(/.test(val))) val = `(${val} as Int)`;
+        if (isDyn && !node.typeName && ((ctx as any).__dblLocals as Set<string> | undefined)?.has(node.name) && !ctx.dynamicVars.has('\0')) val = `__sporkNum(${val})`;
         return `${I}${varName} = ${val}`;
       }
       if (!ctx.globalVars.has(node.name)) {
@@ -3771,11 +3905,19 @@ function emitStmtKt0(node: any, ctx: KtCtx, inline = false): string {
       if (isBig) val = bigIntCoerce(node.value, val, ctx);
       val = unparen(val);
       if (node.__dbl) val = /^-?\d+$/.test(val) ? `${val}.0` : `(${val}).toDouble()`;   // acumulador numérico ampliado a Double (ktMarkWidening)
-      if (isDyn) ctx.dynamicVars.add(node.name);
+      if (node.typeName && isDynamicExpr(node.value, ctx)) {
+        const tk = sporkTypeToKt(node.typeName);
+        if (tk === 'SporkTyped') val = `(${val} as SporkTyped)`;
+        else if (tk === 'Double') val = `__sporkNum(${val})`;
+        else if (tk === 'Int') val = `__sporkNum(${val}).toInt()`;
+      }
+      if (isDyn) { ctx.dynamicVars.add(node.name); if (!ctx.inFunction) KT_GLOBAL_DYN.add(node.name); }
       const kw      = node.isConst ? 'val' : 'var';
       const typeSuffix = node.typeName
         ? `: ${sporkTypeToKt(node.typeName)}`
         : (isBig ? ': java.math.BigInteger' : (isForced || val === 'null') ? ': Any?' : lambdaTypeSuffix(node.value, ctx));
+      { const iset: Set<string> = ((ctx as any).__intLocals ??= new Set<string>()); if (!node.typeName && !isDyn && /^-?\d+$/.test(val)) iset.add(node.name); }
+      { const dset: Set<string> = ((ctx as any).__dblLocals ??= new Set<string>()); if (!node.typeName && !isDyn && /^-?\d+\.\d+$/.test(val)) dset.add(node.name); else if (node.typeName) dset.delete(node.name); }
       if (node.typeName) ctx.varKtType.set(node.name, sporkTypeToKt(node.typeName));
       else if (!ctx.varKtType.has(node.name)) { const sty = structTypeOfExpr(node.value, ctx); if (sty) ctx.varKtType.set(node.name, sty); }
       // Igual que en 'Assign': el set correcto depende del scope en el que
@@ -3809,6 +3951,8 @@ function emitStmtKt0(node: any, ctx: KtCtx, inline = false): string {
       return direct ? `${I}val (${names.join(', ')}) = ${val}` : `${I}val (${names.join(', ')}) = __sporkDestr1(${val})`;
     }
 
+    case 'GlobalDecl': return '';
+
     case 'CompoundAssign': {
       const varName = sanitizeId(node.name ?? node.target ?? '');
       const val     = emitExprKt(node.value, ctx);
@@ -3828,7 +3972,7 @@ function emitStmtKt0(node: any, ctx: KtCtx, inline = false): string {
       // resto de este emisor, que todavía no rastrea el tipo nativo
       // concreto (Int vs Double) de cada variable para decidir mejor.
       const baseOp = (node.op ?? '+=').replace('=', '').trim();
-      if (DYN_ARITH_FN[baseOp] && isDynamicExpr(node.value, ctx)) {
+      if (DYN_ARITH_FN[baseOp] && (isDynamicExpr(node.value, ctx) || ctx.dynamicVars.has(node.name ?? node.target))) {
         ctx.usesSporkRuntime = true;
         if (ctx.dynamicVars.has(node.name ?? node.target)) return `${I}${varName} = ${DYN_ARITH_FN[baseOp]}(${varName}, ${val})`;   // acumulador Any?: sporkAdd conserva Int+Int
         return `${I}${varName} = __sporkNum(${DYN_ARITH_FN[baseOp]}(${varName}, ${val}))`;
@@ -3980,7 +4124,13 @@ function emitStmtKt0(node: any, ctx: KtCtx, inline = false): string {
       // (cast sin-op en runtime por el borrado de tipos de la JVM), y
       // arregla el caso dinámico.
       let iter = emitExprKt(node.iterable, ctx);
-      if (isDynamicExpr(node.iterable, ctx)) {
+      const itN: any = node.iterable;
+      if (node.step && itN && (itN.type === 'Range' || itN.type === 'RangeOp')) {
+        // `for a in x..y step s`: Kotlin no admite paso fraccionario ni el `step` de Spork en un rango dinámico; se itera como en el JS generado (a += s, inclusive)
+        const exl = !!(itN.exclusive ?? (itN.op === '..<' || itN.op === '...'));
+        iter = `__sporkRangeStep(${emitExprKt(itN.from ?? itN.left, ctx)}, ${emitExprKt(itN.to ?? itN.right, ctx)}, ${exl}, ${emitExprKt(node.step, ctx)})`;
+        ctx.dynamicVars.add(rawName);
+      } else if (isDynamicExpr(node.iterable, ctx)) {
         iter = `(${iter} as Iterable<Any?>)`;
         ctx.dynamicVars.add(rawName);   // los elementos de un iterable dinámico son Any?
       }
@@ -4106,7 +4256,7 @@ function emitStmtKt0(node: any, ctx: KtCtx, inline = false): string {
       ctx.inFunction    = true;
       ctx.localVars     = new Set();
       ctx.localFuncs    = new Set();
-      ctx.dynamicVars   = new Set();
+      ctx.dynamicVars   = new Set(KT_GLOBAL_DYN); (ctx as any).__dblLocals = new Set<string>(); (ctx as any).__intLocals = new Set<string>();
       ctx.varKtType     = new Map();
       ctx.curFnRetIsBig = retType.includes('BigInteger');
       ctx.curFnRetUnit  = retType === '';
@@ -4132,11 +4282,16 @@ function emitStmtKt0(node: any, ctx: KtCtx, inline = false): string {
       // después de él", bug de guess.spk).
       const hoistNames = new Set<string>();
       collectHoistVars(node.body ?? [], topLevelAssignedNames(node.body ?? []), hoistNames);
+      { const gd = new Set<string>(); const gw = (x: any): void => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) { x.forEach(gw); return; } if (x.type === 'FunctionDef' || x.type === 'AsyncFunctionDef' || x.type === 'Lambda') return; if (x.type === 'GlobalDecl') for (const v of x.vars ?? []) gd.add(v); for (const k of Object.keys(x)) if (k !== 'line') gw(x[k]); };
+        gw(node.body ?? []); gd.forEach(g => hoistNames.delete(g)); [...hoistNames].forEach(g => { if (KT_GLOBAL_DYN.has(g) && !(node.params ?? []).some((q: any) => (q?.name ?? q) === g)) hoistNames.delete(g); }); }   // `global x` en la función: no se eleva como local (taparía la global)
       hoistNames.forEach(n => { ctx.localVars.add(n); ctx.dynamicVars.add(n); });
       const hoistDecls = indented(ctx, () => emitHoistDecls(hoistNames, ctx));
       const splatDecls = indented(ctx, () => emitSplatCoercions(node.params ?? [], ctx));
       const bodyCore = emitBlockKt(effectiveBody, ctx);
-      const body = [splatDecls, hoistDecls, bodyCore].filter(Boolean).join('\n');
+      const lastSt: any = effectiveBody[effectiveBody.length - 1];
+      const needRetNull = retType === ': Any?' && !!lastSt && ['IfStatement', 'WhileLoop', 'ForLoop', 'Assign', 'CompoundAssign', 'IndexAssign', 'PropAssign', 'LocalVar'].includes(lastSt.type);
+      const tailRet = needRetNull ? indented(ctx, () => `${ind(ctx)}return null`) : '';
+      const body = [splatDecls, hoistDecls, bodyCore, tailRet].filter(Boolean).join('\n');
       ctx.inFunction    = prevInFn;
       ctx.localVars     = prevLocals;
       ctx.localFuncs    = prevLocalFns;
@@ -4214,6 +4369,8 @@ function emitStmtKt0(node: any, ctx: KtCtx, inline = false): string {
       });
       const hoistNames = new Set<string>();
       collectHoistVars(node.body ?? [], topLevelAssignedNames(node.body ?? []), hoistNames);
+      { const gd = new Set<string>(); const gw = (x: any): void => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) { x.forEach(gw); return; } if (x.type === 'FunctionDef' || x.type === 'AsyncFunctionDef' || x.type === 'Lambda') return; if (x.type === 'GlobalDecl') for (const v of x.vars ?? []) gd.add(v); for (const k of Object.keys(x)) if (k !== 'line') gw(x[k]); };
+        gw(node.body ?? []); gd.forEach(g => hoistNames.delete(g)); [...hoistNames].forEach(g => { if (KT_GLOBAL_DYN.has(g) && !(node.params ?? []).some((q: any) => (q?.name ?? q) === g)) hoistNames.delete(g); }); }
       hoistNames.forEach(n => { ctx.localVars.add(n); ctx.dynamicVars.add(n); });
       const hoistDecls = indented(ctx, () => emitHoistDecls(hoistNames, ctx));
       const splatDecls = indented(ctx, () => emitSplatCoercions(node.params ?? [], ctx));
@@ -4386,6 +4543,10 @@ function emitStmtKt0(node: any, ctx: KtCtx, inline = false): string {
         // colecciones vacías de nivel superior de la librería ({} / []): sus valores son Any?; hay que saberlo ANTES de emitir las funciones que las usan
         for (const n of importBody) if ((n.type === 'Assign' || n.type === 'LocalVar') && n.name && !n.typeName && (n.value?.type === 'ArrayLiteral' || n.value?.type === 'HashLiteral') && ((n.value.elements ?? n.value.pairs ?? n.value.entries ?? n.value.properties ?? [null]).length === 0)) ctx.anyColls.add(n.name);
         collectBigIntTaint(importBody, ctx.bigIntVars, ctx.fnBigIntParamIdx, ctx.fnBigIntReturn);
+        try { inferDynamicSignatures(importBody, ctx.inferredParamTypes, ctx.inferredReturnTypes); } catch { /* sin inferencia: cae a dinámico */ }
+        for (const n of importBody) if (n.type === 'FunctionDef' || n.type === 'AsyncFunctionDef') ctx.inferredParamTypes.delete(n.name);   // los call-sites están en otro módulo: parámetros Any?
+        { const uf = collectUnitFns(importBody, undefined, (nm: string) => ctx.inferredReturnTypes.has(nm)); uf.forEach((f: string) => ctx.unitFns.add(f));
+          for (const n of importBody) if ((n.type === 'FunctionDef' || n.type === 'AsyncFunctionDef') && !n.returnType && !ctx.inferredReturnTypes.has(n.name) && !ctx.unitFns.has(n.name)) ctx.dynamicFns.add(n.name); }
         const importedFuncs = collectUserFuncs(importBody);
         importedFuncs.forEach((f: string) => { ctx.globalVars.add(f); ctx.userFuncs.add(f); });
         for (const n of importBody) {
@@ -4403,12 +4564,23 @@ function emitStmtKt0(node: any, ctx: KtCtx, inline = false): string {
           }
         }
         // Emitir FunctionDef, LocalVar y todas las asignaciones de nivel superior
-        const lines = importBody
-          .filter((n: any) => n.type === 'FunctionDef' || n.type === 'AsyncFunctionDef' ||
-            n.type === 'LocalVar' ||
-            n.type === 'Assign' || n.type === 'TypedAssign')
-          .map((n: any) => emitStmtKt(n, ctx))
-          .filter(Boolean);
+        const IMP_EXEC = new Set(['Call', 'ExprStatement', 'ForLoop', 'IfStatement', 'WhileLoop', 'CompoundAssign', 'IndexAssign', 'PropAssign']);
+        const lines: string[] = declareGlobalNames(importBody, ctx, new Set<string>(importBody.filter((n: any) => n.type === 'Assign' || n.type === 'TypedAssign' || n.type === 'LocalVar').map((n: any) => n.name)));
+        // las sentencias de nivel superior de la librería (p. ej. `MODOS.push(...)`) se ejecutan al cargar el archivo, en orden:
+        // `val __imp_N = run { ... }` es una propiedad de archivo, que Kotlin inicializa por orden textual
+        let execBuf: string[] = [];
+        const flushExec = () => { if (!execBuf.length) return; lines.push(`private val __imp_${ctx.impSeq = (ctx.impSeq ?? 0) + 1}: Unit = run {\n${execBuf.join('\n')}\n}`); execBuf = []; };
+        for (const n of importBody) {
+          if (n.type === 'FunctionDef' || n.type === 'AsyncFunctionDef' || n.type === 'LocalVar' || n.type === 'Assign' || n.type === 'TypedAssign') {
+            flushExec();
+            const l = emitStmtKt(n, ctx); if (l) lines.push(l);
+          } else if (IMP_EXEC.has(n.type)) {
+            const prevInd = ctx.indent; ctx.indent = 1;
+            const l = emitStmtKt(n, ctx); ctx.indent = prevInd;
+            if (l) execBuf.push(l);
+          }
+        }
+        flushExec();
         return `${I}// ── import "${lib}" ──────────────────────────────────────────────\n${lines.join('\n')}\n${I}// ── fin import "${lib}" ─`;
       } catch (e: any) {
         ctx.warnings.push(`import "${lib}": error compilando '${importPath}': ${e.message}`);
@@ -4685,6 +4857,8 @@ export function compileKtNative(
   // Separar declaraciones de nivel superior vs sentencias ejecutables
   const declarations: string[] = [];
   const executableStmts: string[] = [];
+  KT_GLOBAL_DYN = new Set<string>();
+  declarations.push(...declareGlobalNames((ast as any).body, ctx, new Set<string>(((ast as any).body ?? []).filter((n: any) => isTopLevelAssign(n)).map((n: any) => n.name))));
 
   for (const node of (ast as any).body ?? []) {
     const n = node as any;
@@ -4796,6 +4970,8 @@ export function compileKtNative(
   { const _emitted = declarations.join('\n') + '\n' + mainBlock;
     if (!ctx.usesSporkProp && /__sporkProp\(/.test(_emitted)) ctx.usesSporkProp = true;
     if (!ctx.usesSporkCall && /__sporkCall\(/.test(_emitted)) ctx.usesSporkCall = true;
+    if (/\b(Float32Array|Float64Array|Uint8ClampedArray|Int32Array)\(|__sporkSliceAny\(/.test(_emitted)) { ctx.usesTyped = true; ctx.usesSporkProp = true; ctx.usesSporkIndex = true; ctx.usesSporkCall = true; ctx.usesSporkRuntime = true; }
+    if (ctx.usesSporkProp || ctx.usesSporkIndex || ctx.usesSporkCall) ctx.usesSporkRuntime = true;   // KT_TYPED_RUNTIME usa __sporkNum
     if (/\bsqlite_(open|close|exec|run1?|query(_params)?|get(_params)?|last_id|changes)\(/.test(_emitted)) ctx.usesSqlite = true; }
 
   const rawCode = [
@@ -4809,6 +4985,7 @@ export function compileKtNative(
     ctx.usesSporkComplex ? KT_SPORK_COMPLEX_RUNTIME : '',
     ctx.usesSporkPreludeB ? KT_SPORK_PRELUDE_B_RUNTIME : '',
     ctx.usesXmlHelpers ? KT_XML_HELPERS : '',
+    (ctx.usesTyped || ctx.usesSporkProp || ctx.usesSporkIndex || ctx.usesSporkCall) ? KT_TYPED_RUNTIME : '',
     ctx.usesSporkProp ? KT_SPORK_PROP_RUNTIME : '',
     ctx.usesSporkIndex ? KT_SPORK_INDEX_RUNTIME : '',
     ctx.usesSporkSlice ? KT_SPORK_SLICE_RUNTIME : '',

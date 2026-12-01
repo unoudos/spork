@@ -39,7 +39,7 @@ export function dead(bs: Block[]): Block[] {
 }
 
 export const KT_DECL = /^(?:private\s+|internal\s+)?(?:fun|val|var|object|class|data class|typealias)\s+(?:<[^>]+>\s*)?(?:[\w<>?, ]+\.)?([A-Za-z_]\w*)/;
-export const KT_RUNTIME_NAME = (n: string) => /^(spork|Spork|__)/.test(n);
+export const KT_RUNTIME_NAME = (n: string) => /^(spork|Spork|__(?!imp_))/.test(n);
 
 /** Quita del .kt generado los bloques del runtime que no se usan. */
 export function shakeKt(code: string): string {
@@ -52,7 +52,7 @@ export function shakeKt(code: string): string {
       if (/^\/\/ ── import "/.test(l)) from = i + 1;
       else if (/^\/\/ ── fin import/.test(l) && from >= 0) { ranges.push([from, i + 1]); from = -1; }
     });
-    for (const b of bs) if (b.name && ranges.some(([a, z]) => b.start > a && b.start < z)) b.leak = true;
+    for (const b of bs) if (b.name && !/^__imp_/.test(b.name) && ranges.some(([a, z]) => b.start > a && b.start < z)) b.leak = true;
   }
   const d = new Set(dead(bs));
   if (!d.size) return code;
