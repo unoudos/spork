@@ -1,0 +1,7 @@
+{
+"v":1,
+"hash":"194#254394d0",
+"entries":[
+{"k":"form","at":4,"ind":"","v":{"title":"dise_o_nativo","w":390,"h":350,"color":"#6200ee","state":"","layout":"flow"}},
+{"k":"ctl","at":10,"ind":"      ","v":{"id":"Heading11","t":"h1","x":0,"y":0,"w":220,"h":40,"p":{"text":"Título","fw":"218"}}}
+]}

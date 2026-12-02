@@ -1,0 +1,27 @@
+{
+  "title": "prueba-py",
+  "w": 390,
+  "h": 350,
+  "primary": "#6200ee",
+  "state": {},
+  "c": [
+    {
+      "t": "col",
+      "style": "position:relative;padding:0;gap:0;width:390px;height:350px",
+      "c": [
+        {
+          "t": "input",
+          "id": "textbox1",
+          "placeholder": "Escribe...",
+          "style": "position:absolute;left:96px;top:80px;width:160px;height:40px"
+        },
+        {
+          "t": "button",
+          "id": "button1",
+          "text": "Button",
+          "style": "position:absolute;left:120px;top:155px;width:112px;height:40px"
+        }
+      ]
+    }
+  ]
+}

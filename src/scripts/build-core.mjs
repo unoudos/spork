@@ -1,5 +1,5 @@
-// scripts/build-core.mjs — empaqueta core/ para el navegador y spkui (sin Bun):
-//   dist/core/sporkc.core.js  (IIFE → globalThis.SporkCore)   ← entry_web.ts: lo usan spkui (webcompile.rs) y spkui Android
+// scripts/build-core.mjs — empaqueta core/ para el navegador, run y spkui Android (sin Bun):
+//   dist/core/sporkc.core.js  (IIFE → globalThis.SporkCore)   ← entry_web.ts: lo usan run (webcompile.rs) y spkui Android
 //   dist/core/sporkc.js       (IIFE → modo Brython: <script type="text/spork">)   ← browser.ts
 //   dist/core/libs/           libs .spk y assets que el core necesita en el navegador (se copian de ../libs)
 // Uso:  bun scripts/build-core.mjs [--no-minify] [--out=carpeta]

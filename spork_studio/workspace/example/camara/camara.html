@@ -3,21 +3,21 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#6750A4">
+<meta name="theme-color" content="#6200ee">
 <title>Camara</title>
 <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
 <!--HEAD-->
 <link rel="stylesheet" href="assets/spork.min.css">
-<style>:root{--sz-primary:#6750A4;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+<style>:root{--sz-primary:#6200ee;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
 </head>
 <body>
 <div id="app"><div class="sz-page">
 
-<div id="camara-root" style="padding:20px;background:#222;color:white;font-family:Arial;text-align:center;">
-        <h2 id="mensaje" style="margin-bottom:12px;">Iniciando cámara...</h2>
-        <video id="video" autoplay playsinline muted style="width:640px;height:480px;border:2px solid #555;border-radius:8px;display:block;margin:0 auto;background:#000;"></video>
-        <pre id="log" style="margin-top:14px;font-size:11px;color:#aaa;text-align:left;background:#111;padding:10px;border-radius:6px;white-space:pre-wrap;word-break:break-all;"></pre>
-      </div><script>const mensaje = document.getElementById("mensaje");
+<div class="sz-col"><div id="camara-root" style="padding:20px;background:#222;color:white;font-family:Arial;text-align:center;">
+  <h2 id="mensaje" style="margin-bottom:12px;">Iniciando cámara...</h2>
+  <video id="video" autoplay playsinline muted style="width:640px;height:480px;border:2px solid #555;border-radius:8px;display:block;margin:0 auto;background:#000;"></video>
+  <pre id="log" style="margin-top:14px;font-size:11px;color:#aaa;text-align:left;background:#111;padding:10px;border-radius:6px;white-space:pre-wrap;word-break:break-all;"></pre>
+</div><script>const mensaje = document.getElementById("mensaje");
 const video = document.getElementById("video");
 const log = document.getElementById("log");
 function addLog(msg) {
@@ -50,7 +50,7 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     mensaje.textContent = "❌ Error: " + err.name;
   });
 }
-</script>
+</script></div>
 
 
 </div></div>

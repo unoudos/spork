@@ -280,7 +280,8 @@ impl Studio {
             "py" | "pyw" => {
                 let ub = if win { "set PYTHONUNBUFFERED=1&& set PYTHONUTF8=1&& set PYTHONIOENCODING=utf-8&& " } else { "PYTHONUNBUFFERED=1 PYTHONUTF8=1 PYTHONIOENCODING=utf-8 " };
                 let deps = uv_deps(&fs::read_to_string(srcabs).unwrap_or_default());
-                if which("uv").is_some() { return format!("{ub}uv run{deps} {}", quote_arg(&name)); }
+                // uv aísla el entorno: un paquete instalado con pip (p. ej. spkui) no se vería. Solo se usa uv si el script declara dependencias con #uv.
+                if !deps.is_empty() && which("uv").is_some() { return format!("{ub}uv run{deps} {}", quote_arg(&name)); }
                 if !deps.is_empty() { return "echo Este script declara dependencias con #uv: y no encuentro uv en el PATH (https://docs.astral.sh/uv)".into(); }
                 if which("python").is_some() { return format!("{ub}python {}", quote_arg(&name)); }
                 if which("py").is_some() { return format!("{ub}py {}", quote_arg(&name)); }
@@ -293,8 +294,24 @@ impl Studio {
                 format!("rustc {} -o {} && {}", quote_arg(&name), quote_arg(&tmpexe), quote_arg(&tmpexe))
             }
             "kts" => format!("kotlin {}", quote_arg(&name)),
-            "kt" => { let jar = temp_file("spk_x_", ".jar"); format!("kotlinc {} -include-runtime -d {} && java -jar {}", quote_arg(&name), quote_arg(&jar), quote_arg(&jar)) }
-            "go" => format!("go run {}", quote_arg(&name)),
+            "kt" => {
+                let jar = temp_file("spk_x_", ".jar"); let ui = format!("{stem}_ui.kt");
+                let files = if Path::new(&path_join(cwd, &ui)).is_file() { format!("{} {}", quote_arg(&name), quote_arg(&ui)) } else { quote_arg(&name) };
+                format!("kotlinc {} -include-runtime -d {} && java -jar {}", files, quote_arg(&jar), quote_arg(&jar))
+            }
+            "go" => {   // Spork Studio: app.go + app_ui.go (mismo paquete main) → se pasan los dos
+                let ui = format!("{stem}_ui.go");
+                if Path::new(&path_join(cwd, &ui)).is_file() { format!("go run {} {}", quote_arg(&name), quote_arg(&ui)) } else { format!("go run {}", quote_arg(&name)) }
+            }
+            "php" => format!("php {}", quote_arg(&name)),
+            "jl" => format!("julia {}", quote_arg(&name)),
+            "java" => {   // app.java + app_ui.java: se compilan juntos y se ejecuta la clase app (hace falta dev.spkui.Spkui en el classpath: ~/.spork/jars)
+                let ui = format!("{stem}_ui.java");
+                let files = if Path::new(&path_join(cwd, &ui)).is_file() { format!("{} {}", quote_arg(&name), quote_arg(&ui)) } else { quote_arg(&name) };
+                let out = temp_file("spk_j_", "");
+                if win { format!("javac -cp \"%USERPROFILE%\\.spork\\jars\\*\" -d {out} {files} && java -cp {out};\"%USERPROFILE%\\.spork\\jars\\*\" {stem}") }
+                else { format!("javac -cp \"$HOME/.spork/jars/*\" -d {out} {files} && java -cp {out}:\"$HOME/.spork/jars/*\" {stem}") }
+            }
             "sh" if !win => format!("sh {}", quote_arg(&name)),
             _ => String::new(),
         }
@@ -391,7 +408,7 @@ impl Studio {
         let mut line = self.spork_line(&fa);
         let mut visual = false;
         if !srcabs.is_empty() && Path::new(&srcabs).exists() {
-            let ol = self.other_run_line(&srcabs, &cwd);
+            let ol = if args.first().map(|x| x.as_str()) == Some("pack") { String::new() } else { self.other_run_line(&srcabs, &cwd) };
             let src_text = fs::read_to_string(&srcabs).unwrap_or_default();
             if !ol.is_empty() {
                 line = ol;

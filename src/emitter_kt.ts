@@ -1208,66 +1208,30 @@ private class SporkProc(private val proc: Process?, private val th: Thread? = nu
     fun exited(): Boolean = if (th != null) !th.isAlive else !proc!!.isAlive
     fun wait_exit(): Int { if (th != null) { th.join(); return 0 }; return proc!!.waitFor() }
 }
-// spkui en el propio proceso: si spawn([spkui.exe, x.htv]) y hay spkui.dll + JNA, la ventana se abre con spkui_open (sin lanzar spkui.exe).
-// JNA se usa por reflexión: sin jna.jar o sin dll cae a spkui.exe como antes. SPKUI_NO_DLL=1 fuerza spkui.exe.
-@Volatile private var __spkuiDllThread: Thread? = null
-private fun __spkuiDllFind(exe: String): java.io.File? {
-    val cands = ArrayList<java.io.File>()
-    for (ev in listOf("SPKUI_DLL")) System.getenv(ev)?.let { if (it.isNotEmpty()) cands.add(java.io.File(it)) }
-    // spkui (nombre actual) primero; spkui = nombre antiguo (la DLL nueva exporta ambos juegos de símbolos)
-    val exts = if (platform() == "win32") listOf("spkui.dll", "vspk.dll") else if (platform() == "darwin") listOf("libspkui.dylib", "libvspk.dylib") else listOf("libspkui.so", "libvspk.so")
-    for (ext in exts) {
-        java.io.File(exe).absoluteFile.parentFile?.let { cands.add(java.io.File(it, ext)) }
-        for (v in listOf("SPORK_DIR", "SPKUI_DIR", "SPKUI_DIR")) System.getenv(v)?.let { if (it.isNotEmpty()) cands.add(java.io.File(it, ext)) }
-        try { java.io.File(object {}::class.java.protectionDomain.codeSource.location.toURI()).parentFile?.let { cands.add(java.io.File(it, ext)) } } catch (_: Exception) {}
-        if (platform() == "win32") { cands.add(java.io.File("C:/spork/" + ext)); cands.add(java.io.File("C:/spork_studio/" + ext)) }
-        cands.add(java.io.File(which(exe).let { if (it.isEmpty()) "." else it }).absoluteFile.parentFile?.let { java.io.File(it, ext) } ?: java.io.File(ext))
-    }
-    System.getenv("VSPK_DLL")?.let { if (it.isNotEmpty()) cands.add(java.io.File(it)) }   // alias antiguo: el último
-    return cands.firstOrNull { it.isFile }
+// ventana spkui: spawn([spkui, x.htv]) lanza spork x.htv (spkui ya no es un ejecutable; la ventana la abre el host spork/sporkw).
+// Se busca en SPORK_EXE, SPORK_DIR, C:/spork, ~/.spork/bin y PATH.
+private fun __sporkExeFind(): String? {
+    val w = platform() == "win32"
+    val names = if (w) listOf("sporkw.exe", "spork.exe") else listOf("spork")
+    System.getenv("SPORK_EXE")?.let { if (it.isNotEmpty() && java.io.File(it).isFile) return it }
+    val dirs = ArrayList<java.io.File>()
+    System.getenv("SPORK_DIR")?.let { if (it.isNotEmpty()) dirs.add(java.io.File(it)) }
+    if (w) dirs.add(java.io.File("C:/spork"))
+    dirs.add(java.io.File(System.getProperty("user.home"), ".spork/bin"))
+    System.getenv("PATH")?.split(java.io.File.pathSeparator)?.forEach { if (it.isNotEmpty()) dirs.add(java.io.File(it)) }
+    for (d in dirs) for (n in names) { val f = java.io.File(d, n); if (f.isFile) return f.absolutePath }
+    return null
 }
-// JNA: del classpath si está; si no (java -jar suelto), de jna.jar junto al jar, JNA_JAR o la caché ~/.spork/jars que rellena el compilador
-private fun __spkuiJnaLoader(): ClassLoader? {
-    val sys = Thread.currentThread().contextClassLoader ?: ClassLoader.getSystemClassLoader()
-    try { Class.forName("com.sun.jna.NativeLibrary", false, sys); return sys } catch (_: Throwable) {}
-    val jarDir = try { java.io.File(object {}::class.java.protectionDomain.codeSource.location.toURI()).parentFile } catch (_: Throwable) { null }
-    val home = System.getProperty("user.home")
-    val tmp = System.getProperty("java.io.tmpdir")
-    val cands = listOfNotNull(System.getenv("JNA_JAR")?.let { java.io.File(it) }, jarDir?.let { java.io.File(it, "jna.jar") },
-        java.io.File(home, ".spork/jars/jna-5.14.0.jar"), java.io.File(tmp, "spork-jars/jna-5.14.0.jar"))
-    val f = cands.firstOrNull { it.isFile } ?: return null
-    return java.net.URLClassLoader(arrayOf(f.toURI().toURL()), sys)
-}
-private fun __spkuiLog(m: String) {
-    System.err.println("[spkui] " + m)
-    try { java.io.File(System.getProperty("java.io.tmpdir"), "spkui-jar.log").appendText(java.time.LocalTime.now().toString() + " " + m + "\\n") } catch (_: Throwable) {}
-}
-private fun __spkuiDllSpawn(cmd: List<String>): SporkProc? {
-    if (System.getenv("SPKUI_NO_DLL") == "1" || System.getenv("SPKUI_NO_DLL") == "1" || cmd.size != 2 || !cmd[1].endsWith(".htv")) return null
+private fun __spkuiSporkCmd(cmd: List<String>): List<String> {
+    if (cmd.size != 2 || !cmd[1].endsWith(".htv")) return cmd
     val base = java.io.File(cmd[0]).name.lowercase()
-    if (base != "spkui" && base != "spkui.exe" && base != "vspk" && base != "vspk.exe") return null
-    val dll = __spkuiDllFind(cmd[0]) ?: run { __spkuiLog("no encuentro spkui.dll/spkui.dll (cmd0=" + cmd[0] + "): se usa spkui.exe"); return null }
-    val fn: Any; val mth: java.lang.reflect.Method
-    try {
-        System.setProperty("jna.encoding", "UTF-8")
-        val nlc = Class.forName("com.sun.jna.NativeLibrary", true, __spkuiJnaLoader() ?: throw ClassNotFoundException("com.sun.jna.NativeLibrary (sin jna.jar en el classpath ni en ~/.spork/jars)"))
-        val nl = nlc.getMethod("getInstance", String::class.java).invoke(null, dll.absolutePath)
-        fn = nl.javaClass.getMethod("getFunction", String::class.java).invoke(nl, "spkui_open")
-        mth = fn.javaClass.getMethod("invokeInt", Array<Any>::class.java)
-    } catch (e: Throwable) { __spkuiLog("sin dll/JNA (" + (e.cause ?: e) + "): se usa spkui.exe"); return null }
-    __spkuiLog("abriendo " + cmd[1] + " con " + dll.absolutePath + " (" + dll.length() + " bytes, " + java.util.Date(dll.lastModified()) + ")")
-    val t = Thread {
-        val rc = try { mth.invoke(fn, arrayOf<Any?>(cmd[1], 0)) as Int } catch (e: Throwable) { __spkuiLog("excepcion " + (e.cause ?: e)); -9 }
-        __spkuiLog("spkui_open devolvio " + rc)
-        if (rc != 0) { __spkuiLog("se usa spkui.exe"); try { ProcessBuilder(cmd).inheritIO().start().waitFor() } catch (e: Exception) { __spkuiLog("spkui.exe tampoco: " + e) } }
-    }
-    t.name = "spkui-dll"; t.isDaemon = false; __spkuiDllThread = t; t.start()
-    return SporkProc(null, t)
+    if (base != "spkui" && base != "spkui.exe" && base != "vspk" && base != "vspk.exe") return cmd
+    val exe = __sporkExeFind() ?: run { System.err.println("[spkui] no encuentro spork: instala Spork o define SPORK_EXE"); return cmd }
+    return listOf(exe, cmd[1])
 }
 @Suppress("UNCHECKED_CAST")
 private fun spawn(args: Any?): SporkProc {
-    val cmd = (args as List<Any?>).map { it.toString() }
-    __spkuiDllSpawn(cmd)?.let { return it }
+    val cmd = __spkuiSporkCmd((args as List<Any?>).map { it.toString() })
     try { return SporkProc(ProcessBuilder(cmd).inheritIO().start()) }
     catch (e: java.io.IOException) { throw e }
 }

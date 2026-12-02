@@ -62,6 +62,11 @@ onerror = (m, s, l) => document.body.insertAdjacentHTML('afterbegin', `<pre styl
     <div class="mb-item" id="mb-pvdock"><span>Vista previa acoplada</span></div>
     <div class="mb-item" id="mb-preview"><span>Vista previa (ventana)</span></div>
     <div class="mb-sep"></div>
+    <div class="mb-item" id="mb-cmpdisk"><span>Comparar con lo guardado en disco</span></div>
+    <div class="mb-item" id="mb-cmpfile"><span>Comparar con otro archivo…</span></div>
+    <div class="mb-item" id="mb-mdprev"><span>Vista previa Markdown (.md)</span></div>
+    <div class="mb-sep"></div>
+    <div class="mb-item" id="mb-syn"><span>Colores de sintaxis…</span></div>
     <div class="mb-item" id="mb-theme-dark"><span>Tema oscuro</span></div>
     <div class="mb-item" id="mb-theme-light"><span>Tema claro</span></div>
   </div></div>
@@ -110,7 +115,7 @@ onerror = (m, s, l) => document.body.insertAdjacentHTML('afterbegin', `<pre styl
   <div class="cards"><div class="wc v on" data-k="visual"><i>▦</i><b>Visual</b><small>app.spk · interfaz</small></div><div class="wc n" data-k="console"><i>›_</i><b>Consola</b><small>main.spk · scripts</small></div></div>
   
   <div id="tplg"><div id="tplt"></div><div id="tpll"></div></div>
-  <label>Nombre del proyecto<input id="wn" class="inp" value="mi-proyecto"></label><div id="wpre"></div>
+  <label>Nombre del proyecto<input id="wn" class="inp" value="mi-proyecto"></label><label id="wlw">Lenguaje del programa<select id="wl" class="inp"></select></label><div id="wpre"></div>
   <button class="b pri" id="wCreate">📁 Crear proyecto</button>
   <button class="b pri" id="wDir" title="Elige la carpeta real de tu proyecto: se edita y guarda ahí mismo, sin copias">📂 Abrir carpeta de proyecto…</button>
   <div class="row"><button class="b" id="wOpen" title="Abre un archivo de tu disco en su sitio (se edita y guarda ahí mismo)">📂 Abrir archivo…</button><button class="b" id="wBlank">📄 Sin proyecto</button></div>

@@ -25,6 +25,8 @@ final class Spkui
 {
     public const DEVTOOLS = 1, FRAMELESS = 2, ALWAYS_ON_TOP = 4, NO_DMABUF = 8;   // NO_DMABUF: solo Linux
 
+    public const VERSION = '0.2.0-beta.1';   // versión de la librería nativa que se descarga (tag vX de la release)
+
     private static ?FFI $ffi = null;
     private static $callback = null;   // el closure tiene que seguir vivo mientras la librería pueda llamarlo
 
@@ -36,13 +38,51 @@ final class Spkui
         if (($e = getenv('SPKUI_DLL')) !== false && $e !== '') $cands[] = $e;
         foreach ($names as $n) { $cands[] = __DIR__ . '/../bin/' . $n; }
         foreach ($names as $n) { $cands[] = __DIR__ . '/../../target/release/' . $n; }
-        foreach (['spkui', 'run'] as $b)
-            foreach ($names as $n) { $cands[] = "C:/00/spork/$b/target/release/$n"; }   // donde cargo build deja la DLL
-        foreach ($names as $n) { $cands[] = getcwd() . '/' . $n; }
-        foreach (explode(PATH_SEPARATOR, (string) getenv('PATH')) as $d)
-            if ($d !== '') foreach ($names as $n) { $cands[] = rtrim($d, '/\\') . '/' . $n; }
+        if (PHP_OS_FAMILY === 'Windows') { foreach (['C:\\spork', 'C:\\spork_studio'] as $d) foreach ($names as $n) { $cands[] = $d . '\\' . $n; } }   // instalación habitual
+        if (($e = getenv('VSPK_DLL')) !== false && $e !== '') $cands[] = $e;   // alias antiguo: el último, por si apunta a una librería vieja
         foreach ($cands as $c) { if (is_file($c)) return $c; }
-        throw new RuntimeException('No encuentro spkui.dll; define SPKUI_DLL=ruta o copia la DLL en php/bin/');
+        return self::download($names[0]);   // última opción: bajarla de la release de GitHub (SPKUI_NO_DOWNLOAD=1 lo desactiva)
+    }
+
+    /** Descarga la librería de la release de GitHub de esta versión (verifica SHA256) a la caché del usuario. */
+    private static function download(string $libName): string
+    {
+        if (getenv('SPKUI_NO_DOWNLOAD') !== false) {
+            throw new RuntimeException('No encuentro ' . $libName . '; define SPKUI_DLL=ruta (la descarga automática está desactivada)');
+        }
+        $os = PHP_OS_FAMILY === 'Windows' ? 'windows' : (PHP_OS_FAMILY === 'Darwin' ? 'macos' : 'linux');
+        $ext = $os === 'windows' ? 'dll' : ($os === 'macos' ? 'dylib' : 'so');
+        $m = strtolower(php_uname('m'));
+        $arch = ($m === 'arm64' || $m === 'aarch64') ? 'arm64' : 'x64';
+        $asset = "spkui-$os-$arch.$ext";
+        $home = getenv('SPKUI_HOME');
+        if ($home === false || $home === '') {
+            $home = $os === 'windows'
+                ? (getenv('LOCALAPPDATA') ?: sys_get_temp_dir()) . '\\spkui'
+                : ((getenv('XDG_CACHE_HOME') ?: (getenv('HOME') ?: sys_get_temp_dir()) . '/.cache') . '/spkui');
+        }
+        $dir = $home . DIRECTORY_SEPARATOR . self::VERSION;
+        $dest = $dir . DIRECTORY_SEPARATOR . $libName;
+        if (is_file($dest)) return $dest;
+        if (!is_dir($dir) && !@mkdir($dir, 0777, true) && !is_dir($dir)) throw new RuntimeException("No puedo crear $dir");
+        $url = getenv('SPKUI_RELEASE_URL') ?: 'https://github.com/unoudos/spkui/releases/download/v' . self::VERSION . '/';   // SPKUI_RELEASE_URL: espejo propio
+        if (substr($url, -1) !== '/') $url .= '/';
+        $ctx = stream_context_create(['http' => ['follow_location' => 1, 'timeout' => 120, 'user_agent' => 'spkui-php']]);
+        $sums = @file_get_contents($url . 'SHA256SUMS', false, $ctx);
+        if ($sums === false) throw new RuntimeException("No pude descargar {$url}SHA256SUMS; define SPKUI_DLL=ruta para usar una librería local");
+        $want = null;
+        foreach (preg_split('/\r?\n/', $sums) as $line) {
+            $parts = preg_split('/\s+/', trim($line));
+            if (count($parts) >= 2 && ltrim($parts[1], '*') === $asset) { $want = strtolower($parts[0]); break; }
+        }
+        if ($want === null) throw new RuntimeException("SHA256SUMS de la release v" . self::VERSION . " no incluye $asset");
+        $data = @file_get_contents($url . $asset, false, $ctx);
+        if ($data === false) throw new RuntimeException("No pude descargar $url$asset");
+        if (hash('sha256', $data) !== $want) throw new RuntimeException("SHA256 de $asset no coincide: descarga rechazada");
+        $tmp = $dest . '.part';
+        file_put_contents($tmp, $data);
+        rename($tmp, $dest);
+        return $dest;
     }
 
     private static function ffi(): FFI

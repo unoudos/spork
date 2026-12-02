@@ -20,41 +20,52 @@ def _find():
     cands = ([env] if env else []) + [os.path.join(here, "_lib", n) for n in names] + \
             [os.path.join(here, n) for n in names] + \
             [os.path.join(here, "..", "..", "..", "target", "release", n) for n in names]   # desarrollo: cargo build
-    for base in ("C:\\00\\spork\\spkui", "C:\\00\\spork\\run"):
-        cands += [os.path.join(base, "target", "release", n) for n in names]   # donde cargo build deja la DLL
-    cands += [os.path.join(os.getcwd(), n) for n in names]
-    cands += [os.path.join(d, n) for d in os.environ.get("PATH", "").split(os.pathsep) if d for n in names]
+    if sys.platform == 'win32': cands += [os.path.join(d, 'spkui.dll') for d in (r'C:\spork', r'C:\spork_studio')]   # instalación habitual
+    cands.append(os.environ.get("VSPK_DLL"))   # alias antiguo: el último, por si apunta a una librería vieja
     for c in cands:
         if c and os.path.exists(c):
             return c
     raise FileNotFoundError("No encuentro la librería de spkui; pon SPKUI_DLL=ruta (o instala la wheel de tu sistema)")
 
-_lib = ctypes.CDLL(_find())
-_CB = ctypes.CFUNCTYPE(None, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p)
-_lib.spkui_version.restype = ctypes.c_char_p
-_lib.spkui_set_message_callback.argtypes = [_CB, ctypes.c_void_p]
-_lib.spkui_eval.argtypes = [ctypes.c_char_p]
-_lib.spkui_run_html.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32, ctypes.c_uint32,
-                               ctypes.c_char_p, ctypes.c_uint32]
+try:
+    _lib = ctypes.CDLL(_find()); _err = None
+except FileNotFoundError as e:   # sin librería no se pueden abrir ventanas (se avisa al llamar a run)
+    _lib = None; _err = e
+if _lib:
+    _CB = ctypes.CFUNCTYPE(None, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p)
+    _lib.spkui_version.restype = ctypes.c_char_p
+    _lib.spkui_set_message_callback.argtypes = [_CB, ctypes.c_void_p]
+    _lib.spkui_eval.argtypes = [ctypes.c_char_p]
+    _lib.spkui_run_html.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32, ctypes.c_uint32,
+                                   ctypes.c_char_p, ctypes.c_uint32]
 _keep = []   # el callback tiene que seguir vivo mientras la librería lo pueda llamar
 
+def _need():
+    if _lib is None: raise _err
+    return _lib
+
 def version():
+    _need()
     return _lib.spkui_version().decode()
 
 def on_message(fn):
     """fn(nombre: str, datos: str). Se llama en el hilo del bucle de la ventana."""
+    _need()
     cb = _CB(lambda n, d, _u: fn(n.decode("utf-8", "replace"), d.decode("utf-8", "replace")))
     _keep.append(cb)
     _lib.spkui_set_message_callback(cb, None)
 
 def eval(js):
+    _need()
     return _lib.spkui_eval(js.encode("utf-8"))
 
 def close():
+    _need()
     return _lib.spkui_close()
 
 def run(html, title="spkui", width=800, height=600, base_dir=".", flags=0):
     """Abre la ventana y NO vuelve hasta que se cierra. Llamar desde el hilo principal."""
+    _need()
     return _lib.spkui_run_html(html.encode("utf-8"), title.encode("utf-8"), width, height,
                               base_dir.encode("utf-8"), flags)
 

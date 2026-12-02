@@ -563,3 +563,13 @@ html.light #tb .b.pri{background:rgba(54,150,80,.14)}html.light #tb .b.pri:hover
 #outw{background:var(--bg)}
 #out{padding:8px 12px}
 #bSaveD{border-radius:99px}
+
+/* Iconos del explorador de archivos */
+.fi .fic{font-size:16px;flex:none;line-height:1;color:var(--tx3)}
+.fi .fic+span{overflow:hidden;text-overflow:ellipsis}
+.fi .ic-dir{color:#e0b04a}
+.fi .ic-spk{color:#a78bfa}
+.fi .ic-py{color:#4b8bbe}.fi .ic-kt{color:#b77bff}.fi .ic-rs{color:#d9834f}.fi .ic-js{color:#e8c93c}.fi .ic-ts{color:#3b82c4}
+.fi .ic-html{color:#e44d26}.fi .ic-css{color:#3b8fd9}.fi .ic-json{color:#9aa5b1}.fi .ic-md{color:#7aa2c8}.fi .ic-cs{color:#8a5cd6}
+.fi .ic-go{color:#00add8}.fi .ic-php{color:#7a86b8}.fi .ic-java{color:#d9534f}.fi .ic-c{color:#6a99d6}.fi .ic-img{color:#4caf86}
+.fi.on .fic{filter:brightness(1.15)}

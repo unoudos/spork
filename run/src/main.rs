@@ -275,18 +275,19 @@ fn cmd_pack(args: &[String]) {
     };
 
     // spork pack app.py|app.php|app.ts|app.js [--exe]: app en otro lenguaje con ventana spkui (ver «apps de Python/PHP/JS» más abajo)
-    if matches!(ext.as_str(), "py" | "php" | "ts" | "js" | "mjs") {
-        let lang = match ext.as_str() { "py" => "py", "php" => "php", _ => "js" };
+    if matches!(ext.as_str(), "py" | "php" | "ts" | "js" | "mjs" | "jl") {
+        let lang = match ext.as_str() { "py" => "py", "php" => "php", "jl" => "jl", _ => "js" };
         // py: app.py en la raíz con el paquete spkui/. php y js: app/app.<ext> con src/ al lado, para que `require __DIR__.'/../src/Spkui.php'` / `import "../src/index.ts"` (como en los ejemplos) funcionen tal cual
         let (entry, sib) = if lang == "py" { (format!("app.{ext}"), String::new()) } else { (format!("app/app.{ext}"), "app/".to_string()) };
         files.insert(entry.clone(), read(&spk_abs));
         match lang {
-            "py" => { files.insert("spkui/__init__.py".to_string(), SPKUI_PY.as_bytes().to_vec()); }
-            "php" => { files.insert("src/Spkui.php".to_string(), SPKUI_PHP.as_bytes().to_vec()); }
-            _ => { for (n, c) in SPKUI_TS { files.insert(format!("src/{n}"), c.as_bytes().to_vec()); } }
+            "py" => { files.insert("spkui/__init__.py".to_string(), SPKUI_PY.as_bytes().to_vec()); files.insert("spkui/ui.py".to_string(), SPKUI_PY_UI.as_bytes().to_vec()); }
+            "php" => { files.insert("src/Spkui.php".to_string(), SPKUI_PHP.as_bytes().to_vec()); files.insert("src/Ui.php".to_string(), SPKUI_PHP_UI.as_bytes().to_vec()); files.insert("app/vendor/autoload.php".to_string(), PHP_AUTOLOAD.as_bytes().to_vec()); }
+            "jl" => { files.insert("src/Spkui.jl".to_string(), SPKUI_JL.as_bytes().to_vec()); files.insert("src/Ui.jl".to_string(), SPKUI_JL_UI.as_bytes().to_vec()); }
+            _ => { for (n, c) in SPKUI_TS { files.insert(format!("src/{n}"), c.as_bytes().to_vec()); files.insert(format!("node_modules/spkui/src/{n}"), c.as_bytes().to_vec()); } files.insert("node_modules/spkui/package.json".to_string(), SPKUI_NPM_PKG.as_bytes().to_vec()); }
         }
         files.insert("run.json".to_string(), format!(r#"{{"lang":"{lang}","entry":"{entry}"}}"#).into_bytes());
-        let sib_exts: &[&str] = match lang { "py" => &["py"], "php" => &["php"], _ => &["ts", "js", "mjs"] };
+        let sib_exts: &[&str] = match lang { "py" => &["py"], "php" => &["php"], "jl" => &["jl"], _ => &["ts", "js", "mjs"] };
         if let Ok(rd) = std::fs::read_dir(&spk_dir) {
             for e in rd.flatten() {
                 let n = e.file_name().to_string_lossy().into_owned();
@@ -450,10 +451,18 @@ fn lib_file_name() -> &'static str {
 // El .wsk lleva app.py + el paquete `spkui` (Python puro, usa ctypes) + run.json {"python":"app.py"}. Al abrirlo (o su .exe) se extrae a %TEMP%
 // y se lanza con `uv run` (uv baja Python y las dependencias PEP 723 si hacen falta) o, si no hay uv, con `py -3` / `python`. SPKUI_DLL apunta a la DLL.
 const SPKUI_PY: &str = include_str!("spkui_py.py");
+const SPKUI_PY_UI: &str = include_str!("spkui_py_ui.py");
 const SPKUI_PHP: &str = include_str!("bindings/Spkui.php");
+const SPKUI_JL: &str = include_str!("bindings/Spkui.jl");
+const SPKUI_JL_UI: &str = include_str!("bindings/Ui.jl");
+const SPKUI_PHP_UI: &str = include_str!("bindings/Ui.php");
+// vendor/autoload.php mínimo para el código generado por Studio (require_once __DIR__.'/vendor/autoload.php'; use Spkui\Ui;)
+const PHP_AUTOLOAD: &str = "<?php\nspl_autoload_register(function ($c) {\n    if (strpos($c, 'Spkui\\\\') === 0) { $f = __DIR__ . '/../../src/' . substr($c, 6) . '.php'; if (is_file($f)) require_once $f; }\n});\n";
+// package.json de node_modules/spkui: `import * as ui from "spkui/ui"` (Bun/Deno leen el .ts directamente)
+const SPKUI_NPM_PKG: &str = r#"{"name":"spkui","version":"0.2.0-beta.1","type":"module","exports":{".":"./src/index.ts","./ui":"./src/ui.ts"}}"#;
 const SPKUI_TS: &[(&str, &str)] = &[
     ("index.ts", include_str!("bindings/ts/index.ts")), ("bun.ts", include_str!("bindings/ts/bun.ts")), ("deno.ts", include_str!("bindings/ts/deno.ts")),
-    ("node.ts", include_str!("bindings/ts/node.ts")), ("find.ts", include_str!("bindings/ts/find.ts")), ("types.ts", include_str!("bindings/ts/types.ts")),
+    ("node.ts", include_str!("bindings/ts/node.ts")), ("ui.ts", include_str!("bindings/ts/ui.ts")), ("find.ts", include_str!("bindings/ts/find.ts")), ("types.ts", include_str!("bindings/ts/types.ts")),
 ];
 
 /// Extrae un ZIP "store" (como el de build_zip_buffer) a `dir`. Ignora rutas sospechosas (.., absolutas).
@@ -515,6 +524,15 @@ fn extraer_app_python(zip: &[u8], prefijo: &str) -> Option<PathBuf> {
 /// Lanza la app (Python, PHP o JS/TS) de `dir` y devuelve su código de salida. `hidden`: sin consola (exe empaquetado).
 /// py → uv run (o py -3 / python); php → php con FFI; js → bun (o node + koffi).
 fn run_script_app(dir: &Path, dll: &Path, hidden: bool) -> i32 {
+    // Si esta consola es nuestra (doble clic en el .wsk/.exe), la cerramos: la app tiene su propia ventana
+    #[cfg(windows)]
+    let hidden = {
+        #[link(name = "kernel32")]
+        extern "system" { fn GetConsoleProcessList(l: *mut u32, n: u32) -> u32; fn FreeConsole() -> i32; }
+        let mut l = [0u32; 4];
+        let n = unsafe { GetConsoleProcessList(l.as_mut_ptr(), 4) };
+        if n == 1 { unsafe { FreeConsole(); } true } else { hidden }
+    };
     let cfg = std::fs::read_to_string(dir.join("run.json")).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
     let lang = cfg.as_ref().and_then(|v| v["lang"].as_str().map(String::from)).unwrap_or_else(|| "py".to_string());
     let entry = cfg.as_ref().and_then(|v| v["entry"].as_str().or_else(|| v["python"].as_str()).map(String::from)).unwrap_or_else(|| "app.py".to_string());
@@ -522,6 +540,7 @@ fn run_script_app(dir: &Path, dll: &Path, hidden: bool) -> i32 {
     let sub = |a: &str, b: &str| -> Vec<PathBuf> { home.iter().map(|h| h.join(a).join(b)).collect() };
     let falta = match lang.as_str() {
         "php" => "Esta app está hecha en PHP y no encuentro php en este PC.\n\nInstala PHP 7.4 o superior con la extensión FFI activa (ffi.enable=1) y vuelve a abrirla.",
+        "jl" => "Esta app está hecha en Julia y no encuentro julia en este PC.\n\nInstala Julia (https://julialang.org) y vuelve a abrirla.",
         "js" => "Esta app está hecha en JavaScript/TypeScript y no encuentro Bun ni Node en este PC.\n\nInstala Bun (https://bun.sh) o Node 22 o superior (https://nodejs.org) y vuelve a abrirla.",
         _ => "Esta app está hecha en Python y no encuentro uv ni Python en este PC.\n\nInstala uv (https://docs.astral.sh/uv/) o Python 3 y vuelve a abrirla.",
     };
@@ -531,6 +550,11 @@ fn run_script_app(dir: &Path, dll: &Path, hidden: bool) -> i32 {
             c.args(["-d", "ffi.enable=1"]);
             if cfg!(windows) { c.args(["-d", "extension=ffi"]); }
             c.arg(&entry);
+            c
+        }),
+        "jl" => find_in_path(&["julia.exe", "julia"], &{ let mut v = sub(".juliaup", "bin"); v.extend(sub("AppData\\Local\\Programs\\Julia", "bin")); v }).map(|jl| {
+            let mut c = std::process::Command::new(jl);
+            c.args(["--startup-file=no", entry.as_str()]);
             c
         }),
         "js" => {

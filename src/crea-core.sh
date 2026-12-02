@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Equivalente a crea-core.cmd (Linux y macOS): compila el core sin Bun (sporkc.core.js) y lo reparte
-# a spkui, spkui-android, plantilla y $SPORK_HOME; recompila spkui y, si hay Android SDK, la APK.
+# a run, spkui-android, plantilla y $SPORK_HOME; recompila spkui y run y, si hay Android SDK, la APK.
 # SPORK_HOME = carpeta de instalación (por defecto ~/.spork/bin). Opciones:  ./crea-core.sh noandroid
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -20,7 +20,7 @@ echo "=== build-core ==="
 bun scripts/build-core.mjs
 
 echo; echo "=== copiando ==="
-cp_ "$S/sporkc.core.js" "$R/spkui/src/web"                                   # spkui lo incrusta con include_str!
+cp_ "$S/sporkc.core.js" "$R/run/src/web"                                     # run lo incrusta con include_str!
 cp_ "$S/sporkc.core.js" "$S/sporkc.js" "$R/spkui-android/app/src/main/assets/spork"
 cp_ "$S"/libs/*.spk "$R/spkui-android/app/src/main/assets/spork/libs"
 cp_ "$S/sporkc.js" "$R/plantilla/assets"
@@ -29,9 +29,13 @@ cp_ "$S/sporkc.js" "$H/libs/assets"
 echo; echo "=== spkui (cargo build --release) ==="
 ( cd "$R/spkui" && cargo build --release )
 
-echo; echo "=== copiando spkui a $H ==="
+echo; echo "=== run (cargo build --release) ==="
+( cd "$R/run" && cargo build --release )
+
+echo; echo "=== copiando a $H ==="
 mkdir -p "$H"
-cp_ "$R/spkui/target/release/$LIB" "$R/spkui/target/release/spkui" "$H"
+cp_ "$R/spkui/target/release/$LIB" "$R/run/target/release/spork" "$H"
+rm -f "$H/spkui"   # ya no existe como ejecutable
 
 if [ "${1:-}" != "noandroid" ] && [ -x "$R/spkui-android/gradlew" ] && { [ -n "${ANDROID_HOME:-}" ] || [ -n "${ANDROID_SDK_ROOT:-}" ] || [ -f "$R/spkui-android/local.properties" ]; }; then
   echo; echo "=== spkui Android (gradlew assembleDebug) ==="

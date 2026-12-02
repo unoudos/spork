@@ -515,9 +515,6 @@ const SQLITE_JARS: Array<{ group: string; artifact: string; version: string }> =
 /** Devuelve los jars (sqlite-jdbc + slf4j), descargándolos de Maven Central la primera vez a ~/.spork/jars (o /tmp/spork-jars si el home no es escribible). */
 async function ensureSqliteJdbc(): Promise<string[] | null> { return ensureJars(SQLITE_JARS); }
 
-/** JNA (llamar a spkui.dll desde la JVM, como ctypes en Python): jar en la misma caché. Es opcional: sin él el programa usa spkui.exe. */
-async function ensureJna(): Promise<string[] | null> { return ensureJars([{ group: 'net.java.dev.jna', artifact: 'jna', version: '5.14.0' }]); }
-
 async function ensureJars(list: Array<{ group: string; artifact: string; version: string }>): Promise<string[] | null> {
   const dirs = [path.join(os.homedir(), '.spork', 'jars'), path.join(os.tmpdir(), 'spork-jars')];
   const out: string[] = [];
@@ -590,12 +587,6 @@ async function buildKtNativeMode(spkFile: string, cwd: string, runAfter = false,
   info(`Compilando con kotlinc...`);
   let sqliteJars = result.code.includes('org.sqlite.JDBC') ? await ensureSqliteJdbc() : null;
   if (result.code.includes('org.sqlite.JDBC') && !sqliteJars) return;
-  // import "spkui": la ventana se abre con spkui.dll vía JNA (reflexión) si el jar está; si no, spkui.exe como antes
-  if (result.code.includes('__spkuiDllSpawn') && result.code.includes('spkui_bridge_start(') && process.env.SPKUI_NO_DLL !== '1') {
-    const jna = await ensureJna();
-    if (jna) sqliteJars = [...(sqliteJars ?? []), ...jna];
-    else info('JNA no disponible: la ventana spkui se abrirá con spkui.exe');
-  }
   const compileCode = run([kotlinc, ktFile, ...(sqliteJars ? ['-cp', sqliteJars.join(path.delimiter)] : []), '-include-runtime', '-d', jarFile], path.dirname(ktFile), ktExplain(ktFile));
   if (compileCode !== 0) {
     err(`kotlinc terminó con código ${compileCode}`);

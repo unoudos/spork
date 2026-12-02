@@ -456,6 +456,7 @@ const NSUP = new Set(['row', 'col', 'card', 'frame', 'label', 'h1', 'h2', 'h3', 
 const nId = c => String(c.p.name || c.id).toLowerCase().replace(/\W/g, '_');
 function nStyle(c) {
   const p = c.p, a = [];
+  if (!flow() && c.x !== undefined && !c.par) a.push('position:absolute', 'left:' + c.x + 'px', 'top:' + c.y + 'px', 'width:' + c.w + 'px', 'height:' + c.h + 'px');   // Layout libre: posición fija
   if (+p.pad) a.push('padding:' + p.pad + 'px'); if (+p.gap) a.push('gap:' + p.gap + 'px'); if (p.bg) a.push('background:' + p.bg);
   if (p.color) a.push('color:' + p.color); if (+p.size) a.push('font-size:' + p.size + 'px'); if (+p.bold) a.push('font-weight:700');
   if (p.align) a.push('text-align:' + p.align); if (+p.radius) a.push('border-radius:' + p.radius + 'px');
@@ -494,9 +495,167 @@ function nodeNat(c, d, X) {
   }
   return head + `${ind}# (${c.t}: no existe en Nativo)`;
 }
+// ── Árbol neutral de ui.js: el mismo diseño como JSON (lo entienden todos los lenguajes vía spkui) ──
+function uiNode(c) {
+  const p = c.p, id = nId(c), st = nStyle(c), n = {}, num = v => (v === undefined || v === '' || isNaN(+v)) ? undefined : +v;
+  const put = (k, v) => { if (v !== undefined && v !== '' && v !== null) n[k] = v; };
+  if (CONT.has(c.t)) {
+    const k = kids(c.id).map(uiNode).flat();
+    if (!['row', 'col', 'card'].includes(c.t)) return k;
+    n.t = c.t; if (c.t === 'row' && ['start', 'center', 'end'].includes(p.justify)) n.align = p.justify;
+    put('style', st); n.c = k; return [n];
+  }
+  switch (c.t) {
+    case 'label': case 'h1': case 'h2': case 'h3': case 'p': n.t = c.t === 'label' ? 'span' : c.t; put('text', p.text); if (p.bind) { n.bind = p.bind; } break;
+    case 'button': n.t = 'button'; n.id = id; put('text', p.text); if (p.variant && p.variant !== 'filled') n.variant = p.variant; break;
+    case 'input': n.t = 'input'; n.id = id; put('placeholder', p.placeholder); if (p.type === 'password') n.type = 'password'; break;
+    case 'check': case 'switch': n.t = 'input'; n.id = id; n.type = 'checkbox'; put('text', p.text); if (+p.checked) n.checked = true; break;
+    case 'select': n.t = 'select'; n.id = id; n.options = csv(p.options).join('|'); break;
+    case 'range': case 'number': n.t = 'input'; n.id = id; n.type = c.t; put('min', num(p.min) ?? 0); put('max', p.max === '' ? 100 : num(p.max)); put('value', num(p.value)); put('step', +p.step ? +p.step : undefined); break;
+    case 'progress': n.t = 'progress'; n.bind = p.bind || id; break;
+    case 'hr': n.t = 'hr'; break;
+    case 'alert': n.t = 'alert'; put('text', p.text); if (p.variant) n.variant = p.variant; break;
+    case 'frame': return [{ t: 'card', c: [{ t: 'h3', text: p.text || '' }] }];
+    default: return [];
+  }
+  put('style', st); return [n];
+}
+function genUiTree() {
+  const f = S.form, state = {};
+  S.ctl.forEach(c => { if (c.t === 'progress' && !c.p.bind) state[nId(c)] = +c.p.value || 0; if (c.t === 'label' && c.p.bind) state[c.p.bind] = num0(c.p.init); });
+  return JSON.stringify({ title: f.title, w: +f.w, h: +f.h, theme: +f.dark ? 'dark' : undefined, primary: f.color || undefined, state, c: flow() ? kids(null).map(uiNode).flat() : [{ t: 'col', style: `position:relative;padding:0;gap:0;width:${f.w}px;height:${f.h}px`, c: kids(null).map(uiNode).flat() }] }, null, 2) + '\n';
+}
+const num0 = v => (v === undefined || v === '' || isNaN(+v)) ? 0 : +v;
+
+// ── Lenguaje del programa: el diseño (árbol de ui.js) se escribe en el lenguaje elegido; Spork es el predeterminado ──
+const LANGS = { Spork: null, Python: { ext: 'py', cm: '#' }, TypeScript: { ext: 'ts', cm: '//' }, PHP: { ext: 'php', cm: '//' }, Go: { ext: 'go', cm: '//' }, 'C#': { ext: 'cs', cm: '//' }, C: { ext: 'c', cm: '//' }, 'C++': { ext: 'cpp', cm: '//' }, Rust: { ext: 'rs', cm: '//' }, Java: { ext: 'java', cm: '//' }, Kotlin: { ext: 'kt', cm: '//' }, Julia: { ext: 'jl', cm: '#' } };
+function genLangFiles(base) {   // base = ruta sin extensión → [{name, code, once}]
+  const lang = S.form.lang, L = LANGS[lang]; if (!L) return [];
+  const T = JSON.parse(genUiTree()), dir = base.slice(0, base.lastIndexOf('/') + 1), nm0 = base.slice(base.lastIndexOf('/') + 1).replace(/\W/g, '_'), nm = /^\d/.test(nm0) ? '_' + nm0 : nm0;
+  const ext = L.ext, mod = nm + '_ui', hdr = `${L.cm} Generado por Spork Studio desde el diseño: se reescribe al guardar. Tu código va en ${nm}.${ext}\n`;
+  const str = v => JSON.stringify(String(v ?? '')), kstr = v => str(v).replace(/\$/g, '\\$'), pstr = v => "'" + String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+  const ids = []; (function f(l) { l.forEach(n => { if (n.id && ['button', 'input', 'select'].includes(n.t)) ids.push(n.id); if (n.c) f(n.c); }); })(T.c); const uid = [...new Set(ids)];
+  const attrs = n => Object.entries(n).filter(([k]) => !['t', 'c', 'text'].includes(k));
+  const out = (code, once) => ({ name: dir + (once ? nm : mod) + '.' + ext, code, once });
+  const files = (ui, main) => [out(main, true), out(ui, false)];
+  const walk = (list, d, F) => list.map(n => {
+    const ind = F.ind.repeat(d), a = attrs(n), tx = n.text;
+    if (n.c) { const inner = walk(n.c, d + 1, F); return F.box(n, a, ind, inner || (ind + F.ind + F.empty)); }
+    return F.leaf(n, a, ind, tx);
+  }).join('\n');
+  const stEntries = Object.entries(T.state);
+  const win = `${str(T.title)}, ${T.w}, ${T.h}`;
+  const sc = (s, m) => stEntries.map(([k, v]) => s(k, v)).join('\n');
+
+  if (lang === 'Python' || lang === 'TypeScript') {
+    const py = lang === 'Python', lit = v => typeof v === 'string' ? str(v) : typeof v === 'boolean' ? (py ? (v ? 'True' : 'False') : String(v)) : String(v);
+    const fa = a => py ? a.map(([k, v]) => `${k === 'class' ? 'class_' : k}=${lit(v)}`).join(', ') : '{ ' + a.map(([k, v]) => `${JSON.stringify(k)}: ${lit(v)}`).join(', ') + ' }';
+    const F = py ? { ind: '  ', empty: 'pass',
+      box: (n, a, i, inner) => `${i}with ui.box(${str(n.t)}${a.length ? ', ' + fa(a) : ''}):\n${inner}`,
+      leaf: (n, a, i, t) => `${i}ui.tag(${str(n.t)}, ${t !== undefined ? str(t) : 'None'}${a.length ? ', ' + fa(a) : ''})` }
+      : { ind: '  ', empty: '',
+      box: (n, a, i, inner) => `${i}ui.box(${str(n.t)}, ${a.length ? fa(a) + ', ' : ''}() => {\n${inner}\n${i}});`,
+      leaf: (n, a, i, t) => `${i}ui.tag(${str(n.t)}, ${a.length ? fa(a) : '{}'}${t !== undefined ? ', ' + str(t) : ''});` };
+    const st = sc((k, v) => `ui.state(${str(k)}, ${lit(v)})${py ? '' : ';'}`);
+    const w = py ? `ui.window(${win}${T.theme ? ', theme_="dark"' : ''}${T.primary ? ', primary=' + str(T.primary) : ''})` : `ui.window(${win});`;
+    const imp = py ? 'from spkui import ui' : 'import * as ui from "spkui/ui";';
+    const ui = hdr + imp + '\n\n' + w + '\n' + walk(T.c, 0, F) + (st ? '\n' + st : '') + '\n';
+    const main = py ? `import ${mod}   # el diseño (se escribe solo)\nfrom spkui import ui\n\n` + uid.map(i => `@ui.on(${str(i)})\ndef _():\n    pass   # ${i}\n`).join('\n') + '\nui.run()\n'
+      : `import "./${mod}.ts";   // el diseño (se escribe solo)\nimport * as ui from "spkui/ui";\n\n` + uid.map(i => `ui.on(${str(i)}, () => {\n  // ${i}\n});\n`).join('\n') + '\nui.run();\n';
+    return files(ui, main);
+  }
+  if (lang === 'Julia') {
+    const jk = k => /^[A-Za-z_]\w*$/.test(k) ? k : `var${str(k)}`, lit = v => typeof v === 'string' ? str(v).replace(/\$/g, '\\$') : String(v);
+    const fa = a => a.map(([k, v]) => `${jk(k)}=${lit(v)}`).join(', ');
+    const F = { ind: '    ', empty: '',
+      box: (n, a, i, inner) => `${i}box(${str(n.t)}${a.length ? '; ' + fa(a) : ''}) do\n${inner}\n${i}end`,
+      leaf: (n, a, i, t) => `${i}tag(${str(n.t)}, ${t !== undefined ? lit(t) : 'nothing'}${a.length ? '; ' + fa(a) : ''})` };
+    const find = 'let d = @__DIR__; c = [joinpath(d, "src", "Ui.jl"), joinpath(d, "..", "src", "Ui.jl"), joinpath(get(ENV, "SPKUI_JL", ""), "Ui.jl"), "C:/spork/julia/src/Ui.jl"]; i = findfirst(isfile, c); i === nothing ? error("No encuentro spkui Ui.jl (pon SPKUI_JL=carpeta src)") : c[i] end';
+    const ui = hdr + `include(${find})\nusing .Ui\n\nwindow(${win}${T.theme ? '; theme="dark"' : ''}${T.primary ? '; primary=' + str(T.primary) : ''})\n${walk(T.c, 0, F)}\n${sc((k, v) => `state(${str(k)}, ${lit(v)})`)}\n`;
+    const main = `include("${mod}.jl")   # el diseño (se escribe solo)\nusing .Ui\n\n` + uid.map(i => `on(${str(i)}) do\n    # ${i}\nend\n`).join('\n') + '\nrun_ui()\n';
+    return files(ui, main);
+  }
+  if (lang === 'PHP') {
+    const lit = v => typeof v === 'string' ? pstr(v) : String(v), fa = a => '[' + a.map(([k, v]) => `${pstr(k)} => ${lit(v)}`).join(', ') + ']';
+    const F = { ind: '    ', empty: '',
+      box: (n, a, i, inner) => `${i}Ui::box(${pstr(n.t)}, ${a.length ? fa(a) + ', ' : ''}function () {\n${inner}\n${i}});`,
+      leaf: (n, a, i, t) => `${i}Ui::tag(${pstr(n.t)}, ${fa(a)}${t !== undefined ? ', ' + pstr(t) : ''});` };
+    const ui = `<?php\n${hdr}require_once __DIR__ . '/vendor/autoload.php';\nuse Spkui\\Ui;\n\nUi::window(${pstr(T.title)}, ${T.w}, ${T.h});\n${walk(T.c, 0, F)}\n${sc((k, v) => `Ui::state(${pstr(k)}, ${lit(v)});`)}\n`;
+    const main = `<?php\nrequire __DIR__ . '/${mod}.php';   // el diseño (se escribe solo)\nuse Spkui\\Ui;\n\n` + uid.map(i => `Ui::on(${pstr(i)}, function () {\n    // ${i}\n});\n`).join('\n') + '\nUi::run();\n';
+    return files(ui, main);
+  }
+  if (lang === 'Go') {
+    const lit = v => typeof v === 'string' ? str(v) : String(v), fa = a => a.length ? 'ui.A{' + a.map(([k, v]) => `${JSON.stringify(k)}: ${lit(v)}`).join(', ') + '}' : 'nil';
+    const F = { ind: '\t', empty: '',
+      box: (n, a, i, inner) => `${i}ui.Box(${str(n.t)}, ${fa(a)}, func() {\n${inner}\n${i}})`,
+      leaf: (n, a, i, t) => `${i}ui.Tag(${str(n.t)}, ${str(t ?? '')}, ${fa(a)})` };
+    const ui = `package main\n\n${hdr}\nimport "github.com/unoudos/spkui/go/ui"\n\nfunc buildUI() {\n\tui.Window(${win})\n${walk(T.c, 1, F)}\n${sc((k, v) => `\tui.State(${str(k)}, ${lit(v)})`)}\n}\n`;
+    const main = `package main\n\nimport "github.com/unoudos/spkui/go/ui"\n\nfunc main() {\n\tbuildUI() // el diseño (${mod}.go, se escribe solo)\n` + uid.map(i => `\tui.OnClick(${str(i)}, func() {\n\t\t// ${i}\n\t})\n`).join('') + '\tui.Run()\n}\n';
+    return files(ui, main);
+  }
+  if (lang === 'C#') {
+    const lit = v => typeof v === 'string' ? str(v) : typeof v === 'boolean' ? String(v) : String(v), fa = a => 'new { ' + a.map(([k, v]) => `${k === 'class' ? '@class' : k} = ${lit(v)}`).join(', ') + ' }';
+    const F = { ind: '    ', empty: '',
+      box: (n, a, i, inner) => `${i}Ui.Box(${str(n.t)}, ${a.length ? fa(a) + ', ' : ''}() =>\n${i}{\n${inner}\n${i}});`,
+      leaf: (n, a, i, t) => `${i}Ui.Tag(${str(n.t)}${a.length ? ', ' + fa(a) : ''}${t !== undefined ? ', ' + str(t) : ''});` };
+    const ui = `${hdr}static class ${mod}\n{\n    public static void Build()\n    {\n        Ui.Window(${win});\n${walk(T.c, 2, F)}\n${sc((k, v) => `        Ui.State(${str(k)}, ${lit(v)});`)}\n    }\n}\n`;
+    const main = `${L.cm} dotnet run (con Spkui referenciado; mira csharp/README.md de spkui)\n${mod}.Build();   // el diseño (se escribe solo)\n` + uid.map(i => `Ui.On(${str(i)}, () =>\n{\n    // ${i}\n});\n`).join('\n') + '\nUi.Run();\n';
+    return files(ui, main);
+  }
+  if (lang === 'C') {
+    const q = v => String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"'), fa = a => a.length ? '"' + a.map(([k, v]) => typeof v === 'string' ? `${k}='${q(v)}'` : `${k}=${v}`).join(' ') + '"' : 'NULL';
+    const F = { ind: '    ', empty: '',
+      box: (n, a, i, inner) => `${i}UI_BOX(${str(n.t)}, ${fa(a)}) {\n${inner}\n${i}}`,
+      leaf: (n, a, i, t) => `${i}ui_tag(${str(n.t)}, ${fa(a)}, ${t !== undefined ? str(t) : 'NULL'});` };
+    const ui = `${hdr}#pragma once\n#include "spkui_ui.h"\n\nstatic void build_ui(void) {\n    ui_window(${win});\n${walk(T.c, 1, F)}\n${sc((k, v) => typeof v === 'string' ? `    ui_state_str(${str(k)}, ${str(v)});` : typeof v === 'boolean' ? `    ui_state_bool(${str(k)}, ${v ? 1 : 0});` : `    ui_state_num(${str(k)}, ${v});`)}\n}\n`;
+    const main = `#include "${mod}.h"   /* el diseño (se escribe solo) */\n\nstatic void on_event(const char *id, const char *data, void *user) {\n    (void)data; (void)user;\n` + uid.map(i => `    if (!strcmp(id, ${str(i)})) { /* ${i} */ }\n`).join('') + '}\n\nint main(void) {\n    build_ui();\n    ui_on(on_event, NULL);\n    return ui_run(".");\n}\n';
+    return [out(main, true), { name: dir + mod + '.h', code: ui }];
+  }
+  if (lang === 'C++') {
+    const lit = v => typeof v === 'string' ? str(v) : String(v), fa = a => '{' + a.map(([k, v]) => `{${str(k)}, ${lit(v)}}`).join(', ') + '}';
+    const F = { ind: '  ', empty: '',
+      box: (n, a, i, inner) => `${i}ui::box(${str(n.t)}, ${fa(a)}, [] {\n${inner}\n${i}});`,
+      leaf: (n, a, i, t) => `${i}ui::tag(${str(n.t)}, ${fa(a)}${t !== undefined ? ', ' + str(t) : ''});` };
+    const ui = `${hdr}#pragma once\n#include "spkui_ui.hpp"\n\ninline void build_ui() {\n  using namespace spkui;\n  ui::window(${win});\n${walk(T.c, 1, F)}\n${sc((k, v) => `  ui::state(${str(k)}, ${lit(v)});`)}\n}\n`;
+    const main = `#include "${mod}.hpp"   // el diseño (se escribe solo)\nusing namespace spkui;\n\nint main() {\n  build_ui();\n` + uid.map(i => `  ui::on(${str(i)}, [] {\n    // ${i}\n  });\n`).join('') + '  return ui::run();\n}\n';
+    return [out(main, true), { name: dir + mod + '.hpp', code: ui }];
+  }
+  if (lang === 'Java' || lang === 'Kotlin') {   // capa dev.spkui.Ui (spkui/java)
+    const java = lang === 'Java', lit = v => typeof v === 'string' ? str(v) : typeof v === 'boolean' ? String(v) : (Number.isInteger(v) ? String(v) : String(v)),
+      fa = a => a.map(([k, v]) => `, ${str(k)}, ${lit(v)}`).join('');
+    const F = java ? { ind: '    ', empty: '',
+      box: (n, a, i, inner) => `${i}Ui.container(${str(n.t)}, () -> {\n${inner}\n${i}}${fa(a)});`,
+      leaf: (n, a, i, t) => `${i}Ui.tag(${str(n.t)}, ${t !== undefined ? str(t) : 'null'}${fa(a)});` }
+      : { ind: '    ', empty: '',
+      box: (n, a, i, inner) => `${i}Ui.container(${str(n.t)}, {\n${inner}\n${i}}${fa(a)})`,
+      leaf: (n, a, i, t) => `${i}Ui.tag(${str(n.t)}, ${t !== undefined ? kstr(t) : 'null'}${fa(a)})` };
+    const q = java ? str : kstr, e = java ? ';' : '';
+    const st = sc((k, v) => `        Ui.state(${str(k)}, ${lit(v)})${e}`);
+    const th = (T.theme === 'dark' || T.primary) ? `        Ui.theme(${str(T.theme || 'light')}, ${str(T.primary || '')})${e}\n` : '';
+    const ui = java
+      ? `${hdr}import dev.spkui.Ui;\n\nfinal class ${mod} {\n    static void build() {\n        Ui.window(${win});\n${th}${walk(T.c, 2, F)}\n${st}\n    }\n}\n`
+      : `${hdr}import dev.spkui.Ui\n\nobject ${mod} {\n    fun build() {\n        Ui.window(${win})\n${th}${walk(T.c, 2, F)}\n${st}\n    }\n}\n`;
+    const main = java
+      ? `import dev.spkui.Ui;\n\npublic class ${nm} {\n    public static void main(String[] args) {\n        ${mod}.build();   // el diseño (se escribe solo)\n` + uid.map(i => `        Ui.on(${str(i)}, () -> {\n            // ${i}\n        });\n`).join('') + `        Ui.run();\n    }\n}\n`
+      : `import dev.spkui.Ui\n\nfun main() {\n    ${mod}.build()   // el diseño (se escribe solo)\n` + uid.map(i => `    Ui.on(${str(i)}, Runnable {\n        // ${i}\n    })\n`).join('') + `    Ui.run()\n}\n`;
+    return files(ui, main);
+  }
+  if (lang === 'Rust') {
+    const lit = v => typeof v === 'string' ? str(v) : String(v), fa = a => a.length ? '&[' + a.map(([k, v]) => `(${str(k)}, ui::json!(${lit(v)}))`).join(', ') + ']' : '&[]';
+    const F = { ind: '    ', empty: '',
+      box: (n, a, i, inner) => `${i}ui::container(${str(n.t)}, ${fa(a)}, || {\n${inner}\n${i}});`,
+      leaf: (n, a, i, t) => `${i}ui::tag(${str(n.t)}, ${t !== undefined ? 'Some(' + str(t) + ')' : 'None'}, ${fa(a)});` };
+    const ui = `${hdr}use spkui::ui;\n\npub fn build() {\n    ui::window(${win.replace(/, (\d+), (\d+)$/, ', $1, $2')});\n${(T.theme === 'dark' || T.primary) ? `    ui::theme(${str(T.theme || 'light')}, ${str(T.primary || '')});\n` : ''}${walk(T.c, 1, F)}\n${sc((k, v) => `    ui::state(${str(k)}, ${lit(v)});`)}\n}\n`;
+    const main = `mod ${mod};   // el diseño (se escribe solo)\nuse spkui::ui;\n\nfn main() {\n    ${mod}::build();\n` + uid.map(i => `    ui::on(${str(i)}, |_| {\n        // ${i}\n    });\n`).join('') + `    ui::run().unwrap();\n}\n`;
+    return files(ui, main);
+  }
+  return [];
+}
+
 function genNative() {
   const f = S.form, X = { hs: [], st: new Map(), dec: new Set() };
-  const body = kids(null).map(c => nodeNat(c, 0, X)).join('\n');
+  let body = kids(null).map(c => nodeNat(c, 0, X)).join('\n');
+  if (!flow()) body = `  col style: "position:relative;padding:0;gap:0;width:${f.w}px;height:${f.h}px" {\n${body}\n  }`;
   const st = [...X.st].filter(([k]) => !X.dec.has(k)).map(([k, v]) => `  state "${Q(k)}", ${v}`);
   const hdr = `window "${Q(f.title)}", ${f.w}, ${f.h}${+f.dark ? ', theme: "dark"' : ''}${f.color ? `, primary: "${f.color}"` : ''} {`;
   return `# @title "${Q(f.title)}"\n# @windowW ${f.w}\n# @windowH ${f.h}\n#form ${JSON.stringify({ ...f, pre: undefined, post: undefined })}\n\nimport "web"\n${f.pre ? f.pre + '\n' : ''}\n${hdr}\n${body}${st.length ? '\n' + st.join('\n') : ''}\n}\n` +
@@ -570,6 +729,18 @@ function rawBlock(t, i) { // t[i]==='{' → índice de la '}' que cierra (respet
   }
   return t.length;
 }
+function rawStmtEnd(t, j, n) { // fin de una sentencia sin «{» inicial: sigue por líneas mientras haya ( [ { sin cerrar (arrays y llamadas multilínea), respetando comillas y comentarios #
+  let d = 0, k = j;
+  while (k < n) {
+    const c = t[k];
+    if (c === '"' || c === "'" || c === '`') { k++; while (k < n && t[k] !== c && (c === '`' || t[k] !== '\n')) { if (t[k] === '\\') k++; k++; } k++; continue; }
+    if (c === '#') { while (k < n && t[k] !== '\n') k++; continue; }
+    if (c === '(' || c === '[' || c === '{') d++; else if (c === ')' || c === ']' || c === '}') d--;
+    if (c === '\n' && d <= 0) return k;
+    k++;
+  }
+  return n;
+}
 function rawParse(t) { // → [{tag,arg,body,kids}]
   const out = []; let i = 0; const n = t.length;
   while (i < n) {
@@ -589,7 +760,7 @@ function rawParse(t) { // → [{tag,arg,body,kids}]
     if (t[j] === '{') {
       const e = rawBlock(t, j); body = t.slice(j + 1, e); j = e + 1;
       if (/^(if|else|try|catch)$/.test(tag)) for (let g; (g = /^\s*(else|catch|finally)\b[^\n{]*\{/.exec(t.slice(j, j + 300))); ) { j = rawBlock(t, j + g[0].length - 1) + 1; extra = true; }   // if/else y try/catch son un solo bloque
-    } else { const nl = t.indexOf('\n', j); const rest = t.slice(j, nl < 0 ? n : nl); if (!/^\s*$/.test(rest)) { extra = true; j = nl < 0 ? n : nl; } }
+    } else { const nl = t.indexOf('\n', j); const rest = t.slice(j, nl < 0 ? n : nl); if (!/^\s*$/.test(rest)) { extra = true; j = rawStmtEnd(t, j, n); } }
     out.push({ tag, arg, name, attrs, body, extra, src: t.slice(st0, j).trim() }); i = j;
   }
   return out;
@@ -803,7 +974,7 @@ function render() {
   const f = $('#form'), F = S.form;
   f.style.cssText = `width:${F.w}px;height:${F.h}px;--sz-primary:${F.color};${themeCss(F, true)}`; f.classList.toggle('sz-dark', !!+F.dark); $('#ft').textContent = F.title + ' — SporkStudio'; $('#sbpos').textContent = `Form: ${F.w}×${F.h}`;
   f.classList.toggle('flow', flow());
-  if (+F.native) f.style.cssText += ';padding:16px;display:flex;flex-direction:column;gap:.75rem;box-sizing:border-box;overflow:auto';
+  if (+F.native && flow()) f.style.cssText += ';padding:16px;display:flex;flex-direction:column;gap:.75rem;box-sizing:border-box;overflow:auto';
   if (flow()) { f.innerHTML = kids(null).map(nodeHtml).join(''); return; }
   f.innerHTML = S.ctl.map(c => `<div class="c${c.id === S.sel ? ' sel' : ''}" data-id="${E(c.id)}" style="left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px">${view(c)}` +
     (c.id === S.sel ? HD.map(h => `<i class="hd" data-h="${h}" style="left:calc(${HP[h][0] * 100}% - 4px);top:calc(${HP[h][1] * 100}% - 4px);cursor:${h}-resize"></i>`).join('') : '') + `</div>`).join('');
@@ -990,14 +1161,31 @@ $('#form').addEventListener('pointerdown', e => {
     // doble clic manual: el diseñador re-pinta los controles al pulsar, así que el evento dblclick del navegador no llega
     // triple clic (3 pulsaciones seguidas) para ir al código: con doble clic saltaba sin querer
     const n = S.lastDown && S.lastDown.id === id && now - S.lastDown.t < 500 ? S.lastDown.n + 1 : 1;
+    clearTimeout(S.inlT);
     if (n >= 3) { S.lastDown = null; openEvent(id); return; }
     S.lastDown = { id, t: now, n };
+    if (n === 2 && S.managed && inlineEdit(id, true)) { inlineEdit(id); return; }   // doble clic: escribir el texto del control en el propio lienzo
     if (S.sel !== id) select(id); return flow() ? flowDrag(e, id) : drag(e, 'm');
   }
   if (S.tool) return draw(e);
   select(null);
 });
 
+// ── Doble clic en un control de texto → se edita su texto en el propio lienzo ──
+function inlineEdit(id, dry) {
+  const c = S.ctl.find(x => x.id === id); if (!c || !['label', 'h1', 'h2', 'h3', 'p', 'link', 'button', 'check', 'radio', 'switch', 'alert', 'badge', 'chip', 'frame'].includes(c.t)) return false;
+  const el = $('#form').querySelector(`[data-id="${CSS.escape(id)}"]`); if (!el) return false;
+  if (dry) return true;
+  const r = el.getBoundingClientRect(), cs = getComputedStyle(el.querySelector('h1,h2,h3,p,span,button,a,label') || el);
+  const i = document.createElement('input'); i.value = c.p.text ?? ''; i.spellcheck = false;
+  i.style.cssText = `position:fixed;z-index:9999;left:${r.left}px;top:${r.top}px;width:${Math.max(r.width, 120)}px;height:${Math.max(r.height, 26)}px;box-sizing:border-box;font:${cs.font};text-align:${cs.textAlign};color:#111;background:#fff;border:2px solid #6200ee;border-radius:4px;padding:0 6px;outline:none`;
+  document.body.appendChild(i); let done = false;
+  const end = ok => { if (done) return; done = true; const v = i.value; i.remove(); if (ok && v !== (c.p.text ?? '')) { c.p.text = v; touch(); render(); props(); } };
+  i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') end(true); else if (e.key === 'Escape') end(false); };
+  i.onblur = () => end(true);
+  i.onmousedown = e => { e.stopPropagation(); if (S.lastDown && S.lastDown.id === id && Date.now() - S.lastDown.t < 600) { e.preventDefault(); done = true; i.remove(); S.lastDown = null; openEvent(id); } };   // 3.er clic seguido: al código
+  setTimeout(() => { i.focus(); i.select(); }, 0); return true;
+}
 // Redimensionar con el ratón en modo flujo: ancho (e), alto (s) y, en textos, el tamaño de la letra (esquina)
 function flowResize(e, h) {
   const c = cur(); if (!c) return; e.preventDefault(); e.stopPropagation();
@@ -1198,7 +1386,7 @@ function props() {
       ? [['id', 'Name', 'text', c.id], ...kr, ['grow', 'Grow', 'bool', c.p.grow || 0], ['fw', 'Width px', 'num', c.p.fw || ''], ['self', 'Self', ['', 'start', 'center', 'end'], c.p.self || '']]   // el contenedor coloca el control
       : [['id', 'Name', 'text', c.id], ['x', 'Left', 'num', c.x], ['y', 'Top', 'num', c.y], ['w', 'Width', 'num', c.w], ['h', 'Height', 'num', c.h], ...kr];
   }
-  else rows = [['title', 'Caption', 'text', S.form.title], ['w', 'Width', 'num', S.form.w], ['h', 'Height', 'num', S.form.h], ['layout', 'Layout', ['Flujo', 'Libre'], flow() ? 'Flujo' : 'Libre'], ['native', 'Destino', ['Web', 'Nativo'], +S.form.native ? 'Nativo' : 'Web'], ['color', 'Color', 'color', S.form.color], ['bg', 'Fondo', 'color', S.form.bg || '', '#ffffff'], ['fg', 'Texto', 'color', S.form.fg || '', '#1c1c1e'], ['bg2', 'Degradado a', 'color', S.form.bg2 || '', '#6200ee'], ['bgimg', 'Imagen fondo', 'text', S.form.bgimg || ''], ['bgfit', 'Ajuste', ['cover', 'contain', 'repeat'], S.form.bgfit || 'cover'],
+  else rows = [['title', 'Caption', 'text', S.form.title], ['w', 'Width', 'num', S.form.w], ['h', 'Height', 'num', S.form.h], ['layout', 'Layout', ['Flujo', 'Libre'], flow() ? 'Flujo' : 'Libre'], ['native', 'Destino', ['Web', 'Nativo'], +S.form.native ? 'Nativo' : 'Web'], ...(+S.form.native ? [['lang', 'Lenguaje', Object.keys(LANGS), S.form.lang || 'Spork']] : []), ['color', 'Color', 'color', S.form.color], ['bg', 'Fondo', 'color', S.form.bg || '', '#ffffff'], ['fg', 'Texto', 'color', S.form.fg || '', '#1c1c1e'], ['bg2', 'Degradado a', 'color', S.form.bg2 || '', '#6200ee'], ['bgimg', 'Imagen fondo', 'text', S.form.bgimg || ''], ['bgfit', 'Ajuste', ['cover', 'contain', 'repeat'], S.form.bgfit || 'cover'],
     ['font', 'Fuente', FONTS, S.form.font || ''], ['radius', 'Radio', 'range', S.form.radius ?? '', 8], ['dark', 'Modo oscuro', 'bool', S.form.dark || 0],
     ['state', 'Estado', 'multi', S.form.state], ['pagex', 'Código de página', 'multi', S.form.pagex || ''], ['css', 'CSS', 'ro', themeText(S.form)]];
   P.innerHTML = `<select>${opts}</select><table>${rows.map(r => row(r[0], r[1], r[2], r[3], !S.managed, r[4])).join('')}</table>`;
@@ -1213,7 +1401,7 @@ $('#props').addEventListener('change', e => {
   if (e.target.tagName === 'SELECT' && !e.target.dataset.k) return select(e.target.value || null);
   const k = e.target.dataset.k; if (!k || !S.managed) return;
   if (k === 'layout' && !cur()) return setLayout(e.target.value === 'Flujo' ? 'flow' : 'free');
-  if (k === 'native' && !cur()) { S.form.native = e.target.value === 'Nativo' ? '1' : '0'; if (+S.form.native && !flow()) setLayout('flow'); touch(); render(); props(); return; }
+  if (k === 'native' && !cur()) { S.form.native = e.target.value === 'Nativo' ? '1' : '0'; touch(); render(); props(); return; }
   let v = e.target.type === 'checkbox' ? (e.target.checked ? '1' : '0') : e.target.value; const c = cur();
   if (c) {
     if (k === 'id') { v = v.trim().replace(/\W/g, ''); if (!v || S.ctl.some(x => x !== c && x.id === v)) return props(); c.id = S.sel = v; }
@@ -1255,7 +1443,7 @@ async function preview() {
   if (S.dirty.has(S.active) && !(await save(true))) return status('No se pudo guardar el archivo antes de compilar', true);
   try {
     const r = await _call('pv_show', { name: S.active, title, w: w + 16, h: h + 39 }, 120000); if (seq !== pvSeq) return;
-    if (!r || r.ok === false) { const er = r?.errors?.length ? r.errors : [r?.error || 'error desconocido']; er.forEach(x => out('✘ ' + x, 'e')); return status('Vista previa: error de compilación', true); }
+    if (!r || r.ok === false) { const er = (r?.errors?.length ? r.errors : [r?.error || 'error desconocido']).map(x => String(x).replace(/[\uFFFD\x1b]*\[[0-9;]*m[\uFFFD]*/g, '')); er.forEach(x => out('✘ ' + x, 'e')); return status('Vista previa: error de compilación', true); }
     status('Vista previa actualizada');
   } catch (e) { if (seq === pvSeq) { out('✘ Vista previa: ' + e.message, 'e'); status('Vista previa: ' + e.message, true); } }
 }
@@ -1283,7 +1471,7 @@ async function dockPreview() {
   const err = document.getElementById('pderr');
   try {
     const r = await _call('preview', { name: S.active }, 120000); if (seq !== pvSeq) return;
-    if (!r || r.ok === false) { const er = r?.errors?.length ? r.errors : [r?.error || 'error desconocido']; er.forEach(x => out('✘ ' + x, 'e')); dockClear('No se pudo compilar la vista previa de este archivo'); err.style.display = 'block'; err.textContent = er.join('\n'); return status('Vista previa: error de compilación', true); }
+    if (!r || r.ok === false) { const er = (r?.errors?.length ? r.errors : [r?.error || 'error desconocido']).map(x => String(x).replace(/[\uFFFD\x1b]*\[[0-9;]*m[\uFFFD]*/g, '')); er.forEach(x => out('✘ ' + x, 'e')); dockClear('No se pudo compilar la vista previa de este archivo'); err.style.display = 'block'; err.textContent = er.join('\n'); return status('Vista previa: error de compilación', true); }
     err.style.display = 'none';
     const pdir = S.active.replace(/\\/g, '/').split('/').slice(0, -1).join('/'), wb = '/workspace/' + pdir + '/assets/';
     let html = r.html.split('src="assets/').join('src="' + wb).split("url('assets/").join("url('" + wb).split('poster="assets/').join('poster="' + wb)
@@ -1335,24 +1523,33 @@ function treeOf(files) {
   for (const f of files) { let n = root; const p = f.split('/').slice(1); p.slice(0, -1).forEach(s => n = n.d[s] ??= { d: {}, f: [] }); n.f.push(f); }
   return root;
 }
+// Icono por tipo de archivo (tabler): el rayo es de la familia Spork; el resto, el suyo. [icono, clase de color]
+const FILEICO = { spk: ['bolt', 'ic-spk'], htv: ['bolt', 'ic-spk'], htx: ['bolt', 'ic-spk'], wsk: ['bolt', 'ic-spk'],
+  py: ['brand-python', 'ic-py'], kt: ['brand-kotlin', 'ic-kt'], kts: ['brand-kotlin', 'ic-kt'], rs: ['brand-rust', 'ic-rs'], js: ['brand-javascript', 'ic-js'], mjs: ['brand-javascript', 'ic-js'],
+  ts: ['brand-typescript', 'ic-ts'], html: ['brand-html5', 'ic-html'], htm: ['brand-html5', 'ic-html'], css: ['brand-css3', 'ic-css'], json: ['braces', 'ic-json'],
+  md: ['markdown', 'ic-md'], txt: ['file-text', ''], log: ['file-text', ''], cs: ['brand-c-sharp', 'ic-cs'], go: ['brand-golang', 'ic-go'], php: ['brand-php', 'ic-php'],
+  java: ['coffee', 'ic-java'], c: ['file-code', 'ic-c'], h: ['file-code', 'ic-c'], cpp: ['brand-cpp', 'ic-c'], sh: ['terminal-2', ''], bat: ['terminal-2', ''], cmd: ['terminal-2', ''],
+  zip: ['file-zip', ''], db: ['database', ''], sqlite: ['database', ''], mp3: ['music', ''], wav: ['music', ''], ogg: ['music', ''], mp4: ['video', ''], webm: ['video', ''],
+  exe: ['file-settings', ''], dll: ['file-settings', ''], so: ['file-settings', ''] };
+const fileIco = (nm, x) => IMG.has(x) ? ['photo', 'ic-img'] : (FILEICO[x] || ['file', '']);
 function renderTree() {
   const T0 = $('#tree'); T0.innerHTML = '';
   if (!S.projects.length) { T0.innerHTML = '<div class="fi dir">Sin proyectos — pulsa Nuevo</div>'; return; }
-  const rw = (txt, pad, cls, fn, title, ctx) => { const d = document.createElement('div'); d.className = 'fi ' + cls; d.style.paddingLeft = pad + 'px'; d.textContent = txt; d.title = title || txt; d.onclick = () => { if (ctx) S.ctxT = ctx; fn(); }; if (ctx) d.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); showCtx(e, ctx); }; T0.appendChild(d); };
+  const rw = (txt, pad, cls, fn, title, ctx, ico) => { const d = document.createElement('div'); d.className = 'fi ' + cls; d.style.paddingLeft = pad + 'px'; if (ico) { const i = document.createElement('i'); i.className = 'ti ti-' + ico[0] + ' fic ' + (ico[1] || ''); d.appendChild(i); const sp = document.createElement('span'); sp.textContent = txt; d.appendChild(sp); } else d.textContent = txt; d.title = title || txt; d.onclick = () => { if (ctx) S.ctxT = ctx; fn(); }; if (ctx) d.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); showCtx(e, ctx); }; T0.appendChild(d); };
   const walk = (n, key, depth) => {
     for (const k of Object.keys(n.d).sort()) {
       const kk = key + '/' + k, o = S.open.has(kk);
-      rw((o ? '📂 ' : '📁 ') + k, 10 + depth * 12, 'dir', () => { o ? S.open.delete(kk) : S.open.add(kk); renderTree(); }, kk, { path: kk, dir: true });
+      rw(k, 10 + depth * 12, 'dir', () => { o ? S.open.delete(kk) : S.open.add(kk); renderTree(); }, kk, { path: kk, dir: true }, [o ? 'folder-open' : 'folder', 'ic-dir']);
       if (o) walk(n.d[k], kk, depth + 1);
     }
     for (const f of n.f.sort()) {
       const nm = f.split('/').pop(), x = ext(nm);
-      rw((IMG.has(x) ? '🖼 ' : x === 'spk' ? '🟣 ' : '📄 ') + nm + (S.dirty.has(f) ? ' ●' : ''), 10 + depth * 12, f === S.active ? 'on' : '', () => openFile(f), f, { path: f, dir: false });
+      rw(nm + (S.dirty.has(f) ? ' ●' : ''), 10 + depth * 12, f === S.active ? 'on' : '', () => openFile(f), f, { path: f, dir: false }, fileIco(nm, x));
     }
   };
   for (const p of S.projects) {
     const o = S.open.has(p.name);
-    rw((o ? '📂 ' : '📁 ') + p.name, 6, 'dir', () => { o ? S.open.delete(p.name) : S.open.add(p.name); renderTree(); }, p.name, { path: p.name, dir: true, root: true });
+    rw(p.name, 6, 'dir', () => { o ? S.open.delete(p.name) : S.open.add(p.name); renderTree(); }, p.name, { path: p.name, dir: true, root: true }, [o ? 'folder-open' : 'folder', 'ic-dir']);
     if (o) walk(treeOf(p.files), p.name, 1);
   }
 }
@@ -1536,6 +1733,8 @@ async function save(quiet) {
     const back = (await apiReadFile(nm)).content;
     logEv('GUARDAR leído de vuelta ' + (back === code ? 'OK' : 'DISTINTO ' + sig(back)));
     if (back === code) (S.lastDisk = S.lastDisk || {})[nm] = code;
+    if (S.managed && +S.form.native && LANGS[S.form.lang] && /\.[^./\\]+$/.test(nm)) { try { for (const f of genLangFiles(nm.replace(/\.[^./\\]+$/, ''))) { let ex = null; if (f.once) { try { ex = (await apiReadFile(f.name)).content; } catch (e) { } } if (!ex) await apiSave(f.name, f.code); } out('Lenguaje ' + S.form.lang + ': ' + nm.replace(/\.[^./\\]+$/, '') + ' (código y _ui)', 'i'); } catch (e) { out('✘ Lenguaje: ' + e.message, 'e'); } }
+    if (S.managed && +S.form.native && /\.[^./\\]+$/.test(nm)) { try { await apiSave(nm.replace(/([^\/\\]*)\.[^./\\]+$/, 'assets/$1.ui.tree.json'), genUiTree()); } catch (e) {} }   // árbol neutral de ui.js en assets/ (así entra en el .wsk y no ensucia la carpeta)
     if (back !== code) throw new Error('NO se escribió en disco (' + nm + '): el archivo sigue con otro contenido. ¿Está abierto/bloqueado por otro programa?');
     S.cache[S.active] = S.code; S.dirty.delete(S.active); mark(); renderTree(); if (!quiet) status('Guardado: ' + S.active); return true;
   } catch (e) { status('Error al guardar: ' + e.message, true); out('✘ Guardar: ' + e.message, 'e'); }
@@ -1569,18 +1768,14 @@ function initEd() {
   window.MonacoEnvironment = { getWorkerUrl: () => 'data:text/javascript;charset=utf-8,' + encodeURIComponent(`self.MonacoEnvironment={baseUrl:"${base}/"};importScripts("${base}/vs/base/worker/workerMain.js");`) };
   const sc = document.createElement('script'); sc.src = '/libs/monaco/vs/loader.js';
   sc.onload = () => require(['vs/editor/editor.main'], () => {
-    monaco.languages.register({ id: 'spork' });
+    monaco.languages.register({ id: 'spork' }); try { sporkLangs(); } catch (e) { }
     monaco.languages.setMonarchTokensProvider('spork', { tokenizer: { root: [
       [/^\s*#(?:ctl|form) .*$/, 'metadata'], [/#.*$/, 'comment'], [/"([^"\\]|\\.)*"/, 'string'], [/\b\d+(\.\d+)?\b/, 'number'],
       [/\b(app|page|state|def|if|else|for|in|while|return|break|next|loop|import|val|var|true|false|nil|match|try|except|struct|rust|wasmc|kotlin|bun|python)\b/, 'keyword'],
       [/\b(label|button|input|card|row|div|span|img|select|option|textarea|hr|p|h1|h2|h3|text|gap)\b/, 'type'],
     ] } });
     try {
-      const _r = (t, f) => ({ token: t, foreground: f });
-      monaco.editor.defineTheme('spork-dark', { base: 'vs-dark', inherit: true, rules: [_r('metadata', '4E5157'), _r('comment', '7A7E85'), _r('string', '6AAB73'), _r('number', '2AACB8'), _r('keyword', 'CF8E6D'), _r('type', '56A8F5')],
-        colors: { 'editor.background': '#1E1F22', 'editor.foreground': '#DFE1E5', 'editorLineNumber.foreground': '#4B5059', 'editorLineNumber.activeForeground': '#A1A3AB', 'editor.lineHighlightBackground': '#26282E', 'editor.selectionBackground': '#1F4D3A', 'editorCursor.foreground': '#CED0D6', 'editorWidget.background': '#2B2D30', 'editorIndentGuide.background1': '#2E3035', 'scrollbarSlider.background': '#80848C55' } });
-      monaco.editor.defineTheme('spork-light', { base: 'vs', inherit: true, rules: [_r('metadata', 'C9CCD3'), _r('comment', '8C8C8C'), _r('string', '067D17'), _r('number', '1750EB'), _r('keyword', '0033B3'), _r('type', '871094')],
-        colors: { 'editor.background': '#FFFFFF', 'editorLineNumber.foreground': '#AEB3C2', 'editor.lineHighlightBackground': '#F3FAF6', 'editor.selectionBackground': '#BFE6CE' } });
+      sporkDefineThemes();
     } catch (e) { }
     const ed = monaco.editor.create($('#code'), { value: S.code, language: 'spork', automaticLayout: true, minimap: { enabled: false }, mouseWheelZoom: true, fontSize: (() => { try { return clamp8(+localStorage.getItem('spk_fs') || 13); } catch (e) { return 13; } })(), theme: document.documentElement.classList.contains('light') ? 'spork-light' : 'spork-dark' });
     S.ed = ed; ta.style.display = 'none'; let quiet = false;
@@ -1629,7 +1824,11 @@ async function run(t = lastTarget) {
   const wskOk = t === 'exe' && ext(S.active || '') === 'wsk';   // un .wsk abierto se puede volver .exe
   if (!S.active || IMG.has(ext(S.active)) || (BIN.has(ext(S.active)) && !wskOk)) return status('Abre un archivo .spk para ejecutar', true);
   if (!wskOk && !(await save(true))) return;
-  const args = t === 'run' ? ['run', S.active] : t === 'wsk' ? ['pack', S.active] : t === 'exe' ? ['pack', S.active, '--exe'] : ['build', S.active, '-t', TARGET[t]];
+  if ((t === 'wsk' || t === 'exe') && /\.spk$/.test(S.active) && S.packLang) { const r = await S.packLang(t); if (r !== 'fallthrough') return; }
+  let tgt = S.active;   // con un lenguaje elegido en el diseño, Ejecutar lanza el fichero de ese lenguaje (app.py, app.php…) y no el .spk
+  if (t === 'run' && S.managed && +S.form.native && LANGS[S.form.lang] && /\.spk$/.test(tgt)) tgt = tgt.replace(/\.spk$/, '.' + LANGS[S.form.lang].ext);
+  if (t === 'run' && /\.spk$/.test(tgt) && S.mainOf) { try { const m = S.mainOf(tgt); if (m) tgt = m; } catch (e) { } }   // proyecto con pareja app.py + app_ui.py: se ejecuta el .py
+  const args = t === 'run' ? ['run', tgt] : t === 'wsk' ? ['pack', S.active] : t === 'exe' ? ['pack', S.active, '--exe'] : ['build', S.active, '-t', TARGET[t]];
   out('▶ spork ' + args.join(' '), 'i'); status('Lanzando…');
   try {
     const r = await _call('run', { args }, 3600000);
@@ -1760,7 +1959,11 @@ function wProjects() {
     box.appendChild(b);
   });
 }
-const wPre = () => $('#wpre').textContent = `workspace/${$('#wn').value || '…'}/${wKind === 'visual' ? 'app.spk' : 'main.spk'}`;
+$('#wl').innerHTML = Object.keys(LANGS).map(k => `<option>${k}${k === 'Spork' ? ' (predeterminado)' : ''}</option>`).join('');
+const wLang = () => $('#wl').value.replace(' (predeterminado)', '');
+$('#wl').onchange = () => { wPre(); };
+const wPre = () => { const w = $('#wlw'); if (w) w.style.display = wKind === 'visual' ? '' : 'none'; const L = LANGS[wLang()]; $('#wpre').textContent = `workspace/${$('#wn').value || '…'}/${wKind === 'visual' ? 'app.spk' : 'main.spk'}` + (wKind === 'visual' && L ? ` + app.${L.ext}` : ''); };
+const wPre0 = () => $('#wpre').textContent = `workspace/${$('#wn').value || '…'}/${wKind === 'visual' ? 'app.spk' : 'main.spk'}`;
 document.querySelectorAll('.wc').forEach(c => c.onclick = () => { wKind = c.dataset.k; document.querySelectorAll('.wc').forEach(x => x.classList.toggle('on', x === c)); wPre(); wGallery(); });
 wGallery();
 $('#wn').oninput = wPre; wPre();
@@ -1776,6 +1979,10 @@ $('#wCreate').onclick = async () => {
       if (/^\s*import\s+"gui"/m.test(c)) { c = c.replace(/^(\s*import\s+)"gui"/m, '$1"web"'); await apiSave(r.mainFile, c); }
       S.cache[r.mainFile] = c; await openFile(r.mainFile, true);
       if (wKind === 'visual' && wTpl !== 'blank') await applyTpl(wTpl);
+      if (wKind === 'visual' && LANGS[wLang()]) {   // lenguaje elegido: el diseño pasa a Nativo y al guardar se escribe en ese lenguaje
+        if (wTpl !== 'blank' && !+S.form.native) status('La plantilla elegida es Web: no genera código en ' + wLang() + '. Elige una plantilla «(nativo)» o En blanco.', true);
+        else { if (!+S.form.native) S.form.native = '1'; if (wTpl === 'blank' && flow()) setLayout('free'); S.form.lang = wLang(); touch(); render(); props(); await save(true); }
+      }
     }
   } catch (e) { wShow(0); status('Error al crear: ' + e.message, true); out('✘ Crear proyecto: ' + e.message, 'e'); }
 };
@@ -2469,4 +2676,310 @@ $('#props').addEventListener('input', e => {
     if (pop && !pop.contains(t)) close();
   }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+})();
+
+// ── Proyecto en otro lenguaje (Python, PHP, Go…): se trabaja con app.py; el .spk del diseño queda oculto como fuente interna ──
+(function () {
+  const LEXT = () => Object.values(LANGS).filter(Boolean).map(l => l.ext);
+  const allFiles = () => new Set(S.projects.flatMap(p => p.files));
+  const baseOf = f => f.replace(/\.[^./\\]+$/, '');
+  S.pairs = S.pairs || {};
+  function mainOf(spk) {   // fichero del lenguaje que acompaña a este .spk, o ''
+    if (!/\.spk$/.test(spk || '')) return '';
+    if (spk === S.active && S.managed && +S.form.native && LANGS[S.form.lang]) return (S.pairs[spk] = baseOf(spk) + '.' + LANGS[S.form.lang].ext);
+    const fs = allFiles(), b = baseOf(spk), e = LEXT().find(x => fs.has(b + '.' + x) && fs.has(b + '_ui.' + x));
+    return e ? b + '.' + e : (S.pairs[spk] || '');
+  }
+  S.mainOf = spk => mainOf(spk);
+  const hasPair = spk => { const fs = allFiles(), b = baseOf(spk); return LEXT().some(x => fs.has(b + '.' + x) && fs.has(b + '_ui.' + x)); };
+  const apiOf = () => (typeof apiReadFile === 'function' ? apiReadFile : null);
+  // explorador: el .spk del diseño no sale
+  const _t = treeOf; treeOf = function (files) { return _t.call(this, files.filter(f => !(/\.spk$/.test(f) && f !== S.active && hasPair(f)) && !(/\.spk$/.test(f) && hasPair(f)))); };
+  // abrir app.py → abre el diseño (su .spk) y la pestaña Código enseña app.py
+  const _o = openFile;
+  openFile = async function (name) {
+    if (S.pyMode) await leavePy();
+    const m = /^(.*)\.([^./\\]+)$/.exec(name || ''); 
+    if (m && m[2] !== 'spk' && LEXT().includes(m[2])) { const fs = allFiles(); if (fs.has(m[1] + '.spk') && fs.has(m[1] + '_ui.' + m[2])) { const r = await _o.call(this, m[1] + '.spk'); if (S.tab !== 'design') tab('design'); return r; } }
+    return _o.apply(this, arguments);
+  };
+  // pestaña Código: edita el fichero del lenguaje
+  async function enterPy() {
+    const main = mainOf(S.active); if (!main || S.pyMode) return;
+    let txt = ''; try { txt = (await apiReadFile(main)).content ?? ''; } catch (e) { }
+    for (let i = 0; i < 80 && !S.edReady; i++) await new Promise(r => setTimeout(r, 50));
+    if (S.tab !== 'code') return;
+    S.spkCode = S.code; S.pyMain = main; S.pyMode = true; S.pvWas = S.pvOpen; S.pvOpen = false;   // la vista previa es del Spork, no del .py
+    S.code = txt; S.pyDisk = txt; S.setEd(txt);
+    try { const L = { py: 'python', ts: 'typescript', php: 'php', go: 'go', cs: 'csharp', c: 'c', cpp: 'cpp', java: 'java', kt: 'kotlin', jl: 'julia' }[main.split('.').pop()]; if (S.ed && L) monaco.editor.setModelLanguage(S.ed.getModel(), L); } catch (e) { }
+    $('#fn').textContent = main;
+  }
+  async function leavePy() {
+    if (!S.pyMode) return;
+    try { syncCode(); } catch (e) { }
+    const txt = S.code, main = S.pyMain; S.pyMode = false; S.code = S.spkCode; if (S.pvWas !== undefined) S.pvOpen = S.pvWas;
+    if (txt !== S.pyDisk) { try { await apiSave(main, txt); } catch (e) { status('No se pudo guardar ' + main, true); } }
+    try { if (S.edReady) { S.setEd(S.code); if (S.ed) monaco.editor.setModelLanguage(S.ed.getModel(), 'spork'); } } catch (e) { }
+  }
+  const _tab = tab;
+  tab = function (t) {
+    const wasPy = S.pyMode;
+    if (wasPy && t !== 'code') { const r = leavePy().then(() => _tab.call(this, t)); return r; }
+    const r = _tab.apply(this, arguments);
+    if (t === 'code' && mainOf(S.active)) enterPy();
+    return r;
+  };
+  const _sv = save;
+  save = async function (quiet) {
+    if (S.pyMode) {   // en Código de un proyecto Python: se guarda app.py (el .spk no cambia)
+      try { syncCode(); await apiSave(S.pyMain, S.code); S.pyDisk = S.code; S.dirty.delete(S.active); mark(); renderTree(); if (!quiet) status('Guardado: ' + S.pyMain); return true; }
+      catch (e) { status('Error al guardar: ' + e.message, true); return false; }
+    }
+    return _sv.apply(this, arguments);
+  };
+  // etiquetas: la pestaña y la ruta muestran app.py en lugar de app.spk
+  function relabel() {
+    try {
+      document.querySelectorAll('#ftabs .fti').forEach(el => { const f = el.dataset.f, m = mainOf(f); if (m) { const s = el.querySelector('span'); if (s) { const d = S.dirty.has(f) ? ' ●' : ''; const t = m.split('/').pop() + d; if (s.textContent !== t) s.textContent = t; } el.title = m; } });
+      const m = mainOf(S.active); if (m) { const t = S.pyMode ? S.pyMain : m; if ($('#fn').textContent !== t) $('#fn').textContent = t; }
+    } catch (e) { }
+  }
+  setInterval(relabel, 500);
+})();
+
+
+// ── Port de lite-editor: lenguaje por archivo, comparar (diff) y vista previa Markdown ──
+(() => {
+  const EXTL = { py: 'python', ts: 'typescript', tsx: 'typescript', js: 'javascript', mjs: 'javascript', json: 'json', html: 'html', htm: 'html', css: 'css', md: 'markdown', markdown: 'markdown',
+    php: 'php', go: 'go', cs: 'csharp', c: 'c', h: 'c', cpp: 'cpp', hpp: 'cpp', java: 'java', kt: 'kotlin', jl: 'julia', rs: 'rust', lua: 'lua', sql: 'sql', sh: 'shell', bat: 'bat', cmd: 'bat', yml: 'yaml', yaml: 'yaml',
+    xml: 'xml', svg: 'xml', toml: 'ini', ini: 'ini', cfg: 'ini', jl: 'julia', v: 'go', txt: 'plaintext', csv: 'plaintext', log: 'plaintext' };
+  const langOfName = n => { const x = String(n || '').split('.').pop().toLowerCase(); return x === 'spk' || x === 'htv' || x === 'htx' || x === 'wsk' ? 'spork' : (EXTL[x] || 'plaintext'); };
+  const setLang = async () => {
+    for (let i = 0; i < 80 && !S.ed; i++) await new Promise(r => setTimeout(r, 50));
+    try { const n = S.pyMode ? S.pyMain : S.active; if (S.ed && n) monaco.editor.setModelLanguage(S.ed.getModel(), langOfName(n)); } catch (e) { }
+  };
+  const _of = openFile;
+  openFile = async function (...a) { const r = await _of.apply(this, a); setLang(); return r; };
+  const _tb = tab;
+  tab = function (t) { const r = _tb.apply(this, arguments); if (t === 'code') setLang(); return r; };
+
+  // ── Comparar ──
+  const overlay = (title, onClose) => {
+    document.getElementById('cmpov')?.remove();
+    const o = document.createElement('div'); o.id = 'cmpov';
+    o.style.cssText = 'position:fixed;inset:60px 40px 40px 40px;z-index:9999;background:var(--bg2);border:1px solid var(--bd);border-radius:8px;display:flex;flex-direction:column;box-shadow:0 8px 40px rgba(0,0,0,.5)';
+    o.innerHTML = '<div style="display:flex;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--bd)"><b style="flex:1">' + E(title) + '</b><button class="b" id="cmpPrev">▲ Anterior</button><button class="b" id="cmpNext">▼ Siguiente</button><button class="b" id="cmpInl">En línea</button><button class="b" id="cmpX">✕ Cerrar</button></div><div id="cmpbody" style="flex:1;min-height:0"></div>';
+    document.body.appendChild(o);
+    o.querySelector('#cmpX').onclick = () => { onClose && onClose(); o.remove(); };
+    return o;
+  };
+  async function showDiff(leftTxt, leftName, rightTxt, rightName) {
+    if (!S.mon) return status('El editor aún no ha cargado', true);
+    const M = S.mon, lang = langOfName(S.pyMode ? S.pyMain : S.active);
+    let de;
+    const o = overlay(leftName + '  ⇄  ' + rightName, () => { try { de.dispose(); lm.dispose(); rm.dispose(); } catch (e) { } });
+    const lm = M.editor.createModel(leftTxt, lang), rm = M.editor.createModel(rightTxt, lang);
+    de = M.editor.createDiffEditor(o.querySelector('#cmpbody'), { automaticLayout: true, readOnly: true, renderSideBySide: true, theme: document.documentElement.classList.contains('light') ? 'spork-light' : 'spork-dark', originalEditable: false });
+    de.setModel({ original: lm, modified: rm });
+    let side = true;
+    o.querySelector('#cmpInl').onclick = () => { side = !side; de.updateOptions({ renderSideBySide: side }); };
+    const go = d => { try { const ch = de.getLineChanges() || []; if (!ch.length) return status('Sin diferencias'); const ed = de.getModifiedEditor(), cur = ed.getPosition().lineNumber;
+      const L = ch.map(c => c.modifiedStartLineNumber || 1), t = d > 0 ? (L.find(l => l > cur) ?? L[0]) : ([...L].reverse().find(l => l < cur) ?? L[L.length - 1]); ed.revealLineInCenter(t); ed.setPosition({ lineNumber: t, column: 1 }); } catch (e) { } };
+    o.querySelector('#cmpNext').onclick = () => go(1); o.querySelector('#cmpPrev').onclick = () => go(-1);
+    setTimeout(() => { const n = (de.getLineChanges() || []).length; status(n ? n + ' bloque(s) con diferencias' : 'Los dos textos son iguales'); }, 400);
+  }
+  const curName = () => S.pyMode ? S.pyMain : S.active;
+  async function cmpDisk() {
+    const n = curName(); if (!n) return status('No hay archivo abierto', true);
+    if (typeof syncCode === 'function') try { syncCode(); } catch (e) { }
+    let disk = ''; try { disk = (await apiReadFile(n)).content ?? ''; } catch (e) { return status('No se pudo leer ' + n + ' del disco', true); }
+    showDiff(disk, n + ' (disco)', S.code, n + ' (editor)');
+  }
+  async function cmpFile() {
+    const n = curName(); if (!n) return status('No hay archivo abierto', true);
+    const files = (S.projects || []).flatMap(p => p.files.map(f => p.name + '/' + f)).filter(f => f !== n && !IMG.has(ext(f)) && !BIN.has(ext(f)));
+    if (!files.length) return status('No hay otros archivos', true);
+    const o = overlay('Comparar ' + n + ' con…');
+    const b = o.querySelector('#cmpbody'); o.querySelector('#cmpPrev').remove(); o.querySelector('#cmpNext').remove(); o.querySelector('#cmpInl').remove();
+    b.style.cssText = 'padding:14px;overflow:auto';
+    b.innerHTML = '<input class="inp" id="cmpq" placeholder="filtrar…" style="width:100%;margin-bottom:8px"><div id="cmpl"></div>';
+    const draw = () => { const q = b.querySelector('#cmpq').value.toLowerCase(); b.querySelector('#cmpl').innerHTML = files.filter(f => f.toLowerCase().includes(q)).slice(0, 200).map(f => '<div class="pi" data-f="' + E(f) + '" style="padding:4px 8px;cursor:pointer">' + E(f) + '</div>').join(''); };
+    draw(); b.querySelector('#cmpq').oninput = draw; b.querySelector('#cmpq').focus();
+    b.querySelector('#cmpl').onclick = async e => { const it = e.target.closest('.pi'); if (!it) return; const f = it.dataset.f; let t = ''; try { t = (await apiReadFile(f)).content ?? ''; } catch (x) { return status('No se pudo leer ' + f, true); }
+      try { syncCode(); } catch (x) { } o.remove(); showDiff(S.code, n, t, f); };
+  }
+
+  // ── Markdown ──
+  const mdEsc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function mdInline(s) {
+    const codes = [];
+    s = mdEsc(s).replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, a, c) => { codes.push('<code>' + c.trim() + '</code>'); return '\u0001' + (codes.length - 1) + '\u0001'; });
+    s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;[^)]*&quot;)?\)/g, '<img alt="$1" src="$2">')
+      .replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+(?:&quot;|")[^)]*(?:&quot;|"))?\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+      .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>')
+      .replace(/\*\*([^*\n]+?)\*\*|__([^_\n]+?)__/g, (_, a, b) => '<strong>' + (a || b) + '</strong>')
+      .replace(/(^|[^*\w])\*([^*\n]+?)\*(?!\*)|(^|[^_\w])_([^_\n]+?)_(?![_\w])/g, (_, p1, a, p2, b) => (p1 || p2 || '') + '<em>' + (a || b) + '</em>')
+      .replace(/~~([^~\n]+?)~~/g, '<del>$1</del>');
+    return s.replace(/\u0001(\d+)\u0001/g, (_, i) => codes[+i]);
+  }
+  function mdBlocks(L) {
+    let h = '', i = 0; const n = L.length, isBlank = l => /^\s*$/.test(l);
+    const startsBlock = l => /^(\s{0,3}#{1,6}\s|\s{0,3}(```|~~~)|\s{0,3}>|\s*([-*+]|\d+[.)])\s+|\s{0,3}([-*_])(\s*\4){2,}\s*$)/.test(l);
+    while (i < n) {
+      const l = L[i]; if (isBlank(l)) { i++; continue; } let m;
+      if ((m = /^\s{0,3}(```|~~~)\s*([\w+-]*)/.exec(l))) { const f = m[1], buf = []; i++; while (i < n && !L[i].trim().startsWith(f)) { buf.push(L[i]); i++; } i++; h += '<pre><code>' + mdEsc(buf.join('\n')) + '</code></pre>'; continue; }
+      if ((m = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(l))) { h += '<h' + m[1].length + '>' + mdInline(m[2]) + '</h' + m[1].length + '>'; i++; continue; }
+      if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(l)) { h += '<hr>'; i++; continue; }
+      if (/^\s{0,3}>/.test(l)) { const b = []; while (i < n && /^\s{0,3}>/.test(L[i])) { b.push(L[i].replace(/^\s{0,3}>\s?/, '')); i++; } h += '<blockquote>' + mdBlocks(b) + '</blockquote>'; continue; }
+      if (l.includes('|') && i + 1 < n && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(L[i + 1])) {
+        const cells = r => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(x => x.trim()), hd = cells(l); i += 2;
+        let t = '<table><thead><tr>' + hd.map(c => '<th>' + mdInline(c) + '</th>').join('') + '</tr></thead><tbody>';
+        while (i < n && L[i].includes('|') && !isBlank(L[i])) { t += '<tr>' + cells(L[i]).map(c => '<td>' + mdInline(c) + '</td>').join('') + '</tr>'; i++; }
+        h += t + '</tbody></table>'; continue;
+      }
+      if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
+        const items = [];
+        while (i < n && (!isBlank(L[i]) || (i + 1 < n && /^\s+([-*+]|\d+[.)])\s+/.test(L[i + 1])))) {
+          if (isBlank(L[i])) { i++; continue; }
+          const mm = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(L[i]);
+          if (mm) items.push({ ind: mm[1].replace(/\t/g, '    ').length, ol: /\d/.test(mm[2]), t: mm[3] });
+          else if (items.length && !startsBlock(L[i])) items[items.length - 1].t += ' ' + L[i].trim(); else break; i++;
+        }
+        let k = 0;
+        const lvl = ind => { const tag = items[k].ol ? 'ol' : 'ul'; let o = '<' + tag + '>';
+          while (k < items.length && items[k].ind === ind) { const it = items[k++]; let tx = mdInline(it.t).replace(/^\[( |x|X)\]\s+/, (_, c) => '<input type="checkbox" disabled' + (c === ' ' ? '' : ' checked') + '> ');
+            if (k < items.length && items[k].ind > ind) tx += lvl(items[k].ind); o += '<li>' + tx + '</li>'; }
+          return o + '</' + tag + '>'; };
+        while (k < items.length) { const b = k; h += lvl(items[k].ind); if (k === b) k++; }
+        continue;
+      }
+      const p = [l]; i++; while (i < n && !isBlank(L[i]) && !startsBlock(L[i])) { p.push(L[i]); i++; }
+      h += '<p>' + p.map(x => mdInline(x.replace(/\s+$/, ''))).join('\n') + '</p>';
+    }
+    return h;
+  }
+  function mdDoc(t) {
+    const dark = !document.documentElement.classList.contains('light');
+    const css = `body{font:15px/1.6 "Segoe UI",system-ui,sans-serif;max-width:860px;margin:0 auto;padding:16px 22px;color:${dark ? '#d4d4d4' : '#1f2328'};background:${dark ? '#1e1e1e' : '#fff'}}h1,h2{border-bottom:1px solid ${dark ? '#444' : '#d8dee4'};padding-bottom:.25em}h1,h2,h3,h4{margin:1.2em 0 .5em}code{font-family:Consolas,monospace;background:${dark ? '#2d2d2d' : '#eff1f3'};padding:.15em .35em;border-radius:4px}pre{background:${dark ? '#2d2d2d' : '#f6f8fa'};padding:12px 14px;border-radius:6px;overflow:auto}pre code{background:none;padding:0}blockquote{margin:0 0 1em;padding:0 1em;border-left:4px solid ${dark ? '#555' : '#d0d7de'}}table{border-collapse:collapse}th,td{border:1px solid ${dark ? '#555' : '#d0d7de'};padding:5px 12px}img{max-width:100%}a{color:${dark ? '#6cb6ff' : '#0969da'}}`;
+    return '<!DOCTYPE html><meta charset="utf-8"><style>' + css + '</style><body>' + mdBlocks(t.replace(/\r\n?/g, '\n').split('\n'));
+  }
+  function mdPrev() {
+    const n = curName(); if (!n || !/\.(md|markdown)$/i.test(n)) return status('Abre un archivo .md', true);
+    try { syncCode(); } catch (e) { }
+    const o = overlay('Vista previa — ' + n); const b = o.querySelector('#cmpbody');
+    ['#cmpPrev', '#cmpNext', '#cmpInl'].forEach(s => o.querySelector(s)?.remove());
+    const f = document.createElement('iframe'); f.style.cssText = 'width:100%;height:100%;border:0;background:#fff'; f.srcdoc = mdDoc(S.code); b.appendChild(f);
+  }
+  document.getElementById('menubar').addEventListener('click', e => {
+    const it = e.target.closest('.mb-item'); if (!it) return;
+    ({ 'mb-cmpdisk': cmpDisk, 'mb-cmpfile': cmpFile, 'mb-mdprev': mdPrev })[it.id]?.();
+  });
+  S.liteCmp = { cmpDisk, cmpFile, mdPrev };
+})();
+
+
+// ── Colores de sintaxis (port del esquema de lite-editor) ──
+const SYNK = [['kw', 'Palabras clave', 'keyword'], ['str', 'Cadenas', 'string'], ['num', 'Números', 'number'], ['com', 'Comentarios', 'comment'], ['fn', 'Tipos / funciones', 'type']];
+const SYNP = { clasico: { n: 'Clásico', light: {}, dark: {} },
+  claude: { n: 'Claude', light: { kw: '#7c3aed', str: '#0a7d4f', num: '#c2410c', com: '#6b7280', fn: '#2563eb' }, dark: { kw: '#c4a1ff', str: '#7ee0a8', num: '#ffb27a', com: '#7d8590', fn: '#7cb7ff' } } };
+let SYN = { light: {}, dark: {} }, SYNU = {};
+try { const j = JSON.parse(localStorage.getItem('spk_syn') || 'null'); if (j && j.light && j.dark) SYN = j; } catch (e) { }
+try { SYNU = JSON.parse(localStorage.getItem('spk_synu') || '{}') || {}; } catch (e) { }
+function sporkDefineThemes() {
+  const M = window.monaco; if (!M) return;
+  const hex = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v.slice(1) : null;
+  const rules = (mode, base) => { const o = SYN[mode] || {}; const r = base.slice(); SYNK.forEach(([k, , tok]) => { const c = hex(o[k]); if (c) r.push({ token: tok, foreground: c }); if (k === 'fn' && c) r.push({ token: 'predefined', foreground: c }); }); return r; };
+  const _r = (t, f) => ({ token: t, foreground: f });
+  M.editor.defineTheme('spork-dark', { base: 'vs-dark', inherit: true, rules: rules('dark', [_r('metadata', '4E5157'), _r('comment', '7A7E85'), _r('string', '6AAB73'), _r('number', '2AACB8'), _r('keyword', 'CF8E6D'), _r('type', '56A8F5')]),
+    colors: { 'editor.background': '#1E1F22', 'editor.foreground': '#DFE1E5', 'editorLineNumber.foreground': '#4B5059', 'editorLineNumber.activeForeground': '#A1A3AB', 'editor.lineHighlightBackground': '#26282E', 'editor.selectionBackground': '#1F4D3A', 'editorCursor.foreground': '#CED0D6', 'editorWidget.background': '#2B2D30', 'editorIndentGuide.background1': '#2E3035', 'scrollbarSlider.background': '#80848C55' } });
+  M.editor.defineTheme('spork-light', { base: 'vs', inherit: true, rules: rules('light', [_r('metadata', 'C9CCD3'), _r('comment', '8C8C8C'), _r('string', '067D17'), _r('number', '1750EB'), _r('keyword', '0033B3'), _r('type', '871094')]),
+    colors: { 'editor.background': '#FFFFFF', 'editorLineNumber.foreground': '#AEB3C2', 'editor.lineHighlightBackground': '#F3FAF6', 'editor.selectionBackground': '#BFE6CE' } });
+}
+function synApply() {
+  try { localStorage.setItem('spk_syn', JSON.stringify(SYN)); } catch (e) { }
+  if (!window.monaco) return;
+  sporkDefineThemes(); monaco.editor.setTheme(document.documentElement.classList.contains('light') ? 'spork-light' : 'spork-dark');
+}
+(() => {
+  const DEF = { dark: { kw: '#cf8e6d', str: '#6aab73', num: '#2aacb8', com: '#7a7e85', fn: '#56a8f5' }, light: { kw: '#0033b3', str: '#067d17', num: '#1750eb', com: '#8c8c8c', fn: '#871094' } };
+  const synGet = id => id.startsWith('u:') ? SYNU[id.slice(2)] : SYNP[id];
+  const saveU = () => { try { localStorage.setItem('spk_synu', JSON.stringify(SYNU)); } catch (e) { } };
+  function dlg() {
+    if (document.getElementById('synp')) { document.getElementById('synp').remove(); return; }
+    const t = document.documentElement.classList.contains('light') ? 'light' : 'dark', $$ = s => document.querySelector('#synp ' + s);
+    const p = document.createElement('div'); p.id = 'synp';
+    p.style.cssText = 'position:fixed;right:24px;top:90px;z-index:9999;width:300px;background:var(--bg2);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:14px;box-shadow:0 8px 32px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:8px';
+    p.innerHTML = '<b>Colores de sintaxis</b><div style="color:var(--tx3)">Tema ' + (t === 'dark' ? 'oscuro' : 'claro') + '</div><select id="synsel" class="inp"></select>' +
+      SYNK.map(([k, n]) => '<label style="display:flex;justify-content:space-between;align-items:center">' + n + '<input type="color" data-k="' + k + '"></label>').join('') +
+      '<div style="display:flex;gap:6px"><input id="synnm" class="inp" placeholder="Nombre del esquema" maxlength="30" style="flex:1"><button class="b" id="synsv">Guardar</button></div>' +
+      '<div style="display:flex;gap:6px"><button class="b" id="synrm">Borrar este</button><button class="b" id="synrs">Restablecer</button><button class="b" id="synx">Cerrar</button></div>';
+    document.body.appendChild(p);
+    const fill = () => document.querySelectorAll('#synp input[data-k]').forEach(i => { i.value = (SYN[t] || {})[i.dataset.k] || DEF[t][i.dataset.k]; });
+    const same = (o, q) => SYNK.every(([k]) => (o[k] || '') === (q[k] || ''));
+    const which = () => { const o = SYN[t] || {}; for (const id of ['clasico', 'claude', ...Object.keys(SYNU).map(n => 'u:' + n)]) { const q = synGet(id); if (q && same(o, q[t] || {})) return id; } return 'custom'; };
+    const list = sel => { $$('#synsel').innerHTML = '<option value="clasico">Clásico</option><option value="claude">Claude</option>' + Object.keys(SYNU).map(n => '<option value="u:' + E(n) + '">' + E(n) + '</option>').join('') + '<option value="custom">Personalizado</option>'; $$('#synsel').value = sel; $$('#synrm').disabled = !sel.startsWith('u:'); };
+    fill(); list(which());
+    $$('#synsel').onchange = e => { const id = e.target.value; if (id === 'custom') return; const q = synGet(id); if (!q) return; SYN = { light: { ...q.light }, dark: { ...q.dark } }; synApply(); fill(); $$('#synrm').disabled = !id.startsWith('u:'); };
+    document.querySelectorAll('#synp input[data-k]').forEach(i => i.oninput = () => { SYN[t] = SYN[t] || {}; SYNK.forEach(([k]) => { if (!SYN[t][k]) SYN[t][k] = DEF[t][k]; }); SYN[t][i.dataset.k] = i.value; synApply(); $$('#synsel').value = 'custom'; $$('#synrm').disabled = true; });
+    $$('#synsv').onclick = () => { const n = $$('#synnm').value.trim(); if (!n) return $$('#synnm').focus();
+      if (/^(clásico|clasico|claude|personalizado)$/i.test(n)) return status('Ese nombre está reservado', true);
+      const full = m => { const o = {}; SYNK.forEach(([k]) => { o[k] = (SYN[m] || {})[k] || ''; }); return o; };
+      SYNU[n] = { light: full('light'), dark: full('dark') }; saveU(); list('u:' + n); $$('#synnm').value = ''; status('Esquema «' + n + '» guardado'); };
+    $$('#synrm').onclick = () => { const id = $$('#synsel').value; if (!id.startsWith('u:')) return; delete SYNU[id.slice(2)]; saveU(); list('custom'); status('Esquema borrado (los colores actuales se mantienen)'); };
+    $$('#synrs').onclick = () => { SYN = { light: {}, dark: {} }; synApply(); fill(); list('clasico'); };
+    $$('#synx').onclick = () => p.remove();
+  }
+  document.getElementById('menubar').addEventListener('click', e => { if (e.target.closest('#mb-syn')) dlg(); });
+})();
+
+// ── Resaltado de lenguajes (el Monaco incluido no trae basic-languages): tokenizador genérico con las palabras clave de lite-editor ──
+function sporkLangs() {
+  const M = window.monaco; if (!M || M.__spkLangs) return; M.__spkLangs = true;
+  const KW = {"python": ["def", "if", "elif", "else", "for", "while", "return", "import", "from", "class", "True", "False", "None", "in", "not", "and", "or", "pass", "lambda", "with", "as", "try", "except", "finally", "raise", "yield"], "php": ["php", "function", "class", "public", "private", "protected", "static", "return", "if", "elseif", "else", "foreach", "for", "while", "do", "switch", "case", "default", "break", "continue", "echo", "print", "new", "use", "namespace", "try", "catch", "finally", "throw", "require", "include", "require_once", "include_once", "true", "false", "null", "array", "isset", "empty", "unset", "as", "extends", "implements", "interface", "trait", "abstract", "final", "const", "fn", "match", "global", "and", "or", "xor", "self", "parent"], "c": ["if", "else", "for", "while", "do", "switch", "case", "default", "break", "continue", "return", "goto", "sizeof", "typedef", "struct", "union", "enum", "static", "const", "extern", "volatile", "register", "inline", "void", "int", "char", "short", "long", "float", "double", "signed", "unsigned", "auto", "NULL", "true", "false", "bool"], "cpp": ["if", "else", "for", "while", "do", "switch", "case", "default", "break", "continue", "return", "goto", "sizeof", "typedef", "struct", "union", "enum", "static", "const", "extern", "volatile", "register", "inline", "void", "int", "char", "short", "long", "float", "double", "signed", "unsigned", "auto", "class", "public", "private", "protected", "virtual", "override", "final", "template", "typename", "namespace", "using", "new", "delete", "this", "try", "catch", "throw", "nullptr", "true", "false", "bool", "constexpr", "noexcept", "operator", "friend", "explicit", "mutable", "decltype", "std"], "csharp": ["using", "namespace", "class", "struct", "interface", "enum", "public", "private", "protected", "internal", "static", "readonly", "const", "void", "int", "long", "short", "byte", "float", "double", "decimal", "bool", "char", "string", "object", "var", "new", "this", "base", "if", "else", "for", "foreach", "while", "do", "switch", "case", "default", "break", "continue", "return", "try", "catch", "finally", "throw", "null", "true", "false", "async", "await", "in", "is", "as", "out", "ref", "params", "virtual", "override", "abstract", "sealed", "partial", "get", "set", "record", "yield", "lock", "delegate", "event", "explicit", "implicit", "operator", "unsafe", "checked", "unchecked", "fixed", "goto", "stackalloc", "sizeof", "typeof", "nameof", "extern", "volatile", "uint", "ulong", "ushort", "sbyte", "nint", "nuint", "dynamic", "with", "required"], "kotlin": ["fun", "val", "var", "class", "object", "interface", "enum", "data", "sealed", "open", "abstract", "override", "private", "public", "protected", "internal", "import", "package", "if", "else", "when", "for", "while", "do", "return", "break", "continue", "try", "catch", "finally", "throw", "null", "true", "false", "in", "is", "as", "by", "init", "constructor", "companion", "lateinit", "suspend", "inline", "const", "typealias", "this", "super", "it", "Int", "Long", "Double", "Float", "String", "Boolean", "Unit", "Any"], "go": ["break", "default", "func", "interface", "select", "case", "defer", "go", "map", "struct", "chan", "else", "goto", "package", "switch", "const", "fallthrough", "if", "range", "type", "continue", "for", "import", "return", "var", "nil", "true", "false", "iota", "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "float32", "float64", "complex64", "complex128", "string", "bool", "byte", "rune", "error", "any", "make", "new", "len", "cap", "append", "copy", "delete", "panic", "recover", "print", "println", "close"], "java": ["abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "default", "do", "double", "else", "enum", "extends", "final", "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int", "interface", "long", "native", "new", "package", "private", "protected", "public", "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try", "void", "volatile", "while", "var", "record", "sealed", "permits", "yield", "null", "true", "false", "String", "Object", "System"], "lua": ["and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while", "self", "require", "print", "pairs", "ipairs", "table", "string", "math", "os", "io", "type", "tostring", "tonumber", "setmetatable", "getmetatable", "pcall", "error", "assert"], "julia": ["function", "end", "if", "elseif", "else", "for", "while", "begin", "let", "do", "try", "catch", "finally", "return", "break", "continue", "module", "baremodule", "using", "import", "export", "struct", "mutable", "abstract", "primitive", "type", "macro", "quote", "const", "global", "local", "in", "isa", "where", "true", "false", "nothing", "missing", "Int", "Int8", "Int16", "Int32", "Int64", "Int128", "UInt", "UInt8", "UInt16", "UInt32", "UInt64", "Float16", "Float32", "Float64", "Bool", "Char", "String", "Symbol", "Vector", "Matrix", "Array", "Dict", "Set", "Tuple", "Any", "Union", "Number", "Real", "Integer", "BigInt", "BigFloat", "Nothing", "Function", "println", "print", "show", "length", "push!", "pop!", "append!", "size", "zeros", "ones", "rand", "sum", "map", "filter", "reduce", "collect", "range", "enumerate", "zip", "first", "last", "sort", "sort!", "unique", "join", "split", "replace", "parse", "string", "repeat", "typeof", "isempty", "haskey", "get", "keys", "values", "min", "max", "abs", "sqrt", "floor", "ceil", "round", "div", "mod", "rem", "open", "close", "readline", "readlines", "eof", "error", "throw"], "rust": ["fn", "let", "mut", "const", "static", "struct", "enum", "impl", "trait", "type", "use", "mod", "pub", "crate", "self", "Self", "super", "as", "in", "if", "else", "match", "while", "for", "loop", "break", "continue", "return", "where", "move", "ref", "dyn", "async", "await", "unsafe", "extern", "true", "false", "Some", "None", "Ok", "Err", "Box", "Vec", "String", "Option", "Result", "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "bool", "char", "str"], "sql": ["select", "from", "where", "insert", "into", "values", "update", "set", "delete", "create", "table", "drop", "alter", "add", "index", "view", "join", "left", "right", "inner", "outer", "full", "cross", "on", "group", "by", "order", "having", "limit", "offset", "union", "all", "distinct", "as", "and", "or", "not", "null", "is", "in", "like", "between", "exists", "case", "when", "then", "else", "end", "primary", "key", "foreign", "references", "default", "unique", "check", "begin", "commit", "rollback", "transaction", "pragma", "with", "asc", "desc", "count", "sum", "avg", "min", "max"], "shell": ["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "function", "in", "return", "exit", "echo", "export", "local", "readonly", "set", "unset", "source", "cd", "test", "true", "false"], "bat": ["echo", "set", "if", "else", "for", "in", "do", "goto", "call", "exit", "pause", "cd", "md", "mkdir", "rd", "rmdir", "del", "copy", "move", "type", "start", "setlocal", "endlocal", "not", "exist", "errorlevel", "defined", "enabledelayedexpansion"], "yaml": ["true", "false", "null", "yes", "no", "on", "off"], "ini": ["true", "false", "yes", "no", "on", "off"], "toml": ["true", "false"], "markdown": [], "vlang": ["as", "asm", "assert", "atomic", "break", "const", "continue", "defer", "dump", "else", "enum", "fn", "for", "go", "goto", "if", "import", "in", "interface", "is", "isreftype", "lock", "match", "module", "mut", "nil", "none", "or", "pub", "return", "rlock", "select", "shared", "sizeof", "spawn", "static", "struct", "true", "false", "type", "typeof", "union", "unsafe", "volatile", "__global", "__offsetof", "comptime", "int", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "string", "bool", "rune", "byte", "voidptr", "char", "usize", "isize", "any", "map", "thread", "chan", "println", "print", "eprintln", "eprint", "panic", "exit", "error"]}, COM = {"python": "#", "php": "//#", "c": "//", "cpp": "//", "csharp": "//", "kotlin": "//", "go": "//", "java": "//", "lua": "--", "julia": "#", "rust": "//", "sql": "--", "shell": "#", "bat": "rem", "yaml": "#", "ini": ";#", "toml": "#", "vlang": "//"}, BLK = {"php": 1, "c": 1, "cpp": 1, "csharp": 1, "kotlin": 1, "go": 1, "java": 1, "rust": 1, "sql": 1, "vlang": 1};
+  const have = new Set(M.languages.getLanguages().map(l => l.id));
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
+  for (const id of Object.keys(KW)) {
+    if (!have.has(id)) M.languages.register({ id });
+    const lc = COM[id] || '', ci = id === 'sql' || id === 'bat';
+    const root = [];
+    if (BLK[id]) root.push([/\/\*/, 'comment', '@block']);
+    if (id === 'lua') root.push([/--\[\[/, 'comment', '@block']);
+    if (id === 'python' || id === 'julia') root.push([/(?:"""|\'\'\')/, 'string', '@tq']);
+    if (id === 'bat') root.push([/(?:^|\s)(?:rem|::).*$/, 'comment']);
+    else for (const c of lc.match(/\/\/|--|[#;]/g) || []) root.push([new RegExp(esc(c) + '.*$'), 'comment']);
+    root.push([/"(?:[^"\\]|\\.)*"/, 'string'], [/'(?:[^'\\]|\\.)*'/, 'string'], [/`(?:[^`\\]|\\.)*`/, 'string']);
+    root.push([/\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/, 'number']);
+    root.push([/[A-Za-z_$][\w$]*(?=\s*\()/, { cases: { '@kw': 'keyword', '@default': 'predefined' } }]);
+    root.push([/[A-Za-z_$][\w$]*/, { cases: { '@kw': 'keyword', '@default': 'identifier' } }]);
+    const tok = { defaultToken: '', ignoreCase: ci, kw: KW[id], tokenizer: { root, block: [[/\*\/|\]\]/, 'comment', '@pop'], [/[^*\]]+|./, 'comment']], tq: [[/(?:"""|\'\'\')/, 'string', '@pop'], [/[^"']+|./, 'string']] } };
+    try { M.languages.setMonarchTokensProvider(id, tok); } catch (e) { }
+    try { M.languages.setLanguageConfiguration(id, { comments: { lineComment: (lc.match(/\/\/|--|[#;]/) || [''])[0] || undefined, blockComment: BLK[id] ? ['/*', '*/'] : undefined }, brackets: [['{', '}'], ['[', ']'], ['(', ')']], autoClosingPairs: [{ open: '{', close: '}' }, { open: '[', close: ']' }, { open: '(', close: ')' }, { open: '"', close: '"' }, { open: "'", close: "'" }] }); } catch (e) { }
+  }
+  try { M.languages.register({ id: 'ini' }); } catch (e) { }
+}
+
+
+// ── Empaquetar (WSK / EXE) un proyecto cuyo programa está en otro lenguaje: el paquete lleva el diseño + el código ──
+// Python: el .wsk es un lanzador que ejecuta assets/app.py con proc(); app.py abre su ventana con el paquete spkui (incluido) y spkui.dll.
+const SPKUI_PKG = { '__init__.py': "\"\"\"spkui \u2014 ventanas de escritorio con HTML/CSS/JS desde Python (WebView nativo). Sin spkui.exe, sin servidor HTTP.\n\n    import spkui\n    def on_msg(name, data): print(name, data)\n    spkui.on_message(on_msg)\n    spkui.run(\"<h1>Hola</h1>\", title=\"Demo\", width=400, height=300)   # bloquea hasta cerrar (hilo principal)\n\nDesde la p\u00e1gina:  spkui_emit(\"clic\", {n: 1})  \u2192  on_msg(\"clic\", '{\"n\":1}')\nDesde Python:     spkui.eval(\"document.title = 'x'\")   (tambi\u00e9n desde dentro de on_msg)\n\"\"\"\nimport ctypes\nimport os, sys\n\nDEVTOOLS, FRAMELESS, ALWAYS_ON_TOP, NO_DMABUF = 1, 2, 4, 8   # NO_DMABUF: solo Linux (pantalla en blanco con algunas NVIDIA)\n\ndef _find():\n    here = os.path.dirname(os.path.abspath(__file__))\n    names = {\"win32\": [\"spkui.dll\"], \"darwin\": [\"libspkui.dylib\"]}.get(sys.platform, [\"libspkui.so\"])\n    env = os.environ.get(\"SPKUI_DLL\")\n    cands = ([env] if env else []) + [os.path.join(here, \"_lib\", n) for n in names] + \\\n            [os.path.join(here, n) for n in names] + \\\n            [os.path.join(here, \"..\", \"..\", \"..\", \"target\", \"release\", n) for n in names]   # desarrollo: cargo build\n    if sys.platform == 'win32': cands += [os.path.join(d, 'spkui.dll') for d in (r'C:\\spork', r'C:\\spork_studio')]   # instalaci\u00f3n habitual\n    cands.append(os.environ.get(\"VSPK_DLL\"))   # alias antiguo: el \u00faltimo, por si apunta a una librer\u00eda vieja\n    for c in cands:\n        if c and os.path.exists(c):\n            return c\n    raise FileNotFoundError(\"No encuentro la librer\u00eda de spkui; pon SPKUI_DLL=ruta (o instala la wheel de tu sistema)\")\n\ntry:\n    _lib = ctypes.CDLL(_find()); _err = None\nexcept FileNotFoundError as e:   # sin librer\u00eda no se pueden abrir ventanas (se avisa al llamar a run)\n    _lib = None; _err = e\nif _lib:\n    _CB = ctypes.CFUNCTYPE(None, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p)\n    _lib.spkui_version.restype = ctypes.c_char_p\n    _lib.spkui_set_message_callback.argtypes = [_CB, ctypes.c_void_p]\n    _lib.spkui_eval.argtypes = [ctypes.c_char_p]\n    _lib.spkui_run_html.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32, ctypes.c_uint32,\n                                   ctypes.c_char_p, ctypes.c_uint32]\n_keep = []   # el callback tiene que seguir vivo mientras la librer\u00eda lo pueda llamar\n\ndef _need():\n    if _lib is None: raise _err\n    return _lib\n\ndef version():\n    _need()\n    return _lib.spkui_version().decode()\n\ndef on_message(fn):\n    \"\"\"fn(nombre: str, datos: str). Se llama en el hilo del bucle de la ventana.\"\"\"\n    _need()\n    cb = _CB(lambda n, d, _u: fn(n.decode(\"utf-8\", \"replace\"), d.decode(\"utf-8\", \"replace\")))\n    _keep.append(cb)\n    _lib.spkui_set_message_callback(cb, None)\n\ndef eval(js):\n    _need()\n    return _lib.spkui_eval(js.encode(\"utf-8\"))\n\ndef close():\n    _need()\n    return _lib.spkui_close()\n\ndef run(html, title=\"spkui\", width=800, height=600, base_dir=\".\", flags=0):\n    \"\"\"Abre la ventana y NO vuelve hasta que se cierra. Llamar desde el hilo principal.\"\"\"\n    _need()\n    return _lib.spkui_run_html(html.encode(\"utf-8\"), title.encode(\"utf-8\"), width, height,\n                              base_dir.encode(\"utf-8\"), flags)\n\n", 'ui.py': "\"\"\"spkui.ui \u2014 ventanas con widgets desde Python, sin escribir HTML (misma capa que spkui_ui.h de C).\n\n    from spkui import ui\n\n    ui.window(\"Contador\", 360, 260)\n    ui.h1(\"Contador\")\n    ui.bind(\"n\", \"Valor: {}\")\n    with ui.row():\n        ui.button(\"mas\", \"+1\")\n        ui.button(\"reset\", \"Reset\", variant=\"outlined\")\n    ui.state(\"n\", 0)\n\n    n = 0\n    @ui.on(\"mas\")\n    def _():\n        global n; n += 1; ui.set(\"n\", n)\n    @ui.on(\"reset\")\n    def _():\n        global n; n = 0; ui.set(\"n\", n)\n\n    ui.run()          # bloquea hasta cerrar la ventana\n\nLos nombres de etiquetas y atributos son los de HTML (input type=range, select, progress\u2026); ver UI.md.\nForma gen\u00e9rica:  ui.tag(\"input\", id=\"freq\", type=\"range\", min=430, max=440)   \u00b7   ui.tag(\"button\", \"+1\", id=\"mas\")\nContenedores como bloque:  with ui.row(): \u2026   (tambi\u00e9n ui.col(), ui.card(), ui.div(), ui.box(\"row\", class_=\"x\"))\nPalabras reservadas de Python: usa class_ (el guion bajo final se quita).\n\nEventos: @ui.on(\"id\") \u2192 fn(valor) para sliders/inputs/selects/checkbox, fn() para botones.\n         @ui.on(\"*\") \u2192 fn(id, valor) para todos los dem\u00e1s; \"ui:ready\" = ventana construida (carga aqu\u00ed los datos).\nUn atributo mal escrito se avisa por stderr al abrir la ventana (\"[spkui-ui] warn: \u2026 \u00bfquisiste decir \"step\"?\").\n\"\"\"\nimport json\nimport math\nimport sys\nimport traceback\n\nfrom . import on_message as _on_message, eval as _eval, close as _close, run as _run\nfrom . import DEVTOOLS, FRAMELESS, ALWAYS_ON_TOP, NO_DMABUF   # noqa: F401  (se reexportan)\n\n__all__ = [\"window\", \"theme\", \"run\", \"on\", \"state\", \"set\", \"every\", \"cancel\", \"plot_data\", \"push\", \"eval\", \"close\",\n           \"div\", \"row\", \"col\", \"card\", \"box\", \"h1\", \"h2\", \"h3\", \"p\", \"span\", \"hr\", \"bind\", \"button\",\n           \"slider\", \"input\", \"checkbox\", \"select\", \"progress\", \"alert\", \"plot\", \"canvas\", \"html\", \"tag\",\n           \"DEVTOOLS\", \"FRAMELESS\", \"ALWAYS_ON_TOP\", \"NO_DMABUF\"]\n\n_MAXDEPTH = 32\n\n\nclass _Ctx:\n    def __init__(self):\n        self.title, self.w, self.h, self.flags = \"spkui\", 480, 360, 0\n        self.theme, self.primary = \"light\", \"\"\n        self.root = []            # hijos de primer nivel\n        self.stack = [self.root]  # lista donde se a\u00f1ade el siguiente hijo\n        self.state = {}\n        self.handlers = {}\n\n\n_g = _Ctx()\n\n\ndef window(title=\"spkui\", width=480, height=360, theme_=\"light\", primary=\"\", flags=0):\n    \"\"\"Empieza una ventana nueva (descarta lo anterior).\"\"\"\n    global _g\n    handlers = _g.handlers\n    _g = _Ctx()\n    _g.handlers = handlers      # los @ui.on ya registrados se conservan\n    _g.title, _g.w, _g.h, _g.flags = str(title), int(width), int(height), int(flags)\n    _g.theme, _g.primary = theme_, primary or \"\"\n\n\ndef theme(name=\"light\", primary=\"\"):\n    \"\"\"'light' | 'dark' y, opcional, color primario ('#7c3aed').\"\"\"\n    _g.theme, _g.primary = name, primary or \"\"\n\n\ndef _attrs(kw):\n    out = {}\n    for k, v in kw.items():\n        if k.endswith(\"_\") and len(k) > 1:\n            k = k[:-1]\n        if k in (\"t\", \"c\") or not k or not all(ch.isalnum() or ch in \"_-\" for ch in k):\n            print(f'[spkui-ui] atributo ignorado: nombre no v\u00e1lido \"{k}\"', file=sys.stderr)\n            continue\n        if v is None:\n            continue\n        if isinstance(v, float) and not math.isfinite(v):\n            v = 0\n        out[k] = v\n    return out\n\n\ndef _add(tag, text=None, **kw):\n    node = {\"t\": tag}\n    node.update(_attrs(kw))\n    if text is not None:\n        node[\"text\"] = str(text)\n    _g.stack[-1].append(node)\n    return node\n\n\nclass _Block:\n    \"\"\"Contenedor usable como `with ui.row():` (o sin with: ui.row() a\u00f1ade el nodo vac\u00edo).\"\"\"\n    def __init__(self, node):\n        self.node = node\n\n    def __enter__(self):\n        if len(_g.stack) >= _MAXDEPTH:\n            raise RuntimeError(\"spkui.ui: demasiados contenedores anidados\")\n        _g.stack.append(self.node[\"c\"])\n        return self\n\n    def __exit__(self, *exc):\n        _g.stack.pop()\n        return False\n\n\ndef box(tag, **attrs):\n    node = _add(tag, None, **attrs)\n    node[\"c\"] = []\n    return _Block(node)\n\n\ndef div(**attrs):  return box(\"div\", **attrs)\ndef row(**attrs):  return box(\"row\", **attrs)\ndef col(**attrs):  return box(\"col\", **attrs)\ndef card(**attrs): return box(\"card\", **attrs)\n\n\ndef tag(name, text=None, **attrs):\n    \"\"\"Forma gen\u00e9rica: cualquier etiqueta de UI.md.\"\"\"\n    return _add(name, text, **attrs)\n\n\n# texto\ndef h1(text, **kw):   return _add(\"h1\", text, **kw)\ndef h2(text, **kw):   return _add(\"h2\", text, **kw)\ndef h3(text, **kw):   return _add(\"h3\", text, **kw)\ndef p(text, **kw):    return _add(\"p\", text, **kw)\ndef span(text, **kw): return _add(\"span\", text, **kw)\ndef hr(**kw):         return _add(\"hr\", None, **kw)\n\n\ndef bind(key, fmt=\"{}\", dec=None, **kw):\n    \"\"\"Texto que lee el estado `key`; en fmt, {} es el valor.\"\"\"\n    return _add(\"p\", fmt, bind=key, dec=dec, **kw)\n\n\n# controles\ndef button(id, text, variant=None, **kw):\n    return _add(\"button\", text, id=id, variant=variant, **kw)\n\n\ndef slider(id, min, max, value=None, step=None, live=True, **kw):\n    return _add(\"input\", None, id=id, type=\"range\", min=min, max=max,\n                value=min if value is None else value, step=step, live=live, **kw)\n\n\ndef input(id, placeholder=None, value=\"\", type=\"text\", **kw):   # noqa: A001\n    return _add(\"input\", None, id=id, type=type, placeholder=placeholder, value=value, **kw)\n\n\ndef checkbox(id, text=None, checked=False, **kw):\n    return _add(\"input\", text, id=id, type=\"checkbox\", checked=checked, **kw)\n\n\ndef select(id, options, value=None, **kw):\n    \"\"\"options: \"a=Uno|b=Dos\", [\"Uno\", \"Dos\"], [(\"a\", \"Uno\"), \u2026] o {\"a\": \"Uno\", \u2026}.\"\"\"\n    if isinstance(options, dict):\n        options = options.items()\n    if not isinstance(options, str):\n        options = \"|\".join(o if isinstance(o, str) else f\"{o[0]}={o[1]}\" for o in options)\n    return _add(\"select\", None, id=id, options=options, value=value, **kw)\n\n\ndef progress(bind, min=0, max=100, **kw):\n    return _add(\"progress\", None, bind=bind, min=min, max=max, **kw)\n\n\ndef alert(text, variant=None, **kw):\n    return _add(\"alert\", text, variant=variant, **kw)\n\n\ndef plot(id, height=160, ymin=0, ymax=0, points=512, **kw):\n    \"\"\"Gr\u00e1fica de l\u00edneas; ymin == ymax \u2192 autoescala.\"\"\"\n    return _add(\"plot\", None, id=id, height=height, ymin=ymin, ymax=ymax, points=points, **kw)\n\n\ndef canvas(id, width=300, height=150, **kw):\n    return _add(\"canvas\", None, id=id, width=width, height=height, **kw)\n\n\ndef html(code, **kw):\n    \"\"\"Escape: HTML propio, tal cual.\"\"\"\n    return _add(\"html\", None, html=code, **kw)\n\n\ndef state(key, value):\n    \"\"\"Estado inicial que no es de ning\u00fan widget.\"\"\"\n    _g.state[str(key)] = value\n\n\n# eventos\ndef on(id, fn=None):\n    \"\"\"ui.on(\"freq\", fn)  \u00b7  @ui.on(\"freq\")  \u00b7  @ui.on(\"*\") para todos los eventos sin manejador propio.\"\"\"\n    def reg(f):\n        _g.handlers[id] = f\n        return f\n    return reg(fn) if fn is not None else reg\n\n\ndef _call(f, args):\n    try:\n        f(*args)\n    except Exception:\n        traceback.print_exc()\n\n\ndef _dispatch(name, data):\n    if name.startswith(\"ui:\") and name != \"ui:ready\":\n        try:\n            m = json.loads(data).get(\"v\", \"\")\n        except ValueError:\n            m = data\n        print(f\"[spkui-ui] {name[3:]}: {m}\", file=sys.stderr)\n        return\n    try:\n        v = json.loads(data) if data else {}\n    except ValueError:\n        v = {}\n    has_v = isinstance(v, dict) and \"v\" in v\n    val = v[\"v\"] if has_v else None\n    f = _g.handlers.get(name)\n    if f is not None:\n        _call(f, (val,) if has_v else ())\n    elif \"*\" in _g.handlers:\n        _call(_g.handlers[\"*\"], (name, val))\n\n\n# ejecuci\u00f3n\ndef _json(obj):\n    s = json.dumps(obj, ensure_ascii=True, separators=(\",\", \":\"), allow_nan=False)\n    return s.replace(\"<\", \"\\\\u003c\").replace(\">\", \"\\\\u003e\").replace(\"&\", \"\\\\u0026\")\n\n\ndef page():\n    \"\"\"El HTML de la ventana (para depurar). Necesita ui.js junto a la p\u00e1gina o servido por la DLL.\"\"\"\n    tree = {\"theme\": _g.theme, \"primary\": _g.primary, \"state\": _g.state, \"c\": _g.root}\n    return (\"<!doctype html><meta charset=utf-8><meta name=viewport content=\\\"width=device-width,initial-scale=1\\\">\"\n            \"<link rel=stylesheet href=\\\"spork.min.css\\\"><body><div id=app></div>\"\n            \"<script src=\\\"spork.min.js\\\"></script><script src=\\\"ui.js\\\"></script>\"\n            \"<script>Ui.build(\" + _json(tree) + \");</script>\")\n\n\ndef run(base_dir=\".\"):\n    \"\"\"Arma la p\u00e1gina y abre la ventana (hilo principal; bloquea hasta cerrarla). Devuelve el c\u00f3digo de salida.\"\"\"\n    _on_message(_dispatch)\n    return _run(page(), title=_g.title, width=_g.w, height=_g.h, base_dir=base_dir, flags=_g.flags)\n\n\n# cambios en la ventana abierta (desde un manejador o desde otro hilo)\ndef eval(js):   # noqa: A001\n    return _eval(js)\n\n\ndef close():\n    return _close()\n\n\ndef set(key, value):   # noqa: A001\n    if isinstance(value, float) and not math.isfinite(value):\n        value = 0\n    return _eval(f\"Ui.set({json.dumps(str(key))},{json.dumps(value)})\")\n\n\ndef _plot_call(fn, id, data):\n    vals = [0 if (isinstance(v, float) and not math.isfinite(v)) else v for v in data]\n    return _eval(f\"Ui.{fn}({json.dumps(str(id))},{json.dumps(vals)})\")\n\n\ndef every(name, ms):\n    \"\"\"Temporizador en la p\u00e1gina: cada `ms` llega el evento `name` (sin datos) a @ui.on(name).\"\"\"\n    return _eval(f\"Ui.every({json.dumps(str(name))},{int(ms)})\")\n\n\ndef cancel(name):\n    return _eval(f\"Ui.cancel({json.dumps(str(name))})\")\n\n\ndef plot_data(id, data):\n    \"\"\"Sustituye los datos de una gr\u00e1fica.\"\"\"\n    return _plot_call(\"plot\", id, data)\n\n\ndef push(id, data):\n    \"\"\"A\u00f1ade un valor o una lista a una gr\u00e1fica (se desplaza).\"\"\"\n    return _plot_call(\"push\", id, [data] if isinstance(data, (int, float)) else data)\n" };   // copia del paquete spkui de Python (usa spkui.dll: C:\\spork, SPKUI_DLL o junto al programa)
+(() => {
+  const dirOf = f => f.slice(0, f.lastIndexOf('/') + 1), stemOf = f => f.slice(f.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
+  S.packLang = async function (t) {
+    const spk = S.active, main = S.mainOf ? S.mainOf(spk) : '';
+    if (!main) return 'fallthrough';
+    const x = ext(main);
+    if (!['py', 'php', 'js', 'ts', 'mjs', 'jl'].includes(x)) { out('⚠ El empaquetado de ' + x + ' todavía no incluye el código: se empaqueta solo el diseño', 'w'); return 'fallthrough'; }
+    const dir = dirOf(spk), base = stemOf(main);
+    // spork pack app.py: mete app.py + *_ui.py + assets/ + paquete spkui + run.json; al abrir el .wsk/.exe ejecuta Python (que usa spkui.dll)
+    const args = ['pack', main].concat(t === 'exe' ? ['--exe'] : []);
+    out('▶ spork ' + args.join(' '), 'i'); status('Empaquetando…');
+    try {
+      const r = await _call('run', { args }, 3600000);
+      if (r && r.ok === false) { out('✘ ' + (r.error || 'el servidor no pudo lanzarlo'), 'e'); return 'done'; }
+      if (r && r.log) await pollRun(r.log);
+      out('✔ ' + dir + base + '.' + (t === 'exe' ? 'exe' : 'wsk') + ' (abre la app de ' + x.toUpperCase() + ' con spkui.dll)', 'k'); status('Paquete listo'); loadList();
+    } catch (e) { out('✘ ' + e.message, 'e'); }
+    return 'done';
+  };
+  const _t = treeOf; treeOf = function (files) { return _t.call(this, files.filter(f => !/(^|\/)_wsk\//.test(f))); };
 })();

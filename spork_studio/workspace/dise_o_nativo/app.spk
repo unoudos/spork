@@ -1,0 +1,14 @@
+# @title "dise_o_nativo"
+# @color "#6200ee"
+# @windowW 390
+# @windowH 350
+
+import "web"
+
+app "dise_o_nativo" {
+  page Home "/" {
+    col { 
+      h1 "Título" { style:"width:218px" }
+    }
+  }
+}

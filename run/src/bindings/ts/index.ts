@@ -30,6 +30,4 @@ export const close = (): number => impl.close();
 /** Abre la ventana y NO vuelve hasta que se cierra. Devuelve 0 si fue bien. */
 export const run = (html: string, o: RunOptions = {}): number => impl.run(html, o);
 
-/** Abre un .htv / .spk / .wsk (con sus cabeceras title/width/height) y NO vuelve hasta que se cierra. */
-
 export default { version, onMessage, evalJs, eval: evalJs, close, run, DEVTOOLS, FRAMELESS, ALWAYS_ON_TOP, NO_DMABUF };

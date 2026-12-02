@@ -8,8 +8,8 @@ call bun scripts\build-core.mjs || goto :fin
 
 echo.
 echo === copiando ===
-rem spkui (webcompile.rs lo incrusta con include_str!)
-call :cp "%S%\sporkc.core.js" "%R%\spkui\src\web\"
+rem run (src\webcompile.rs lo incrusta con include_str!)
+call :cp "%S%\sporkc.core.js" "%R%\run\src\web\"
 
 rem spkui Android
 call :cp "%S%\sporkc.core.js" "%R%\spkui-android\app\src\main\assets\spork\"
@@ -29,9 +29,19 @@ popd
 if not "%E%"=="0" (echo ERROR compilando spkui & goto :fin)
 
 echo.
-echo === copiando spkui a C:\spork ===
+echo === run (cargo build --release) ===
+pushd "%R%\run"
+call cargo build --release
+set E=%errorlevel%
+popd
+if not "%E%"=="0" (echo ERROR compilando run & goto :fin)
+
+echo.
+echo === copiando a C:\spork ===
 call :cp "%R%\spkui\target\release\spkui.dll" "C:\spork\"
-call :cp "%R%\spkui\target\release\spkui.exe" "C:\spork\"
+call :cp "%R%\run\target\release\spork.exe"   "C:\spork\"
+call :cp "%R%\run\target\release\sporkw.exe"  "C:\spork\"
+if exist "C:\spork\spkui.exe" (del /q "C:\spork\spkui.exe" && echo   spkui.exe obsoleto borrado)
 
 echo.
 echo === spkui Android (gradlew assembleDebug) ===
