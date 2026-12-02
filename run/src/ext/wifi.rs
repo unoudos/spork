@@ -2,6 +2,7 @@
 //   Windows: `netsh wlan show networks mode=bssid`   (las etiquetas cambian con el idioma: se lee por posición)
 //   Linux:   `nmcli -t -f SSID,BSSID,SIGNAL,CHAN,FREQ,SECURITY dev wifi list`
 // Solo usa std: el parser se puede probar sin compilar el resto de spkui.
+#![allow(dead_code)]   // parte del código solo se usa en algunas plataformas
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Net {

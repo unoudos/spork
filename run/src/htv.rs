@@ -48,6 +48,7 @@
 //  # Escritorio (.whtv — fullscreen+frameless automáticos):
 //  title: SporkOS
 //  # El resto del archivo es HTML/Spork del escritorio
+#![allow(dead_code)]   // parte del código solo se usa en algunas plataformas
 
 pub struct HtvConfig {
     pub title:         String,
