@@ -28,7 +28,7 @@ export function checkFile(file: string): { file: string; ok: boolean; native: bo
   const items: Item[] = [];
   for (const d of r.diag ?? []) items.push({ kind: 'error', line: d.line, msg: d.msg, hint: hint(d.msg) });
   const errLines = new Set(items.map(i => i.line));
-  for (const l of r.anyLines ?? []) if (!errLines.has(l)) items.push({ kind: 'any', line: l, msg: 'usa Any/SporkValue (valor dinámico)' });
+  for (const a of r.anyReasons ?? []) if (!errLines.has(a.line)) items.push({ kind: 'any', line: a.line, msg: 'usa Any: ' + a.why.join('; ') });
   items.sort((a, b) => a.line - b.line);
   const fixedBySplit = r.errors.length === 0 && items.some(i => i.kind === 'error');
   return { file: abs, ok: r.errors.length === 0 && items.every(i => i.kind !== 'any'), native: r.errors.length === 0, items, fixedBySplit };
@@ -48,6 +48,11 @@ export function checkCmd(files: string[], flags: string[]): number {
     if (res.fixedBySplit) console.log(`✔ ${name}: tipado completo — el compilador separa solo variables que cambian de tipo (opcional: renómbralas)`);
     else if (!res.native) { console.log(`✖ ${name}: NO se puede tipar entero → el compilador usará el camino clásico (Any/SporkValue, más lento)`); bad++; }
     else console.log(`⚠ ${name}: tipado, pero con valores dinámicos (Any)`);
+    if (res.items.some(i => i.kind === 'any')) {   // resumen por motivo: dónde está el grueso de los Any
+      const cnt = new Map<string, number>();
+      for (const i of res.items) if (i.kind === 'any') for (const w of i.msg.replace(/^usa Any: /, '').split('; ')) { const k = w.replace(/'[^']*'/g, "'…'").replace(/: .*$/, ''); cnt.set(k, (cnt.get(k) ?? 0) + 1); }
+      console.log('  Resumen de Any por motivo: ' + [...cnt.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n}× ${k}`).join(' | '));
+    }
     for (const i of res.items) {
       console.log(`  ${i.kind === 'error' ? '✖' : '⚠'} ${name}:${i.line || '?'}  ${i.msg}`);
       if (i.hint) console.log(`      → ${i.hint}`);

@@ -393,7 +393,7 @@ export function checkTypes(body: any[], opts?: { typed?: boolean }): CheckResult
       if (p.typeName || p.splat || p.kwargs) return;
       if (concrete(paramTy(f, i))) return;
       const called = callArgs.has(name);
-      if (TYPED_MODE && called) return;   // # TYPED: true — rs_typed genera una copia de la función por cada combinación de tipos de las llamadas
+      if (TYPED_MODE) return;   // # TYPED: true — rs_typed genera una copia por combinación de tipos; sin llamadas visibles (callbacks ev_* que llama otro módulo) los parámetros van como Any   // # TYPED: true — rs_typed genera una copia de la función por cada combinación de tipos de las llamadas
       report('untyped-param', `No se puede deducir el tipo del parámetro '${p.name}' de ${name}()`, f.line,
         `${called ? 'Las llamadas no lo determinan' : 'Nadie llama a la función'} y el cuerpo tampoco. Anótalo: ${p.name}: int  (o str, [int], un struct…).`);
     });

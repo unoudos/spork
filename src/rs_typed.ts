@@ -1,14 +1,14 @@
 import { LM, markLine } from './errmap';
 // rs_typed.ts — Spork -> Rust tipado. Lo que no se puede tipar se trata como `Any` (Any) y usa el prelude/runtime.
 import { RUST_PRELUDE_MAP, anyMethodCall } from './emitter_rs';
-import { trySplit, isFnNode, type Hit } from './retype_split';
-type T = { k: 'int' | 'big' | 'float' | 'str' | 'bool' | 'unit' } | { k: 'struct', n: string } | { k: 'vec', el: T | null } | { k: 'tuple', els: T[] } | { k: 'opt', el: T | null } | { k: 'lam', node: any, id: number, caps?: { name: string, t: T }[] } | { k: 'any' };
+import { trySplit, splitLoopVars, isFnNode, type Hit } from './retype_split';
+type T = { k: 'int' | 'big' | 'float' | 'str' | 'bool' | 'unit' } | { k: 'struct', n: string } | { k: 'vec', el: T | null } | { k: 'tuple', els: T[] } | { k: 'opt', el: T | null } | { k: 'lam', node: any, id: number, caps?: { name: string, t: T }[] } | { k: 'any' } | { k: 'tarr', e: 'f32' | 'f64' | 'u8' };
 const AN: T = { k: 'any' };
 const I: T = { k: 'int' }, B: T = { k: 'big' }, F: T = { k: 'float' }, S: T = { k: 'str' }, BO: T = { k: 'bool' }, U: T = { k: 'unit' };
 const rank = (t: T) => t.k === 'int' ? 1 : t.k === 'big' ? 2 : t.k === 'float' ? 3 : 0;
 const num = (t: T) => rank(t) > 0;
 let WIDE = false;
-const rt = (t: T | null): string => !t ? '()' : t.k === 'int' ? 'i64' : t.k === 'big' ? (WIDE ? 'I256' : 'i128') : t.k === 'float' ? 'f64' : t.k === 'str' ? 'String' : t.k === 'bool' ? 'bool' : t.k === 'unit' ? '()' : t.k === 'any' ? 'Any' : t.k === 'struct' ? t.n : t.k === 'tuple' ? `(${t.els.map(rt).join(', ')}${t.els.length === 1 ? ',' : ''})` : t.k === 'opt' ? `Option<${rt(t.el)}>` : t.k === 'lam' ? `lam${t.id}` : `Vec<${rt(t.el)}>`;
+const rt = (t: T | null): string => !t ? '()' : t.k === 'int' ? 'i64' : t.k === 'big' ? (WIDE ? 'I256' : 'i128') : t.k === 'float' ? 'f64' : t.k === 'str' ? 'String' : t.k === 'bool' ? 'bool' : t.k === 'unit' ? '()' : t.k === 'any' ? 'Any' : t.k === 'struct' ? t.n : t.k === 'tuple' ? `(${t.els.map(rt).join(', ')}${t.els.length === 1 ? ',' : ''})` : t.k === 'opt' ? `Option<${rt(t.el)}>` : t.k === 'lam' ? `lam${t.id}` : t.k === 'tarr' ? `std::rc::Rc<std::cell::RefCell<Vec<${t.e === 'u8' ? 'u8' : t.e}>>>` : `Vec<${rt(t.el)}>`;
 /** Conflictos de tipo en `x = ...` detectados por setV (ids de nodo): los usa emitTyped para reintentar con la variable partida (x_v1). */
 let CONFLICT: string | null = null;
 const CANDS = new Set<number>();
@@ -215,6 +215,7 @@ function prep(ast0: any): any {
       case 'FunctionDef': n.name = sn(n.name); n.params?.forEach((p: any) => { p.name = sn(p.name); p.typeName = mapT(p.typeName); }); break;
       case 'Identifier': case 'CellGet': case 'CellSet': n.name = sn(n.name); break;
       case 'LocalVar': case 'Assign': case 'CompoundAssign': n.name = sn(n.name); break;
+      case 'GlobalDecl': if (Array.isArray(n.vars)) n.vars = n.vars.map((v: string) => sn(v)); break;   // `global a, b` también se renombra, igual que sus usos
       case 'TypedAssign': n.name = sn(n.name); n.typeName = mapT(n.typeName); break;
       case 'ForLoop': n.var = sn(n.var); break;
       case 'DestructureAssign': n.names = n.names.map(sn); break;
@@ -232,10 +233,11 @@ function prep(ast0: any): any {
   return ast;
 }
 
-type TypedOut = { code: string, errors: string[], warnings: string[], requiredCrates: string[], diag?: { msg: string, line: number }[], anyLines?: number[] };
+type TypedOut = { code: string, errors: string[], warnings: string[], requiredCrates: string[], diag?: { msg: string, line: number }[], anyLines?: number[], anyReasons?: { line: number, why: string[] }[] };
 // Diagnóstico (spork check): línea del statement que se está emitiendo, errores con línea y líneas donde se usa Any/SporkValue
-let CURLINE = 0; let DIAG: { msg: string, line: number }[] = []; let ANYL = new Set<number>();
-const anyAt = () => { if (CURLINE) ANYL.add(CURLINE); };
+let CURLINE = 0; let DIAG: { msg: string, line: number }[] = []; let ANYL = new Map<number, Set<string>>();
+// why = motivo por el que cae a Any (lo muestra `spork check`)
+const anyAt = (why = 'valor dinámico') => { if (CURLINE) { let m = ANYL.get(CURLINE); if (!m) ANYL.set(CURLINE, m = new Set()); m.add(why); } };
 
 /**
  * Variable que cambia de tipo en línea recta con valores NO literales (`x = n + 2` … `x = "hola"`, `x = f()` …):
@@ -266,15 +268,42 @@ function splitConflicts(root: any, ids: Set<number>, wanted: Set<number>): numbe
   return applied;
 }
 
+/** Quita del programa las funciones inalcanzables desde el código de nivel superior (por nombre: llamada, valor o texto «"nombre"»).
+ *  Solo para el binario nativo; el camino wasm exporta todo y no pasa por aquí. */
+function dropDeadFns(ast: any): void {
+  const fns = new Map<string, any>();
+  for (const st of ast.body) if (st.type === 'FunctionDef' && typeof st.name === 'string') fns.set(st.name, st);
+  if (!fns.size) return;
+  const refs = (n: any, out: Set<string>): void => {
+    if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(q => refs(q, out)); return; }
+    if (typeof n.name === 'string' && (n.type === 'Call' || n.type === 'Identifier' || n.type === 'CellGet')) out.add(n.name);
+    if (n.type === 'Literal' && typeof n.value === 'string') { const m = /^["'](\w+)["']$/.exec(n.value); if (m) out.add(m[1]); }
+    for (const k of Object.keys(n)) if (k !== 'line') refs(n[k], out);
+  };
+  const seen = new Set<string>(), queue: string[] = [];
+  const top = new Set<string>(); for (const st of ast.body) if (st.type !== 'FunctionDef') refs(st, top);
+  for (const nm of top) if (fns.has(nm) && !seen.has(nm)) { seen.add(nm); queue.push(nm); }
+  while (queue.length) { const f = fns.get(queue.pop()!)!; const r = new Set<string>(); refs(f.body, r); for (const q of f.params ?? []) refs(q.defaultValue, r); for (const nm of r) if (fns.has(nm) && !seen.has(nm)) { seen.add(nm); queue.push(nm); } }
+  ast.body = ast.body.filter((st: any) => st.type !== 'FunctionDef' || seen.has(st.name) || st.name === 'main');
+}
+
 export function emitTyped(ast0: any, opts?: { wasm?: boolean }): TypedOut {
   if (opts?.wasm) return emitTyped1(ast0, opts);
   normAsync(ast0);
   const work = JSON.parse(JSON.stringify(ast0));
   let nid = 0; const tag = (n: any): void => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(tag); return; } if (n.type === 'Assign' || n.type === 'LocalVar') n.__id = nid++; for (const k of Object.keys(n)) if (k !== 'line') tag(n[k]); };
   tag(work.body);
+  dropDeadFns(work);   // binario nativo: una función que nadie referencia (API para la página, p. ej. dec_forzar(m)) no se compila ni contamina los tipos con sus parámetros sin tipo
   const first = emitTyped1(work, opts);
-  if (!first.errors.some(e => /cambia de tipo/.test(e)) || CANDS.size === 0) return first;
-  let cur = first, cands = new Set(CANDS);
+  if (!first.errors.some(e => /cambia de tipo/.test(e))) return first;
+  let cur = first;
+  if (splitLoopVars(work)) {   // variable de bucle reutilizada como otra cosa fuera del bucle (for c in … / c = …)
+    cur = emitTyped1(work, opts);
+    if (cur.errors.length === 0) return cur;
+    if (!cur.errors.some(e => /cambia de tipo/.test(e))) return cur.errors.length < first.errors.length ? cur : first;
+  }
+  if (CANDS.size === 0) return cur.errors.length < first.errors.length ? cur : first;
+  let cands = new Set(CANDS);
   for (let round = 0; round < 6; round++) {
     if (!splitConflicts(work, cands, new Set<number>())) return first;
     cur = emitTyped1(work, opts);
@@ -286,7 +315,7 @@ export function emitTyped(ast0: any, opts?: { wasm?: boolean }): TypedOut {
 }
 
 function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
-  CURLINE = 0; DIAG = []; ANYL = new Set<number>();
+  CURLINE = 0; DIAG = []; ANYL = new Map<number, Set<string>>();
   WIDE = false;
   const ast = prep(ast0);
   const wasmFns: { name: string, orig: string, ps: { name: string, ty: string }[], ret: string | null }[] = [];
@@ -311,7 +340,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
   const fnParams = new Map<string, T[]>();
   const vt = new Map<string, T>();            // fn::var -> tipo (persistente entre iteraciones)
   const anonFields = new Map<string, T[]>();
-  let changed = false; let usesRand = false, usesInput = false, usesRng = false, usesMemo = false, usesNow = false, usesRange = false, usesXml = false, usesHttp = false, usesPanic = false;
+  let changed = false; let usesRand = false, usesInput = false, usesRng = false, usesRngF = false, usesMemo = false, usesNow = false, usesRange = false, usesXml = false, usesHttp = false, usesPanic = false;
   let fnOut = new Map<string, string>();
   let scope = '';
   let declared: Set<string>[] = [];
@@ -327,6 +356,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
   const ftype = (n: string): T => {
     if (n === 'float' || n === 'f64' || n === 'f32') return F; if (n === 'int' || /^[iu](8|16|32|64)$|^[iu]size$/.test(n)) return I; if (n === 'bigint' || n === 'i128' || n === 'u128') return B;
     if (n === 'float_array') return { k: 'vec', el: F };
+    { const tn = n.toLowerCase().replace(/_/g, ''); if (tn === 'float32array') return { k: 'tarr', e: 'f32' }; if (tn === 'float64array') return { k: 'tarr', e: 'f64' }; if (tn === 'uint8clampedarray') return { k: 'tarr', e: 'u8' }; }
     if (n === 'str' || n === 'string') return S; if (n === 'bool') return BO;
     if (n === 'array') return { k: 'vec', el: null };
     const m = /^(?:array<(.+)>|\[(.+)\])$/.exec(n); if (m) return { k: 'vec', el: ftype((m[1] || m[2]).trim()) };
@@ -334,12 +364,17 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
   };
   const retT = new Map<string, T>();
   const isNullLit = (x: any) => x?.type === 'Literal' && (x.value === 'null' || x.value === 'nil');
+  // Estrechamiento de nil: `x != nil ? x[i] : 0` / `if x != nil and … { x[i] }` — dentro de la rama, `x` (Option<T>) se lee como T.
+  const NARROW = new Set<string>();
+  const nilTests = (t: any, out: string[] = []): string[] => { if (t?.type === 'BinaryOp') { if ((t.op === 'and' || t.op === '&&')) { nilTests(t.left, out); nilTests(t.right, out); } else if (t.op === '!=' && t.left?.type === 'Identifier' && isNullLit(t.right)) out.push(t.left.name); else if (t.op === '!=' && t.right?.type === 'Identifier' && isNullLit(t.left)) out.push(t.right.name); } return out; };
+  const withN = <R,>(test: any, f: () => R): R => { const ns = nilTests(test).filter(x => !NARROW.has(x)); ns.forEach(x => NARROW.add(x)); try { return f(); } finally { ns.forEach(x => NARROW.delete(x)); } };
   const lamIds = new Map<any, number>();
   const instOf = new Map<string, any>();
+  const argU = new Map<string, T>();   // parámetro que recibe `nil` en una llamada y un array tipado en otra → Option<tarr> en todas (una sola instancia)
   const argKinds = new Map<string, string[]>();
   const anon = new Map<string, string>();
   const hoists = new Map<string, Set<string>>();
-  const copyT = (t: T | null): boolean => !t ? true : t.k === 'str' || t.k === 'vec' || t.k === 'any' ? false : t.k === 'tuple' ? t.els.every(copyT) : t.k === 'opt' ? copyT(t.el) : t.k === 'struct' ? (structs.get(t.n) ?? []).every(f => copyT(f.t)) : true;
+  const copyT = (t: T | null): boolean => !t ? true : t.k === 'str' || t.k === 'vec' || t.k === 'any' || t.k === 'tarr' ? false : t.k === 'tuple' ? t.els.every(copyT) : t.k === 'opt' ? copyT(t.el) : t.k === 'struct' ? (structs.get(t.n) ?? []).every(f => copyT(f.t)) : true;
   const sliceParams = new Set<string>();
   const val = (n: any, r: { t: T, c: string }) => !copyT(r.t) && ['Identifier', 'PropAccess', 'IndexAccess'].includes(n.type) ? (n.type === 'Identifier' && sliceParams.has(scope + '::' + n.name) ? `${r.c}.to_vec()` : `${r.c}.clone()`) : r.c;
   for (const s of ast.body) {
@@ -387,6 +422,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
   {
     const top = new Set<string>();
     for (const st of ast.body) if (['LocalVar', 'Assign', 'TypedAssign'].includes(st.type) && typeof st.name === 'string' && !(st.value?.type === 'Lambda')) top.add(st.name);
+    for (const st of ast.body) if (st.type === 'GlobalDecl') for (const v of st.vars ?? []) top.add(v);   // `global a, b`: declaradas sin valor inicial
     for (const f of ast.body) {
       if (f.type !== 'FunctionDef') continue;
       const own = new Set<string>((f.params ?? []).map((q: any) => q.name)), used = new Set<string>();
@@ -402,6 +438,43 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
       };
       w(f.body);
       for (const u of used) if (top.has(u) && !own.has(u) && !fnDefs.has(u)) globalNames.add(u);
+    }
+  }
+  /** globals de tipo array / struct opcional que se pueden tipar: solo se leen enteros, se les hace push o se reasignan completos
+   *  (cualquier otra mutación in situ — g[i] = x, g.f = x, g.pop … — o pasarlos a una función propia los deja como Any). */
+  const safeGlobals = new Set<string>();
+  {
+    const SAFE_M = new Set(['push', 'append', 'slice', 'length', 'size', 'len', 'first', 'last', 'each', 'map', 'select', 'filter', 'join', 'sort', 'sort_by', 'reverse', 'include?', 'any?', 'all?']);
+    const bad = new Set<string>();
+    const rootId = (x: any): string | null => { while (x && (x.type === 'IndexAccess' || x.type === 'PropAccess')) x = x.object; return x?.type === 'Identifier' ? x.name : null; };
+    const w = (n: any): void => {
+      if (!n || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach(w);
+      if (n.type === 'PropAssign' || n.type === 'IndexAssign') { const r = rootId(n.object); if (r) bad.add(r); }
+      if (n.type === 'Call' && n.isMethod) { const r = rootId(n.object); if (r && !(n.object?.type === 'Identifier' && SAFE_M.has(n.name))) bad.add(r); }
+      if (n.type === 'Call' && !n.isMethod && fnDefs.has(n.name)) for (const a of n.args ?? []) { const r = rootId(a?.type === 'Spread' ? a.argument : a); if (r) bad.add(r); }
+      for (const k in n) if (k !== '__sl') w(n[k]);
+    };
+    w(ast.body);
+    for (const g of globalNames) if (!bad.has(g)) safeGlobals.add(g);
+  }
+  /** hashes con claves literales que se meten (push / [ … ]) en el MISMO array y no comparten claves exactas: un solo struct con la unión de claves
+   *  (las que faltan en cada literal toman el valor por defecto de su tipo). Sin esto el array acaba como Any. */
+  {
+    const groups = new Map<string, any[]>();
+    const keysOf = (h: any): string[] | null => { if (h?.type !== 'HashLiteral' || h.isKwargs) return null; const ks = (h.pairs ?? []).map(([k]: any[]) => k.type === 'Identifier' ? k.name : k.type === 'Literal' && /^["']/.test(String(k.value)) ? String(k.value).slice(1, -1) : null); return ks.length && ks.every((k: any) => k && /^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) ? ks : null; };
+    const add = (g: string, h: any) => { if (keysOf(h)) { const l = groups.get(g) ?? []; l.push(h); groups.set(g, l); } };
+    const w = (n: any): void => {
+      if (!n || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach(w);
+      if (n.type === 'Call' && n.isMethod && (n.name === 'push' || n.name === 'append') && n.object?.type === 'Identifier' && n.args?.length === 1) add(n.object.name, n.args[0]);
+      if ((n.type === 'Assign' || n.type === 'LocalVar') && typeof n.name === 'string' && n.value?.type === 'ArrayLiteral') for (const e of n.value.elements ?? []) add(n.name, e);
+      for (const k in n) if (k !== '__sl') w(n[k]);
+    };
+    w(ast.body);
+    for (const l of groups.values()) {
+      const sigs = new Set(l.map(h => keysOf(h)!.join(',')));
+      if (sigs.size < 2) continue;
+      const u: string[] = []; for (const h of l) for (const k of keysOf(h)!) if (!u.includes(k)) u.push(k);
+      for (const h of l) h.__union = u;
     }
   }
   const isGlobal = (n: string) => globalNames.has(n) && (scope === '$main' || !vt.has(scope + '::' + n));
@@ -450,7 +523,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
   const getV = (n: string) => vt.get(isGlobal(n) ? '$main::' + n : scope + '::' + n);
   const setV = (n: string, t: T) => {
     const gk = isGlobal(n) ? '$main::' + n : scope + '::' + n;
-    if (globalNames.has(n) && gk.startsWith('$main::') && (t.k === 'vec' || t.k === 'struct' || t.k === 'tuple' || t.k === 'opt')) t = AN;
+    if (globalNames.has(n) && gk.startsWith('$main::') && (t.k === 'vec' || t.k === 'struct' || t.k === 'tuple' || (t.k === 'opt' && !(t.el === null || t.el.k === 'tarr'))) && !(safeGlobals.has(n) && (t.k === 'vec' || (t.k === 'opt' && t.el && (t.el.k === 'struct' || t.el.k === 'vec'))))) t = AN;
     const old = getV(n);
     if (!old) { vt.set(gk, t); changed = true; return t; }
     if (old.k === 'lam' || t.k === 'lam') { vt.set(gk, t); return t; }
@@ -469,8 +542,9 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
   };
   const conv = (c: string, from: T, to: T): string => {
     if (to.k === 'any' && from.k !== 'any') return toAny(c, from);
+    if (from.k === 'any' && to.k === 'tarr') { err('valor Any usado como array tipado (se copiaría y perdería el alias): usa el camino clásico'); return c; }
     if (from.k === 'any' && to.k !== 'any') {
-      usesAny = true; anyAt();
+      usesAny = true; anyAt(`valor Any usado como ${to.k} (el tipo no se dedujo)`);
       if (to.k === 'bool') return `spork_truthy(&${c})`;
       if (to.k === 'float') return `spork_to_num(&${c})`;
       if (to.k === 'int') return `(spork_to_num(&${c}) as i64)`;
@@ -480,7 +554,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
       if (from.k === 'opt') return from.el === null ? 'None' : c;
       return to.el ? `Some(${conv(c, from, to.el)})` : `Some(${c})`;
     }
-    if (from.k === 'vec' && to.k === 'vec' && from.el && to.el && !same(from.el, to.el) && (to.el.k === 'opt' || (num(from.el) && num(to.el))))
+    if (from.k === 'vec' && to.k === 'vec' && from.el && to.el && !same(from.el, to.el) && (to.el.k === 'opt' || to.el.k === 'any' || (num(from.el) && num(to.el))))
       return `${recvF(c)}.iter().cloned().map(|e| ${unp(conv('e', from.el, to.el))}).collect::<Vec<${rt(to.el)}>>()`;
     if (num(from) && num(to) && !same(from, to)) {
       const m = /^(-?\d+)_i(?:64|128)$/.exec(c);
@@ -515,7 +589,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
   let usesAny = false;
   const placeC = (c: string) => /^[A-Za-z_][\w]*(\.[\w]+|\[[^\]]*\])*$/.test(c);
   const toAny = (c: string, t: T): string => {
-    usesAny = true; anyAt();
+    usesAny = true; anyAt(`conversión ${rt(t)} → Any`);
     const cl = (x: string) => placeC(x) ? `${x}.clone()` : x;
     switch (t.k) {
       case 'any': return cl(c);
@@ -529,10 +603,11 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
       case 'vec': if (!t.el) return 'Any::Array(Rc::new(RefCell::new(Vec::new())))'; return `Any::Array(Rc::new(RefCell::new(${recvF(c)}.iter().map(|e| ${t.el ? toAny(['int','float','bool','big'].includes(t.el.k) ? '(*e)' : 'e', t.el) : 'Any::Nil'}).collect::<Vec<Any>>())))`;
       case 'opt': if (!t.el) return 'Any::Nil'; return `match ${cl(c)} { Some(v) => ${t.el ? toAny('v', t.el) : 'Any::Nil'}, None => Any::Nil }`;
       case 'tuple': { const tt = t as any; return `{ let __t = ${placeC(c) ? c + '.clone()' : c}; Any::Array(Rc::new(RefCell::new(vec![${tt.els.map((e: T, i: number) => toAny(`__t.${i}`, e)).join(', ')}]))) }`; }
+      case 'tarr': return `{ let __t = ${unp(c)}.clone(); let __v: Vec<Any> = __t.borrow().iter().map(|__x| Any::Num(*__x as f64)).collect(); Any::Array(Rc::new(RefCell::new(__v))) }`;   // copia: el código dinámico ve los valores, no comparte el buffer
       default: err(`valor ${rt(t)} no convertible a Any`); return 'Any::Nil';
     }
   };
-  const anyR = (c: string): R => { usesAny = true; anyAt(); return { t: AN, c }; };
+  const anyR = (c: string): R => { usesAny = true; anyAt(`operación dinámica: ${(c.match(/^[A-Za-z_][\w:]*/)?.[0]) ?? c.slice(0, 24)}`); return { t: AN, c }; };
   const argA = (r: R) => `&${toAny(r.c, r.t)}`;
   const litText = (v: string) => (v[0] === "'" ? v.slice(1, -1).replace(/\\'/g, "'").replace(/"/g, '\\"') : v.slice(1, -1)).replace(/\{/g, '{{').replace(/\}/g, '}}');
   /** plantilla + argumentos de un valor a imprimir: textos literales y concatenaciones se funden en la plantilla */
@@ -579,6 +654,8 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
         if (n.name === '_') { const t0 = getV('_'); if (t0) { usedV.add(kv('_')); return { t: t0, c: '__u' }; } }
         if (n.name === '__main__' && !getV('__main__')) return { t: BO, c: 'true' };
         if (n.name === 'PI' && !getV('PI')) return { t: F, c: 'std::f64::consts::PI' };
+        if ((n.name === 'NAN' || n.name === 'NaN') && !getV(n.name) && !fnDefs.has(n.name)) return { t: F, c: 'f64::NAN' };
+        if ((n.name === 'INFINITY' || n.name === 'Infinity' || n.name === 'INF') && !getV(n.name) && !fnDefs.has(n.name)) return { t: F, c: 'f64::INFINITY' };
         if (n.name === 'E' && !getV('E') && !fnDefs.has('E')) return { t: F, c: 'std::f64::consts::E' };
         if (n.name === 'TAU' && !getV('TAU') && !fnDefs.has('TAU')) return { t: F, c: 'std::f64::consts::TAU' };
         if (!getV(n.name) && fnDefs.has(n.name)) {
@@ -588,6 +665,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
           const synth = { type: 'Lambda', params: ps, body: [{ type: 'Call', name: n.name, isMethod: false, args: ps.map((q: any) => q.splat ? { type: 'Spread', argument: { type: 'Identifier', name: q.name } } : { type: 'Identifier', name: q.name }) }] };
           return { t: { k: 'lam', node: synth, id: -1, caps: [] } as any, c: '' };
         }
+        if (NARROW.has(n.name) && getV(n.name)?.k === 'opt' && (getV(n.name) as any).el) { const ot = getV(n.name) as any; const base = isGlobal(n.name) ? gread(n.name) : (usedV.add(kv(n.name)), n.name); return { t: ot.el, c: copyT(ot.el) ? `${base}.unwrap()` : `${base}.clone().unwrap()` }; }
         if (isGlobal(n.name) && getV(n.name)) { const gt = getV(n.name)!; return { t: gt, c: gread(n.name) }; }
         const t = getV(n.name); if (!t) { if (!declaredNames.has(n.name) && !fnDefs.has(n.name)) return anyR('Any::Nil'); err(`variable '${n.name}' sin tipo`); return { t: U, c: n.name }; }
         usedV.add(kv(n.name));
@@ -598,7 +676,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
       case 'IfStatement': {
         const t = ex(n.test); if (t.t.k === 'any') t.c = conv(t.c, t.t, BO);
         const bv = blockVal;
-        const a = bv(n.consequent), b = n.alternate ? bv(n.alternate) : null;
+        const a = withN(n.test, () => bv(n.consequent)), b = n.alternate ? bv(n.alternate) : null;
         if (!b || a.r.t.k === 'unit' || b.r.t.k === 'unit') {
           const ca = a.r.t.k === 'unit' && a.r.c === '()' ? a.pre : `${a.pre}${a.r.c};`;
           return { t: U, c: `if ${unp(t.c)} { ${ca} }${b ? ` else { ${b.r.t.k === 'unit' && b.r.c === '()' ? b.pre : `${b.pre}${b.r.c};`} }` : ''}` };
@@ -622,7 +700,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
         return { t: w, c: `(match __try(|| -> ${rt(w)} { ${a.pre}${unp(conv(a.r.c, a.r.t, w))} }) { Ok(__v) => __v, Err(__e) => { ${rv}${b.pre}${unp(conv(b.r.c, b.r.t, w))} } })` };
       }
       case 'Ternary': {
-        const t = ex(n.test), a = ex(n.consequent), b = ex(n.alternate); if (t.t.k === 'any') t.c = conv(t.c, t.t, BO);
+        const t = ex(n.test), a = withN(n.test, () => ex(n.consequent)), b = ex(n.alternate); if (t.t.k === 'any') t.c = conv(t.c, t.t, BO);
         const w = num(a.t) && num(b.t) ? wider(a.t, b.t) : a.t;
         return { t: w, c: `(if ${unp(t.c)} { ${unp(conv(a.c, a.t, w))} } else { ${unp(conv(b.c, b.t, w))} })` };
       }
@@ -692,6 +770,9 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
         }
         if (num(l.t) && num(r.t)) { const w = wider(l.t, r.t); return { t: w, c: `${conv(l.c, l.t, w)} ${op} ${conv(r.c, r.t, w)}` }; }
         if (op === '+' && (l.t.k === 'str' || r.t.k === 'str')) return { t: S, c: `format!("{}{}", ${l.c}, ${r.c})` };
+        if (['>>', '<<', '&', '|', '^'].includes(op) && (l.t.k === 'any' || r.t.k === 'any') && (num(l.t) || l.t.k === 'any') && (num(r.t) || r.t.k === 'any')) {   // operaciones de bits con un operando dinámico: se pasa a entero
+          return { t: I, c: `${recv(conv(l.c, l.t, I))} ${op} ${recv(conv(r.c, r.t, I))}` };
+        }
         if (l.t.k === 'any' || r.t.k === 'any') {
           const la = toAny(l.c, l.t), ra = toAny(r.c, r.t), a2 = `&${la}, &${ra}`;
           const f: Record<string, string> = { '+': `spork_add(${la}, ${ra})`, '-': `spork_sub(${a2})`, '*': `spork_mul(${a2})`, '/': `spork_div(${a2})`, '%': `spork_mod(${a2})`, '**': `spork_pow(${a2})`, '//': `spork_floor_div(${a2})` };
@@ -703,9 +784,16 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
       }
       case 'PropAccess': {
         if (n.prop === 'dir' && n.object?.type === 'PropAccess' && n.object.prop === 'meta' && n.object.object?.type === 'Identifier' && n.object.object.name === 'import') return anyR('spork_script_dir()');
+        if (isMathObj(n.object) && MATH_C[String(n.prop).toUpperCase()]) return { t: F, c: `std::f64::consts::${MATH_C[String(n.prop).toUpperCase()]}` };
+        if (n.object?.type === 'Identifier' && isGlobal(n.object.name) && !NARROW.has(n.object.name)) {   // campo de un global struct / opt<struct>: se lee sin clonar el global entero
+          const gt = getV(n.object.name); const st = gt?.k === 'opt' ? gt.el : gt;
+          if (st && st.k === 'struct') { const f = (structs.get(st.n) ?? []).find(f => f.name === n.prop); if (f) { fieldRead.add(`${st.n}.${n.prop}`); return { t: f.t, c: `G_${n.object.name.toUpperCase()}.with(|g| g.borrow()${gt!.k === 'opt' ? '.as_ref().unwrap()' : ''}.${n.prop}.clone())` }; } }
+        }
         const o = ex(n.object);
+        if (o.t.k === 'opt' && o.t.el && o.t.el.k === 'struct' && !(n.prop === 'len' || n.prop === 'length')) { const f = (structs.get(o.t.el.n) ?? []).find(f => f.name === n.prop); if (f) { fieldRead.add(`${o.t.el.n}.${n.prop}`); return { t: f.t, c: `${recv(o.c)}.as_ref().unwrap().${n.prop}` }; } }   // nil.campo es un error también en JS
         if ((n.prop === 'len' || n.prop === 'length' || n.prop === 'size') && (o.t.k === 'vec' || o.t.k === 'str')) return { t: I, c: `(${recv(o.c)}.len() as i64)` };
-        if (o.t.k === 'struct') { const f = structs.get(o.t.n)!.find(f => f.name === n.prop); if (f) { fieldRead.add(`${o.t.n}.${n.prop}`); return { t: f.t, c: `${recv(o.c)}.${n.prop}` }; } }
+        if ((n.prop === 'len' || n.prop === 'length' || n.prop === 'size') && o.t.k === 'tarr') return { t: I, c: `(${recv(o.c)}.borrow().len() as i64)` };
+        if (o.t.k === 'struct') { const f = (structs.get(o.t.n) ?? []).find(f => f.name === n.prop); if (f) { fieldRead.add(`${o.t.n}.${n.prop}`); return { t: f.t, c: `${recv(o.c)}.${n.prop}` }; } }
         if (o.t.k === 'any') return anyR(`spork_prop(&${o.c}, "${n.prop}")`);
         if (['str', 'int', 'float', 'bool', 'vec', 'opt'].includes(o.t.k)) return anyR(`spork_prop(&${toAny(o.c, o.t)}, "${n.prop}")`);
         err(`propiedad .${n.prop} no tipable en ${rt(o.t)}`); return { t: U, c: '()' };
@@ -714,14 +802,15 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
         const o = ex(n.object);
         const part = (x: any) => { if (!x) return 'Any::Nil'; const r = ex(x); return toAny(r.c, r.t); };
         const call0 = `spork_slice(&${toAny(o.c, o.t)}, &${part(n.from)}, &${part(n.to)}, &${part(n.step)})`;
-        if (o.t.k === 'str') { usesAny = true; anyAt(); return { t: S, c: `spork_str(&${call0})` }; }
+        if (o.t.k === 'str') { usesAny = true; anyAt('método de str resuelto en tiempo de ejecución'); return { t: S, c: `spork_str(&${call0})` }; }
         return anyR(call0);
       }
       case 'IndexAccess': {
         const o = ex(n.object); let k = ex(n.key); if ((o.t.k === 'vec' || o.t.k === 'str') && k.t.k === 'any') k = { t: I, c: conv(k.c, k.t, I) };
         if ((o.t.k === 'vec' || o.t.k === 'str') && ((n.key?.type === 'Literal' && /^-\d/.test(String(n.key.value))) || (n.key?.type === 'UnaryOp' && (n.key.op === '-' || n.key.op === 'neg') && n.key.argument?.type === 'Literal'))) { err('índice negativo: usa el camino clásico'); return { t: U, c: '()' }; }
         if (o.t.k === 'tuple' && n.key.type === 'Literal' && /^\d+$/.test(String(n.key.value)) && o.t.els[Number(n.key.value)]) return { t: o.t.els[Number(n.key.value)], c: `${o.c}.${n.key.value}` };
-        if (o.t.k === 'struct' && n.key.type === 'Literal' && /^["']/.test(String(n.key.value))) { const f = structs.get(o.t.n)!.find(f => f.name === String(n.key.value).slice(1, -1)); if (f) { fieldRead.add(`${o.t.n}.${f.name}`); return { t: f.t, c: `${recv(o.c)}.${f.name}` }; } }
+        if (o.t.k === 'struct' && n.key.type === 'Literal' && /^["']/.test(String(n.key.value))) { const f = (structs.get(o.t.n) ?? []).find(f => f.name === String(n.key.value).slice(1, -1)); if (f) { fieldRead.add(`${o.t.n}.${f.name}`); return { t: f.t, c: `${recv(o.c)}.${f.name}` }; } }
+        if (o.t.k === 'tarr') { if (k.t.k === 'any') k = { t: I, c: conv(k.c, k.t, I) }; if (n.key?.type === 'Literal' && /^-/.test(String(n.key.value))) { err('índice negativo en array tipado: usa el camino clásico'); return { t: U, c: '()' }; } return { t: o.t.e === 'u8' ? I : F, c: o.t.e === 'f64' ? `${recv(o.c)}.borrow().get(${cast(k.c, 'usize')}).copied().unwrap_or(f64::NAN)` : o.t.e === 'u8' ? `${recv(o.c)}.borrow().get(${cast(k.c, 'usize')}).map_or(0_i64, |__x| *__x as i64)` : `${recv(o.c)}.borrow().get(${cast(k.c, 'usize')}).map_or(f64::NAN, |__x| *__x as f64)` }; }   // fuera de rango: como JS (undefined → NaN; en u8 entero, 0)
         if (o.t.k === 'vec' && o.t.el) return { t: o.t.el, c: `${recv(o.c)}[${cast(k.c, 'usize')}]` };
         if (o.t.k === 'str') return { t: S, c: `${recv(o.c)}.chars().nth(${cast(k.c, 'usize')}).map(|c| c.to_string()).unwrap_or_default()` };
         if (o.t.k === 'any') {
@@ -731,7 +820,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
         err(`índice sobre ${rt(o.t)}`); return { t: U, c: '()' };
       }
       case 'ArrayLiteral': {
-        if (n._dyn && !n.elements.some((e: any) => e.type === 'Spread')) { const es0 = n.elements.map(ex); usesAny = true; anyAt(); return { t: AN, c: `Any::Array(Rc::new(RefCell::new(vec![${es0.map((e: R) => toAny(e.c, e.t)).join(', ')}])))` }; }
+        if (n._dyn && !n.elements.some((e: any) => e.type === 'Spread')) { const es0 = n.elements.map(ex); usesAny = true; anyAt('array literal de tipos mezclados'); return { t: AN, c: `Any::Array(Rc::new(RefCell::new(vec![${es0.map((e: R) => toAny(e.c, e.t)).join(', ')}])))` }; }
         if (n.elements.length === 0) return { t: { k: 'vec', el: null }, c: 'Vec::new()' };
         if (n.elements.some((e: any) => e.type === 'Spread')) {
           const parts = n.elements.map((e: any) => e.type === 'Spread' ? { sp: true, r: ex(e.argument), nd: e.argument } : { sp: false, r: ex(e), nd: e });
@@ -745,7 +834,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
         let u: T | null = es[0].t;
         for (const e of es.slice(1)) { u = u ? unify(u, e.t) : null; }
         if (!u) { if (es.some((e: R) => e.t.k === 'lam' || e.t.k === 'struct' || e.t.k === 'tuple')) { err(`array con tipos mezclados: ${[...new Set(es.map((e: R) => rt(e.t)))].join(' y ')} (usa una tupla o un struct)`); return { t: { k: 'vec', el: es[0].t }, c: 'Vec::new()' }; }
-          usesAny = true; anyAt(); return { t: AN, c: `Any::Array(Rc::new(RefCell::new(vec![${es.map((e: R) => toAny(e.c, e.t)).join(', ')}])))` }; }
+          usesAny = true; anyAt(`array de tipos mezclados: ${[...new Set(es.map((e: R) => rt(e.t)))].join(' y ')}`); return { t: AN, c: `Any::Array(Rc::new(RefCell::new(vec![${es.map((e: R) => toAny(e.c, e.t)).join(', ')}])))` }; }
         return { t: { k: 'vec', el: u }, c: `vec![${es.map((e: R, i: number) => conv(val(n.elements[i], e), e.t, u!)).join(', ')}]` };
       }
       case 'TupleLiteral': { const es = n.elements.map(ex); return { t: { k: 'tuple', els: es.map((e: R) => e.t) }, c: `(${es.map((e: R, i: number) => val(n.elements[i], e)).join(', ')}${es.length === 1 ? ',' : ''})` }; }
@@ -773,8 +862,14 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
       case 'HashLiteral': {
         const ps = (n.pairs ?? []).map(([k, v]: any[]) => {
           const kn = k.type === 'Identifier' ? k.name : k.type === 'Literal' && /^["']/.test(String(k.value)) ? String(k.value).slice(1, -1) : null;
-          return { kn, r: ex(v), v };
+          return { kn, r: ex(v), v } as any;
         });
+        if ((n as any).__union && !ps.some((p: any) => !p.kn)) {
+          const un: string[] = (n as any).__union; const pfU = anonFields.get(un.join(','));
+          const dflt = (t: T | undefined): string => !t ? '()' : t.k === 'int' ? '0' : t.k === 'float' ? '0.0' : t.k === 'bool' ? 'false' : t.k === 'str' ? 'String::new()' : t.k === 'vec' ? 'Vec::new()' : t.k === 'opt' ? 'None' : t.k === 'big' ? 'Default::default()' : t.k === 'tarr' ? 'std::rc::Rc::new(std::cell::RefCell::new(Vec::new()))' : '()';
+          const byK = new Map<string, any>(ps.map((p: any) => [p.kn, p]));
+          ps.splice(0, ps.length, ...un.map((k, i) => byK.get(k) ?? { kn: k, r: { t: pfU?.[i] ?? U, c: dflt(pfU?.[i]) }, v: null, def: true }));
+        }
         if (n._dyn || ps.length === 0 || ps.some((p: any) => !p.kn || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(p.kn)) || ps.some((p: any) => p.r.t.k === 'lam')) {
           const kc = (k: any) => k.type === 'Identifier' && !getV(k.name) ? JSON.stringify(k.name) : k.type === 'Literal' && /^["']/.test(String(k.value)) ? JSON.stringify(String(k.value).slice(1, -1)) : `spork_str(${argA(ex(k))})`;
           const pairs = (n.pairs ?? []).map(([k, v]: any[], i: number) => `(${kc(k)}.to_string(), ${toAny(ps[i].r.c, ps[i].r.t)})`);
@@ -792,7 +887,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
         let nm = anon.get(sig);
         if (!nm) { const base = 'Hash' + ps.map((p: any) => camel(p.kn)).join(''); nm = base; for (let k = 2; [...anon.values()].includes(nm) || structs.has(nm); k++) nm = base + k; anon.set(sig, nm); }
         structs.set(nm, ps.map((p: any, i: number) => ({ name: p.kn, t: pf![i] })));
-        return { t: { k: 'struct', n: nm }, c: `${nm} { ${ps.map((p: any, i: number) => { const v = unp(conv(val(p.v, p.r), p.r.t, pf![i])); return v === p.kn ? v : `${p.kn}: ${v}`; }).join(', ')} }` };
+        return { t: { k: 'struct', n: nm }, c: `${nm} { ${ps.map((p: any, i: number) => { const v = p.def ? unp(p.r.c) : unp(conv(val(p.v, p.r), p.r.t, pf![i])); return v === p.kn ? v : `${p.kn}: ${v}`; }).join(', ')} }` };
       }
       case 'Pipe': {
         const r = n.right;
@@ -938,7 +1033,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
     w(node.body); return hit;
   }
   function lamAny(t: { node: any, caps?: { name: string, t: T }[] }): string {
-    usesAny = true; anyAt();
+    usesAny = true; anyAt('closure convertida a Any (firma sin tipar)');
     const node = t.node;
     const ps: any[] = node.params?.length ? node.params : (JSON.stringify(node.body ?? []).includes('"name":"_"') ? [{ name: '_' }] : []);
     const args: R[] = ps.map((q: any, i: number) => {
@@ -983,7 +1078,73 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
     const bc = wrapped(b.c) ? unp(b.c) : b.c;
     return { t: b.t, c: `{ ${lets} ${pre}${bc} }` };
   }
+  /** guarda un valor f64 en un array tipado: Float32Array redondea a f32; Uint8ClampedArray redondea (mitad a par, como JS) y recorta a 0..255 */
+  const tarrStore = (f64c: string, e: 'f32' | 'f64' | 'u8'): string => e === 'f64' ? f64c : e === 'f32' ? `(${unp(f64c)}) as f32` : `(${unp(f64c)}).round_ties_even().clamp(0.0, 255.0) as u8`;
+  const tarrNorm = (nm: string) => nm.toLowerCase().replace(/_/g, '');
+  const TARR_CTOR: Record<string, 'f32' | 'f64' | 'u8'> = { float32array: 'f32', float64array: 'f64', uint8clampedarray: 'u8' };
+  const tarrNew = (e: 'f32' | 'f64' | 'u8', body: string) => `std::rc::Rc::new(std::cell::RefCell::new(${body}))`;
+  const tarrZero = (e: 'f32' | 'f64' | 'u8') => e === 'u8' ? '0_u8' : `0.0_${e}`;
+  const tarrElemF = (e: 'f32' | 'f64' | 'u8', x: string) => e === 'f64' ? x : `(${x} as f64)`;
+  /** Float32Array(n) / Float64Array(n) / Uint8ClampedArray(n), y métodos slice/set/fill/copyWithin sobre arrays tipados (compartidos por referencia, como en JS) */
+  function tarrCall(n: any): R | null {
+    const nm = tarrNorm(String(n.name ?? ''));
+    if (!n.isMethod && TARR_CTOR[nm] && !fnDefs.has(n.name) && (n.args ?? []).length === 1) {
+      const e = TARR_CTOR[nm], a = ex(n.args[0]);
+      if (a.t.k === 'int' || a.t.k === 'float') return { t: { k: 'tarr', e }, c: tarrNew(e, `vec![${tarrZero(e)}; ${cast(conv(a.c, a.t, I), 'usize')}]`) };
+      if (a.t.k === 'tarr') return { t: { k: 'tarr', e }, c: tarrNew(e, `${recv(a.c)}.borrow().iter().map(|x| ${tarrStore(tarrElemF(a.t.e, 'x'), e)}).collect::<Vec<${e}>>()`) };
+      if (a.t.k === 'vec' && a.t.el && (a.t.el.k === 'int' || a.t.el.k === 'float')) return { t: { k: 'tarr', e }, c: tarrNew(e, `${recvF(a.c)}.iter().map(|x| ${tarrStore(conv('(*x)', a.t.el, F), e)}).collect::<Vec<${e}>>()`) };
+      if (a.t.k === 'any') { usesAny = true; anyAt(`${n.name}(Any): tamaño o contenido dinámico`); return { t: { k: 'tarr', e }, c: tarrNew(e, `match &${a.c} { Any::Array(__v) => __v.borrow().iter().map(|x| ${tarrStore('spork_to_num(x)', e)}).collect::<Vec<${e}>>(), __o => vec![${tarrZero(e)}; spork_to_num(__o) as usize] }`) }; }
+      err(`${n.name}(...) con un argumento de tipo ${rt(a.t)} no soportado en array tipado`); return { t: U, c: '()' };
+    }
+    if (n.isMethod && n.object && ['slice', 'set', 'fill', 'copy_within', 'copywithin'].includes(String(n.name).toLowerCase().replace(/_/g, '') === 'copywithin' ? 'copy_within' : String(n.name).toLowerCase())) {
+      const o = ex(n.object); if (o.t.k !== 'tarr') return null;
+      const e = o.t.e, args: R[] = (n.args ?? []).map((x: any) => ex(x));
+      const ix = (r: R) => cast(conv(r.c, r.t, I), 'usize');
+      const lname = String(n.name).toLowerCase().replace(/_/g, '');
+      if (lname === 'slice') {
+        const a = args[0] ? ix(args[0]) : '0', b = args[1] ? ix(args[1]) : '__l';
+        return { t: o.t, c: `{ let __r = &${unp(o.c)}; let __s = __r.borrow(); let __l = __s.len(); let __a = (${a}).min(__l); let __b = (${b}).min(__l).max(__a); ${tarrNew(e, '__s[__a..__b].to_vec()')} }` };
+      }
+      if (lname === 'fill' && args.length >= 1) return { t: U, c: `{ let __v = ${tarrStore(conv(args[0].c, args[0].t, F), e)}; ${recv(o.c)}.borrow_mut().iter_mut().for_each(|x| *x = __v); }` };
+      if (lname === 'set' && args.length >= 1 && args[0].t.k === 'tarr') {
+        const so = args[0].t.e, off = args[1] ? ix(args[1]) : '0';
+        return { t: U, c: `{ let __o = ${recv(args[0].c)}.borrow().clone(); let __r = &${unp(o.c)}; let mut __d = __r.borrow_mut(); let __f = ${off}; for (i, x) in __o.iter().enumerate() { if __f + i < __d.len() { __d[__f + i] = ${tarrStore(tarrElemF(so, '*x'), e)}; } } }` };
+      }
+      if (lname === 'set' && args.length >= 1 && args[0].t.k === 'vec' && args[0].t.el && (args[0].t.el.k === 'int' || args[0].t.el.k === 'float')) {
+        const off = args[1] ? ix(args[1]) : '0';
+        return { t: U, c: `{ let __o = ${recvF(args[0].c)}.to_vec(); let __r = &${unp(o.c)}; let mut __d = __r.borrow_mut(); let __f = ${off}; for (i, x) in __o.iter().enumerate() { if __f + i < __d.len() { __d[__f + i] = ${tarrStore(conv('(*x)', args[0].t.el, F), e)}; } } }` };
+      }
+      if (lname === 'copywithin' && args.length >= 2) {
+        const t = ix(args[0]), s0 = ix(args[1]), e0 = args[2] ? ix(args[2]) : '__l';
+        return { t: U, c: `{ let __r = &${unp(o.c)}; let mut __x = __r.borrow_mut(); let __l = __x.len(); let __s = (${s0}).min(__l); let __e = (${e0}).min(__l).max(__s); let __t = (${t}).min(__l); let __c = (__e - __s).min(__l - __t); __x.copy_within(__s..__s + __c, __t); }` };
+      }
+      err(`método ${n.name} sobre array tipado ${rt(o.t)} no soportado`); return { t: U, c: '()' };
+    }
+    return null;
+  }
+  /** `Math.f(...)` de JS → f64 nativo. Sin esto, `Math` (identificador no declarado) caía a una llamada dinámica sobre Nil y devolvía Nil sin avisar. */
+  const isMathObj = (o: any) => o?.type === 'Identifier' && (o.name === 'Math' || o.name === 'math') && !declaredNames.has(o.name) && !fnDefs.has(o.name);   // el renombrado de identificadores deja `Math` como `math`
+  const MATH_C: Record<string, string> = { PI: 'PI', E: 'E', SQRT2: 'SQRT_2', SQRT1_2: 'FRAC_1_SQRT_2', LN2: 'LN_2', LN10: 'LN_10', LOG2E: 'LOG2_E', LOG10E: 'LOG10_E' };
+  function mathCall(n: any): R | null {
+    const args: any[] = n.args ?? [], f: string = n.name, rs: R[] = args.map((a: any) => ex(a));
+    const fl = (i: number) => recv(conv(rs[i].c, rs[i].t, F));
+    const U1: Record<string, string> = { sqrt: 'sqrt', sin: 'sin', cos: 'cos', tan: 'tan', asin: 'asin', acos: 'acos', atan: 'atan', exp: 'exp', log: 'ln', log2: 'log2', log10: 'log10', cbrt: 'cbrt', floor: 'floor', ceil: 'ceil', trunc: 'trunc', sinh: 'sinh', cosh: 'cosh', tanh: 'tanh' };
+    if (U1[f] && args.length === 1) return { t: F, c: `${fl(0)}.${U1[f]}()` };
+    if (f === 'round' && args.length === 1) return { t: F, c: `(${fl(0)} + 0.5).floor()` };   // JS: la mitad redondea hacia +inf
+    if (f === 'abs' && args.length === 1) return rs[0].t.k === 'int' ? { t: I, c: `${recv(rs[0].c)}.abs()` } : { t: F, c: `${fl(0)}.abs()` };
+    if (f === 'sign' && args.length === 1) return { t: F, c: `{ let __x = ${fl(0)}; if __x > 0.0 { 1.0 } else if __x < 0.0 { -1.0 } else { __x } }` };
+    if (f === 'pow' && args.length === 2) return { t: F, c: `${fl(0)}.powf(${fl(1)})` };
+    if (f === 'atan2' && args.length === 2) return { t: F, c: `${fl(0)}.atan2(${fl(1)})` };
+    if (f === 'hypot' && args.length === 2) return { t: F, c: `${fl(0)}.hypot(${fl(1)})` };
+    if ((f === 'max' || f === 'min') && args.length >= 1) {
+      if (rs.every(r => r.t.k === 'int')) return { t: I, c: rs.slice(1).reduce((acc, r) => `${recv(acc)}.${f}(${r.c})`, rs[0].c) };
+      return { t: F, c: rs.slice(1).reduce((acc, _r, i) => `${recv(acc)}.${f}(${fl(i + 1)})`, fl(0)) };
+    }
+    return null;
+  }
   function call(n: any): R {
+    if (n.isMethod && isMathObj(n.object)) { const mr = mathCall(n); if (mr) return mr; }
+    { const tr0 = tarrCall(n); if (tr0) return tr0; }
     // f(*arr) / f(...arr) contra una función de aridad fija: f(arr[0], arr[1], ...)
     if (!n.isMethod && !n.callee && n.name && fnDefs.has(n.name) && n.args?.length === 1 && n.args[0]?.type === 'Spread' && n.args[0].argument?.type === 'Identifier') {
       const d = fnDefs.get(n.name); const ps = d?.params ?? [];
@@ -1001,6 +1162,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
         if (!o.t.el) { o.t.el = a.t; changed = true; }
         else if (!same(o.t.el, a.t) && !(num(o.t.el) && num(a.t)) && o.t.el.k !== 'opt') { err(`push de ${rt(a.t)} en un array de ${rt(o.t.el)} (tipos mezclados)`); return { t: U, c: '()' }; }
         markRoot(n.object);
+        if (n.object?.type === 'Identifier' && isGlobal(n.object.name) && getV(n.object.name)?.k === 'vec') return { t: U, c: `{ let __a = ${unp(val(n.args[0], a))}; G_${n.object.name.toUpperCase()}.with(|g| g.borrow_mut().push(__a)); }` };
         return { t: U, c: `${recv(o.c)}.push(${unp(val(n.args[0], a))})` };
       }
       if ((n.name === 'len' || n.name === 'length' || n.name === 'size') && n.args.length === 0 && (o.t.k === 'vec' || o.t.k === 'str') && !fnDefs.has(n.name)) return { t: I, c: o.t.k === 'str' ? `(${recv(o.c)}.chars().count() as i64)` : `(${recv(o.c)}.len() as i64)` };
@@ -1125,7 +1287,20 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
       }
       n = { ...n, args: argNodes };
       if (rs.length !== d.params.length) { err(`'${n.name}' espera ${d.params.length} argumentos`); return { t: U, c: '()' }; }
-      const ptsNew: T[] = d.params.map((p: any, i: number) => p.typeName ? ftype(p.typeName) : rs[i].t);
+      const ptsNew: T[] = d.params.map((p: any, i: number) => {
+        if (p.typeName) return ftype(p.typeName);
+        const t = rs[i].t, key = n.name + '#' + i, prev = argU.get(key);
+        const isNil = t.k === 'opt' && t.el === null, isTA = t.k === 'tarr' || (t.k === 'opt' && t.el?.k === 'tarr');
+        if (isNil || isTA) {
+          const base = (x: T | undefined): T | null => !x ? null : x.k === 'opt' ? x.el : x;
+          const el = base(t) ?? base(prev);
+          const sawNil = isNil || (prev?.k === 'opt') || (t.k === 'opt');
+          const merged: T | undefined = el && el.k === 'tarr' ? (sawNil ? { k: 'opt', el } as T : el) : (prev ?? t);
+          if (!prev || rt(prev) !== rt(merged!)) { if (prev && merged && !(prev.k === 'opt' && merged.k !== 'opt')) { argU.set(key, merged); changed = true; } else if (!prev) argU.set(key, merged!); }
+          const eff = argU.get(key)!; if (eff && eff.k === 'opt' && eff.el?.k === 'tarr') return eff;
+        }
+        return t;
+      });
       const sig = n.name + '<' + ptsNew.map(rt).join(',') + '>';
       let inst = instOf.get(sig);
       if (!inst) { inst = [...instOf.values()].some((v: any) => v.fn === n.name) ? `${n.name}_${ptsNew.map(t => rt(t).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toLowerCase()).join('_')}` : n.name; instOf.set(sig, { fn: n.name, inst } as any); fnParams.set(inst, ptsNew); }
@@ -1251,7 +1426,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
         if (isGlobal(n.name)) return stmt({ type: 'Assign', name: n.name, value: { type: 'BinaryOp', op: n.op.slice(0, -1), left: { type: 'Identifier', name: n.name }, right: n.value } }, ind);
         const v = ex(n.value), t = getV(n.name); if (!t) { err(`variable '${n.name}' sin tipo`); return ''; }
         const op = n.op.slice(0, -1);
-        if (['**', '//', '/'].includes(op)) return stmt({ type: 'Assign', name: n.name, value: { type: 'BinaryOp', op, left: { type: 'Identifier', name: n.name }, right: n.value } }, ind);
+        if (['**', '//', '/'].includes(op) || t.k === 'any') return stmt({ type: 'Assign', name: n.name, value: { type: 'BinaryOp', op, left: { type: 'Identifier', name: n.name }, right: n.value } }, ind);
         markMut(n.name);
         if (t.k === 'str') return `${ind}${n.name}.push_str(${v.t.k === 'str' ? '&' + recv(v.c) : `&${recv(v.c)}.to_string()`});\n`;
         if (num(t) && num(v.t) && rank(v.t) > rank(t)) { setV(n.name, v.t); return `${ind}${n.name} ${n.op} ${unp(v.c)};\n`; }
@@ -1316,13 +1491,18 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
         return o + (own ? `${ind}}\n` : '');
       }
       case 'Break': return `${ind}break;\n`;
-      case 'Import': return '';
+      case 'Import': case 'GlobalDecl': return '';
       case 'Continue': return `${ind}continue;\n`;
-      case 'PropAssign': { const o = ex(n.object), v = ex(n.value); if (o.t.k !== 'any') markMut(root(n.object)); if (o.t.k === 'any') return `${ind}spork_prop_set(&${o.c}, "${n.prop}", ${toAny(v.c, v.t)});\n`; const ft = o.t.k === 'struct' ? (() => { const f0 = structs.get(o.t.n)!.find(f => f.name === n.prop); return f0 ? widenAnon(o.t.n, n.prop, v.t, f0.t) : null; })() : null; return `${ind}${assignOp(`${recv(o.c)}.${n.prop}`, unp(ft ? conv(v.c, v.t, ft) : v.c))};\n`; }
+      case 'PropAssign': { const o = ex(n.object), v = ex(n.value); if (o.t.k !== 'any') markMut(root(n.object)); if (o.t.k === 'any') return `${ind}spork_prop_set(&${o.c}, "${n.prop}", ${toAny(v.c, v.t)});\n`; const ft = o.t.k === 'struct' ? (() => { const f0 = (structs.get(o.t.n) ?? []).find(f => f.name === n.prop); return f0 ? widenAnon(o.t.n, n.prop, v.t, f0.t) : null; })() : null; return `${ind}${assignOp(`${recv(o.c)}.${n.prop}`, unp(ft ? conv(v.c, v.t, ft) : v.c))};\n`; }
       case 'IndexAssign': {
-        const o = ex(n.object); let k = ex(n.key); const v = ex(n.value); if (o.t.k === 'vec' && k.t.k === 'any') k = { t: I, c: conv(k.c, k.t, I) }; if (o.t.k !== 'any') markMut(root(n.object));
+        const o = ex(n.object); let k = ex(n.key); const v = ex(n.value); if (o.t.k === 'vec' && k.t.k === 'any') k = { t: I, c: conv(k.c, k.t, I) }; if (o.t.k !== 'any' && o.t.k !== 'tarr') markMut(root(n.object));
+        if (o.t.k === 'tarr') {
+          if (k.t.k === 'any') k = { t: I, c: conv(k.c, k.t, I) };
+          if (n.key?.type === 'Literal' && /^-/.test(String(n.key.value))) { err('índice negativo en array tipado: usa el camino clásico'); return ''; }
+          return `${ind}{ let __k = ${cast(k.c, 'usize')}; let __v = ${tarrStore(conv(val(n.value, v), v.t, o.t.e === 'u8' ? F : F), o.t.e)}; if let Some(__s) = ${recv(o.c)}.borrow_mut().get_mut(__k) { *__s = __v; } }\n`;
+        }
         if (o.t.k === 'vec' && ((n.key?.type === 'Literal' && /^-\d/.test(String(n.key.value))) || (n.key?.type === 'UnaryOp' && (n.key.op === '-' || n.key.op === 'neg')))) { err('índice negativo: usa el camino clásico'); return ''; }
-        if (o.t.k === 'struct' && n.key.type === 'Literal' && /^["']/.test(String(n.key.value))) { const f = structs.get(o.t.n)!.find(f => f.name === String(n.key.value).slice(1, -1)); if (f) { const ft2 = widenAnon((o.t as any).n, f.name, v.t, f.t); return `${ind}${assignOp(`${recv(o.c)}.${f.name}`, unp(conv(val(n.value, v), v.t, ft2)))};\n`; } }
+        if (o.t.k === 'struct' && n.key.type === 'Literal' && /^["']/.test(String(n.key.value))) { const f = (structs.get(o.t.n) ?? []).find(f => f.name === String(n.key.value).slice(1, -1)); if (f) { const ft2 = widenAnon((o.t as any).n, f.name, v.t, f.t); return `${ind}${assignOp(`${recv(o.c)}.${f.name}`, unp(conv(val(n.value, v), v.t, ft2)))};\n`; } }
         if (o.t.k === 'vec' && o.t.el) return `${ind}${assignOp(`${recv(o.c)}[${cast(k.c, 'usize')}]`, unp(conv(val(n.value, v), v.t, o.t.el)))};\n`;
         if (o.t.k === 'any') return `${ind}spork_index_set(&${o.c}, ${argA(k)}, ${toAny(v.c, v.t)});\n`;
         if (o.t.k === 'struct' && /^HashX?\w*/.test(o.t.n) && /^Hash/.test(o.t.n) && root(n.object) && !escapes.has(root(n.object)!)) { escapes.add(root(n.object)!); changed = true; return ''; }
@@ -1351,6 +1531,16 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
         };
         if (it.type === 'RangeOp') {
           const a = ex(it.from), b = ex(it.to);
+          if ((n as any).step) {   // `for i in a...b step k`: avanza |k| hacia b, como el JS (acumulando)
+            const stp = ex((n as any).step);
+            if (stp.t.k !== 'int' && stp.t.k !== 'float') { err('for … step con paso no numérico en el camino tipado'); return ''; }
+            if (stp.t.k === 'float' || a.t.k === 'float' || b.t.k === 'float') {
+              usesRngF = true; const bf = body(F);
+              return `${ind}for ${lvDecl} in __rngf(${unp(conv(a.c, a.t, F))}, ${unp(conv(b.c, b.t, F))}, ${unp(conv(stp.c, stp.t, F))}, ${it.op === '..'}) {\n${bf}${ind}}\n`;
+            }
+            const bs = body(I); usesRng = true;
+            return `${ind}for ${lvDecl} in __rng(${unp(conv(a.c, a.t, I))}, ${unp(conv(b.c, b.t, I))}, ${it.op === '..'}).step_by((${unp(stp.c)}).unsigned_abs().max(1) as usize) {\n${bs}${ind}}\n`;
+          }
           const bd = body(I);
           const lit = (x: any) => x.type === 'Literal' && /^-?\d+$/.test(x.value);
           if (lit(it.from) && lit(it.to) && Number(it.from.value) <= Number(it.to.value))
@@ -1380,7 +1570,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
       }
       case 'IfStatement': {
         const t = ex(n.test); if (t.t.k === 'any') t.c = conv(t.c, t.t, BO);
-        let o = `${ind}if ${unp(t.c)} {\n${block(n.consequent, ind + '    ', tail && !!n.alternate)}${ind}}`;
+        let o = `${ind}if ${unp(t.c)} {\n${withN(n.test, () => block(n.consequent, ind + '    ', tail && !!n.alternate))}${ind}}`;
         if (n.alternate) o += ` else {\n${block(n.alternate, ind + '    ', tail)}${ind}}`;
         return o + '\n';
       }
@@ -1459,7 +1649,7 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
 
   let main = '', mainDh = new Map<string, number>();
   for (let it = 0; it < 12; it++) {
-    changed = false; for (const nm of anon.values()) structs.delete(nm); anon.clear(); usesRand = false; usesXml = false; usesHttp = false; usesPanic = false; usesInput = false; usesRng = false; errors.length = 0; warnings.length = 0; CANDS.clear(); fnOut = new Map();
+    changed = false; for (const nm of anon.values()) structs.delete(nm); anon.clear(); usesRand = false; usesRngF = false; usesXml = false; usesHttp = false; usesPanic = false; usesInput = false; usesRng = false; errors.length = 0; warnings.length = 0; CANDS.clear(); fnOut = new Map();
     scope = '$main'; mutated = new Set(); alias = new Map(); scan(ast.body.filter((s: any) => s.type !== 'FunctionDef'), mutated, alias);
     declared = [new Set(hoists.get('$main') ?? [])];
     usedV.clear(); mutV.clear(); fieldRead.clear(); initing.clear(); refParams.clear(); sliceParams.clear(); usesNow = false; usesRange = false; usesMemo = false;
@@ -1470,10 +1660,11 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
   }
   let out = `// Generado por Spork (#@rs-spk): ${usesAny ? 'Rust tipado + Any donde no se pudo tipar' : 'Rust puro, sin runtime'}.\n\n`;
   if (usesAny) out += `#![allow(unused_imports, unused_assignments, unused_variables)]\n#[allow(dead_code)]\nmod runtime;\n#[allow(dead_code)]\nmod prelude;\n\nuse runtime::*;\nuse prelude::*;\nuse std::rc::Rc;\nuse std::cell::{Cell, RefCell};\n\nimpl Default for Any {\n    fn default() -> Self {\n        Any::Nil\n    }\n}\n\n`;
-  const gdef = (t: T): string => t.k === 'int' ? '0' : t.k === 'float' ? '0.0' : t.k === 'bool' ? 'false' : t.k === 'str' ? 'String::new()' : t.k === 'big' ? 'Default::default()' : 'Any::Nil';
-  for (const gn of globalNames) { const gt = vt.get('$main::' + gn); if (!gt || gt.k === 'lam') continue; if (gt.k === 'any' && !usesAny) { usesAny = true; anyAt(); out = out.replace(/^(\/\/ Generado[^\n]*)\n\n/, '// Generado por Spork (#@rs-spk): Rust tipado + Any donde no se pudo tipar.\n\n#![allow(unused_imports, unused_assignments, unused_variables)]\n#[allow(dead_code)]\nmod runtime;\n#[allow(dead_code)]\nmod prelude;\n\nuse runtime::*;\nuse prelude::*;\nuse std::rc::Rc;\nuse std::cell::{Cell, RefCell};\n\nimpl Default for Any {\n    fn default() -> Self {\n        Any::Nil\n    }\n}\n\n'); } out += `thread_local! { static G_${gn.toUpperCase()}: ${usesAny ? '' : 'std::cell::'}RefCell<${rt(gt)}> = ${usesAny ? '' : 'std::cell::'}RefCell::new(${gdef(gt)}); }\n\n`; }
+  const gdef = (t: T): string => t.k === 'int' ? '0' : t.k === 'float' ? '0.0' : t.k === 'bool' ? 'false' : t.k === 'str' ? 'String::new()' : t.k === 'big' ? 'Default::default()' : t.k === 'tarr' ? 'std::rc::Rc::new(std::cell::RefCell::new(Vec::new()))' : t.k === 'opt' ? 'None' : t.k === 'vec' ? 'Vec::new()' : 'Any::Nil';
+  for (const gn of globalNames) { const gt = vt.get('$main::' + gn); if (!gt || gt.k === 'lam') continue; if (gt.k === 'any' && !usesAny) { usesAny = true; anyAt(`global '${gn}' sin tipo`); out = out.replace(/^(\/\/ Generado[^\n]*)\n\n/, '// Generado por Spork (#@rs-spk): Rust tipado + Any donde no se pudo tipar.\n\n#![allow(unused_imports, unused_assignments, unused_variables)]\n#[allow(dead_code)]\nmod runtime;\n#[allow(dead_code)]\nmod prelude;\n\nuse runtime::*;\nuse prelude::*;\nuse std::rc::Rc;\nuse std::cell::{Cell, RefCell};\n\nimpl Default for Any {\n    fn default() -> Self {\n        Any::Nil\n    }\n}\n\n'); } out += `thread_local! { static G_${gn.toUpperCase()}: ${usesAny ? '' : 'std::cell::'}RefCell<${rt(gt)}> = ${usesAny ? '' : 'std::cell::'}RefCell::new(${gdef(gt)}); }\n\n`; }
   if (usesMemo) out += `${usesAny ? '' : 'use std::cell::RefCell;\n'}use std::collections::HashMap;\n\n`;
   if (usesNow) out += `fn __now() -> f64 {\n    let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();\n    d.as_secs_f64() * 1000.0\n}\n\n`;
+  if (usesRngF) out += `/// Rango con paso decimal (como el JS: acumula el paso hacia b).\nfn __rngf(a: f64, b: f64, s: f64, inclusive: bool) -> impl Iterator<Item = f64> {\n    let s = s.abs();\n    let up = a <= b;\n    let mut x = a;\n    std::iter::from_fn(move || {\n        let ok = if up { if inclusive { x <= b } else { x < b } } else if inclusive { x >= b } else { x > b };\n        if !ok { return None; }\n        let r = x;\n        if up { x += s } else { x -= s }\n        Some(r)\n    })\n}\n`;
   if (usesRng) out += `/// Rango de Spork: asciende o desciende según los extremos.\nfn __rng(a: i64, b: i64, inclusive: bool) -> impl Iterator<Item = i64> {\n    let step = if b >= a { 1 } else { -1 };\n    let n = (b - a).abs() + i64::from(inclusive);\n    (0..n).map(move |k| a + k * step)\n}\n\n`;
   if (usesRange) out += `fn __range(a: i64, b: i64, step: i64) -> Vec<i64> {\n    let step = if step == 0 { 1 } else { step };\n    let mut v = Vec::new();\n    let mut i = a;\n    while (step > 0 && i < b) || (step < 0 && i > b) {\n        v.push(i);\n        i += step;\n    }\n    v\n}\n\n`;
   if (usesPanic) out += `thread_local! {\n    static TRY_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };\n}\n\nfn __try<T>(f: impl FnOnce() -> T) -> Result<T, Box<dyn std::any::Any + Send>> {\n    static HOOK: std::sync::Once = std::sync::Once::new();\n    HOOK.call_once(|| {\n        let prev = std::panic::take_hook();\n        std::panic::set_hook(Box::new(move |info| {\n            if TRY_DEPTH.with(|d| d.get()) == 0 {\n                prev(info);\n            }\n        }));\n    });\n    TRY_DEPTH.with(|d| d.set(d.get() + 1));\n    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));\n    TRY_DEPTH.with(|d| d.set(d.get() - 1));\n    r\n}\n\n`;
@@ -1572,5 +1763,5 @@ function emitTyped1(ast0: any, opts?: { wasm?: boolean }): TypedOut {
     for (const [o, nn] of [...ren].sort((x, y) => y[0].length - x[0].length)) out = out.replace(new RegExp(`\\b${o}(_raw)?\\b`, 'g'), (_m, r) => nn + (r ?? ''));
   }
   if (WIDE) out = out.replace(/^(\/\/ Generado[^\n]*\n\n)/, '$1use ethnum::I256;\n\n');
-  return { diag: DIAG.slice(), anyLines: [...ANYL].sort((a, b) => a - b), code: out, errors, warnings, requiredCrates: [...(usesAny && /spork_spkui_bridge/.test(out) ? ['tiny_http'] : []), ...(WIDE ? ['ethnum'] : []), ...(usesHttp || /\bspork_(http_|fetch_)/.test(out) ? ['ureq'] : [])] };
+  return { diag: DIAG.slice(), anyLines: [...ANYL.keys()].sort((a, b) => a - b), anyReasons: [...ANYL.entries()].sort((a, b) => a[0] - b[0]).map(([line, w]) => ({ line, why: [...w] })), code: out, errors, warnings, requiredCrates: [...(usesAny && /spork_spkui_bridge/.test(out) ? ['tiny_http'] : []), ...(WIDE ? ['ethnum'] : []), ...(usesHttp || /\bspork_(http_|fetch_)/.test(out) ? ['ureq'] : [])] };
 }

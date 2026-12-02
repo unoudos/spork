@@ -31,7 +31,7 @@ function inClosure(n: any, x: string): boolean {
   if (n.type === 'Lambda' || isFnNode(n)) return mentions(n, x);
   return Object.keys(n).some(k => k !== 'line' && inClosure(n[k], x));
 }
-function ren(n: any, from: string, to: string): void {
+export function ren(n: any, from: string, to: string): void {
   if (!n || typeof n !== 'object') return;
   if (Array.isArray(n)) { n.forEach(q => ren(q, from, to)); return; }
   if (VAR_NODES.includes(n.type) && n.name === from) n.name = to;
@@ -56,4 +56,40 @@ export function trySplit(root: any, h: Hit): string | null {
   const nn = `${base}_v${k}`;
   for (let q = h.i; q < h.L.length; q++) ren(h.L[q], x, nn);
   return nn;
+}
+
+/** `for c in [1, 2, 0] { … }` y más abajo `c = otra_cosa()` en la misma función: la variable del bucle y la otra son nombres distintos
+ *  (c → c_lN dentro del bucle). Solo si todas las menciones de `c` fuera del bucle vienen DESPUÉS y la primera es una asignación que no lee `c`,
+ *  y `c` no aparece en closures. Así el bucle nunca ve un valor anterior ni lo deja para después. */
+export function splitLoopVars(root: any): number {
+  let changed = 0;
+  const funcs: any[] = [];
+  const find = (n: any): void => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(find); return; } if (isFnNode(n)) funcs.push(n); for (const k of Object.keys(n)) if (k !== 'line') find(n[k]); };
+  find(root);
+  const all = () => JSON.stringify(root);
+  for (const f of funcs) {
+    const loops: any[] = [];
+    const lf = (n: any): void => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(lf); return; } if (n.type === 'ForLoop' && typeof (n.var ?? n.variable) === 'string') loops.push(n); for (const k of Object.keys(n)) if (k !== 'line') lf(n[k]); };
+    lf(f.body);
+    for (const F of loops) {
+      const key = F.var !== undefined ? 'var' : 'variable'; const x: string = F[key];
+      if (/^[\[(]/.test(x) || inClosure(f.body, x)) continue;
+      const order: { n: any; inF: boolean }[] = [];
+      const walk = (n: any, inF: boolean): void => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(q => walk(q, inF)); return; }
+        const inside = inF || n === F; if (hit(n, x)) order.push({ n, inF: inside });
+        for (const k of Object.keys(n)) if (k !== 'line') walk(n[k], inside); };
+      walk(f.body, false);
+      const iF = order.findIndex(o => o.n === F); if (iF < 0) continue;
+      const outside = order.filter(o => !o.inF); if (!outside.length) continue;
+      const lastIn = order.map(o => o.inF).lastIndexOf(true);
+      if (order.findIndex(o => !o.inF) < lastIn) continue;                 // hay menciones fuera ANTES del bucle: no tocar
+      const a = outside[0].n;
+      if (!((a.type === 'Assign' || a.type === 'LocalVar') && a.name === x && !a.typeName && !mentions(a.value, x))) continue;
+      const base = x.replace(/_l\d+$/, ''); const A = all(); let k = 1; while (A.includes(`"${base}_l${k}"`)) k++;
+      const nn = `${base}_l${k}`;
+      for (const kk of Object.keys(F)) if (kk !== 'line' && kk !== key && kk !== 'iterable' && kk !== 'type') ren(F[kk], x, nn);
+      F[key] = nn; changed++;
+    }
+  }
+  return changed;
 }
