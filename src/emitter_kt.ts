@@ -2140,7 +2140,7 @@ function inferAssignCategory(value: any): string | null {
  *  medio) a un falso negativo que vuelva a reventar en kotlinc. */
 /** `total += n` / `total = total + n` donde `n` es un parámetro de lambda sin tipo (Any?) o un elemento de una colección
  *  inicializada con [] / {} (Any?): __sporkNum() devuelve Double, así que `total` no puede ser un Int inferido del literal → Any?. */
-function collectDynCompound(body: any, out: Set<string>): void {
+function collectDynCompound(body: any, out: Set<string>, inferred?: KtTypeMap): void {
   const empties = new Set<string>();
   const walkE = (n: any): void => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(walkE); return; }
     if (n.type === 'Assign' && !n.typeName && (n.value?.type === 'ArrayLiteral' || n.value?.type === 'HashLiteral') && (n.value.elements ?? n.value.pairs ?? n.value.entries ?? n.value.properties ?? [null]).length === 0) empties.add(n.name);
@@ -2152,7 +2152,7 @@ function collectDynCompound(body: any, out: Set<string>): void {
     return Object.keys(n).some(k => k !== 'type' && dynIn(n[k], dyn)); };
   const walk = (n: any, dyn: Set<string>): void => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { n.forEach(x => walk(x, dyn)); return; }
     if (n.type === 'Lambda') { const d2 = new Set(dyn); for (const q of (n.params ?? [])) if (q?.name && !q.typeName) d2.add(q.name); walk(n.body, d2); return; }
-    if ((n.type === 'FunctionDef' || n.type === 'AsyncFunctionDef') && Array.isArray(n.params)) { const d2 = new Set(dyn); for (const q of n.params) if (q?.name && !q.typeName) d2.add(q.name); walk(n.body, d2); return; }
+    if ((n.type === 'FunctionDef' || n.type === 'AsyncFunctionDef') && Array.isArray(n.params)) { const d2 = new Set(dyn); const ip = inferred?.get(n.name) ?? []; n.params.forEach((q: any, i: number) => { if (q?.name && !q.typeName && !ip[i]) d2.add(q.name); else if (q?.name) d2.delete(q.name); }); walk(n.body, d2); return; }
     if (n.type === 'CompoundAssign' && n.name && ['+=', '-=', '*='].includes(n.op) && dynIn(n.value, dyn)) { out.add(n.name); dyn.add(n.name); }
     else if ((n.type === 'Assign' || n.type === 'LocalVar') && n.name && !n.typeName && n.value && dyn.size && dynIn(n.value, dyn)) dyn.add(n.name);
     for (const k of Object.keys(n)) if (k !== 'type') walk(n[k], dyn); };
@@ -2724,6 +2724,8 @@ function inferKtExprType(node: any, env: Map<string, string | null>, retMap: KtR
     case 'Literal': return inferKtLiteralType(node);
     case 'InterpolatedString': return 'String';
     case 'Identifier': return env.get(node.name) ?? null;
+    // a[i] sobre un array tipado (SporkTyped) es un Double: sin esto `acc += a[i] * b[j]` infería Any? y caía a sporkAdd con cajas
+    case 'IndexAccess': return node.object && inferKtExprType(node.object, env, retMap) === 'SporkTyped' ? 'Double' : null;
     // return [month, day] — un literal de lista nunca se contemplaba
     // aquí, así que una función cuyo único `return` fuera uno de estos
     // (sin returnType declarado en el .spk) se quedaba sin tipo inferido
@@ -2789,7 +2791,11 @@ function inferKtExprType(node: any, env: Map<string, string | null>, retMap: KtR
       }
     }
     case 'Call': {
-      if (node.isMethod || !node.name) return null;
+      // Float32Array(n) & co → SporkTyped (y su .slice()): así los parámetros que reciben solo arrays tipados se tipan de verdad
+      // en vez de Any? (indexar un Any? pasa por __sporkIndex/sporkMul con cajas Double, ~15× más lento que el acceso nativo).
+      if (node.isMethod) return node.name === 'slice' && node.object && inferKtExprType(node.object, env, retMap) === 'SporkTyped' ? 'SporkTyped' : null;
+      if (!node.name) return null;
+      if (['Float32Array', 'Float64Array', 'Uint8ClampedArray', 'Int32Array'].includes(node.name) && !env.has(node.name) && !retMap.has(node.name)) return 'SporkTyped';
       const envT = env.get(node.name);
       if (envT) {
         const m = /^\(.*\)\s*->\s*(.+)$/.exec(envT);
@@ -4712,7 +4718,6 @@ export function compileKtNative(
   collectBigIntTaint((ast as any).body ?? [], ctx.bigIntVars, ctx.fnBigIntParamIdx, ctx.fnBigIntReturn);
   collectMapVars((ast as any).body ?? [], ctx.mapVars);
   collectReassignTaint((ast as any).body ?? [], new Map(), ctx.forcedDynamicVars);
-  collectDynCompound((ast as any).body ?? [], ctx.forcedDynamicVars);
   ctx.singleWrite = collectSingleWriteNames((ast as any).body ?? []);
   ctx.nilVars = collectNilIdxVars((ast as any).body ?? [], ctx.singleWrite, ctx.forcedDynamicVars);
 
@@ -4721,6 +4726,8 @@ export function compileKtNative(
   // desde los call-sites; lo que quede sin resolver cae a dynamicFns
   // (Any? + sporkAdd/etc en cuanto se use en aritmética).
   inferDynamicSignatures((ast as any).body ?? [], ctx.inferredParamTypes, ctx.inferredReturnTypes);
+  collectDynCompound((ast as any).body ?? [], ctx.forcedDynamicVars, ctx.inferredParamTypes);   // tras inferir parámetros: un parámetro con tipo deducido (SporkTyped, Double…) ya no es dinámico
+  ctx.nilVars = collectNilIdxVars((ast as any).body ?? [], ctx.singleWrite, ctx.forcedDynamicVars);
   // Funciones que devuelven un struct (lo deduce checker.ts): `fun carga(): Pronostico` en vez de `: Any?`, y los call-sites quedan tipados
   ctx.nullableFields = collectNullableFields((ast as any).body ?? []);
   // `return nil` en una función cuyo tipo se dedujo escalar (String, Int…): el tipo es nullable (`String?`), si no kotlinc rechaza el `return null`
