@@ -1,0 +1,45 @@
+#@py
+# 21_case_ranges.spk — case/when con rangos y tipos mixtos
+
+# Rangos numéricos
+def clasificar(n) {
+  case n {
+    when 1 { return "uno" }
+    when 2, 3 { return "dos o tres" }
+    when 4, 5, 6, 7, 8, 9, 10 { return "entre 4 y 10" }
+    else { return "otro" }
+  }
+}
+
+print(clasificar(1))
+print(clasificar(2))
+print(clasificar(3))
+print(clasificar(7))
+print(clasificar(99))
+
+# case con strings
+def dia_tipo(dia) {
+  case dia {
+    when "lunes", "martes", "miércoles", "jueves", "viernes" {
+      return "laborable"
+    }
+    when "sábado", "domingo" {
+      return "fin de semana"
+    }
+    else { return "desconocido" }
+  }
+}
+
+print(dia_tipo("martes"))
+print(dia_tipo("domingo"))
+print(dia_tipo("festivo"))
+
+# EXPECT:
+# uno
+# dos o tres
+# dos o tres
+# entre 4 y 10
+# otro
+# laborable
+# fin de semana
+# desconocido

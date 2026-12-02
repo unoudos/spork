@@ -1,0 +1,23 @@
+wasm {
+    rust {
+        use std::collections::HashMap;
+
+        #[wasm_bindgen]
+        pub fn fib_memo(n: i64) -> i64 {
+            let mut memo: HashMap<i64, i64> = HashMap::new();
+            fib_inner(n, &mut memo)
+        }
+
+        fn fib_inner(n: i64, memo: &mut HashMap<i64, i64>) -> i64 {
+            if n <= 1 { return n; }
+            if let Some(&v) = memo.get(&n) { return v; }
+            let v = fib_inner(n - 1, memo) + fib_inner(n - 2, memo);
+            memo.insert(n, v);
+            v
+        }
+    }
+}
+
+print(fib_memo(10))
+print(fib_memo(30))
+print(fib_memo(50))

@@ -1,0 +1,39 @@
+#@rs
+@crate "tokio" '{ version = "1", features = ["rt-multi-thread", "macros"] }'
+
+urls = map(range(1, 66), -> |i| {
+  "http://ejemplo.com/datos?n=#{i}"
+})
+
+contenidos = []
+rust {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all().build().unwrap();
+
+    let url_list: Vec<String> = match &urls {
+        SporkValue::Array(a) => a.borrow().iter().map(spork_to_str).collect(),
+        _ => vec![],
+    };
+
+    let resultados: Vec<String> = rt.block_on(async {
+        let tareas: Vec<_> = url_list.into_iter().map(|u| {
+            tokio::task::spawn_blocking(move || {
+                match ureq::get(&u).call() {
+                    Ok(resp) => { let mut b=Vec::new(); use std::io::Read;
+                                   resp.into_reader().read_to_end(&mut b).ok();
+                                   b.iter().map(|&c| c as char).collect() }
+                    Err(_) => String::new(),
+                }
+            })
+        }).collect();
+        let mut out = Vec::new();
+        for t in tareas { out.push(t.await.unwrap_or_default()); }
+        out
+    });
+
+    contenidos = SporkValue::Array(Rc::new(RefCell::new(
+        resultados.into_iter().map(SporkValue::Str).collect()
+    )));
+}
+
+for i in 1..65 { print(contenidos[i-1]) }

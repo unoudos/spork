@@ -1,0 +1,43 @@
+# @title "Camara"
+# @windowW 790
+# @windowH 780
+
+import "web"
+#@rs
+
+app "Camara" {
+  page Home "/" {
+    col {  style:"--sz-radius:0px"
+      h1 "Cámara en Vivo" {  }
+      html {
+<div style="padding:20px;background:#222;color:white;font-family:Arial;">
+  
+  <video id="video" autoplay playsinline style="width:640px;height:480px;border:2px solid #333;"></video>
+  <canvas id="canvas" style="display:none;width:640px;height:480px;"></canvas>
+  <p>Funciona sin servidor. Permite acceso a la cámara.</p>
+</div>
+      }
+      js {
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
+  .then(stream => {
+    video.srcObject = stream;
+    video.onloadedmetadata = () => {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      draw();
+    };
+  })
+  .catch(err => console.error('Error cámara:', err));
+
+function draw() {
+  ctx.drawImage(video, 0, 0);
+  requestAnimationFrame(draw);
+}
+      }
+    }
+  }
+}

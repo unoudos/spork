@@ -1,0 +1,15 @@
+{
+"v":1,
+"hash":"761#a9eeff41",
+"entries":[
+{"k":"form","at":3,"ind":"","v":{"title":"mira","w":900,"h":560,"color":"#6200ee","state":"","layout":"flow"}},
+{"k":"ctl","at":9,"ind":"      ","v":{"id":"Shell1","t":"shell","x":0,"y":0,"w":200,"h":120,"p":{}}},
+{"k":"ctl","at":10,"ind":"        ","v":{"id":"Sidebar1","t":"side","x":0,"y":0,"w":100,"h":100,"p":{"width":"220","pad":"12","gap":"4"},"par":"Shell1"}},
+{"k":"ctl","at":11,"ind":"          ","v":{"id":"Heading31","t":"h3","x":0,"y":0,"w":180,"h":28,"p":{"text":"Mi app"},"par":"Sidebar1"}},
+{"k":"ctl","at":12,"ind":"          ","v":{"id":"Button1","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Inicio","variant":"text"},"par":"Sidebar1"}},
+{"k":"ctl","at":13,"ind":"          ","v":{"id":"Button2","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Ajustes","variant":"text"},"par":"Sidebar1"}},
+{"k":"ctl","at":15,"ind":"        ","v":{"id":"Main1","t":"main","x":0,"y":0,"w":100,"h":100,"p":{"pad":"20","gap":"16"},"par":"Shell1"}},
+{"k":"ctl","at":16,"ind":"          ","v":{"id":"Heading21","t":"h2","x":0,"y":0,"w":200,"h":34,"p":{"text":"Inicio"},"par":"Main1"}},
+{"k":"ctl","at":17,"ind":"          ","v":{"id":"Card1","t":"card","x":0,"y":0,"w":200,"h":120,"p":{"bg":"#ffffff","radius":"16","bw":"1","bc":"#e5e5ea"},"par":"Main1"}},
+{"k":"ctl","at":18,"ind":"            ","v":{"id":"Párrafo1","t":"p","x":0,"y":0,"w":220,"h":48,"p":{"text":"Contenido de la página."},"par":"Card1"}}
+]}

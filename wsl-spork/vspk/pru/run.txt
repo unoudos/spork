@@ -1,0 +1,6 @@
+./vspk  --html-file tu_tiempo.html --title "El Tiempo" --devtools  con inspecionar
+./vspk  --html-file tu_tiempo.html --title "El Tiempo" normal
+
+quitar contextmenu botón derecho <body oncontextmenu="return false;"> pero te deja sin devtools
+
+.\vspk run ajedrez.htx

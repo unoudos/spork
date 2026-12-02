@@ -1,0 +1,44 @@
+#@py
+# 18_break_continue.spk — break y continue en bucles
+
+# break en while — para en i=5, imprime 0..4
+i = 0
+while i < 10 {
+  if i == 5 {
+    break
+  }
+  print(i)
+  i += 1
+}
+
+# continue en for — salta el 3, imprime 1,2,4,5,6,7
+for n in 1...8 {
+  if n == 3 {
+    continue
+  }
+  print(n)
+}
+
+# break en for — para antes del 4, imprime 1,2,3
+for x in [1, 2, 3, 4, 5] {
+  if x == 4 {
+    break
+  }
+  print(x)
+}
+
+# EXPECT:
+# 0
+# 1
+# 2
+# 3
+# 4
+# 1
+# 2
+# 4
+# 5
+# 6
+# 7
+# 1
+# 2
+# 3

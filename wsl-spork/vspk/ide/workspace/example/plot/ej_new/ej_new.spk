@@ -1,0 +1,48 @@
+#@kt
+import "web"
+import "plot"
+
+# ── 1. subplots moderno ───────────────────────────────────────────────
+fig, axes = plt.subplots(1, 2)
+axes[0].plot([1, 2, 3], [1, 4, 9])
+axes[0].set_title("Cuadrados")
+axes[0].show()
+axes[1].bar(["A", "B", "C"], [3, 1, 4])
+axes[1].set_title("Barras")
+axes[1].show()
+
+# ── 2. imshow / heatmap ───────────────────────────────────────────────
+filas = 8
+cols  = 8
+matriz = []
+for i in range(filas) {
+    fila = []
+    for j in range(cols) {
+        fila.append(i * j)
+    }
+    matriz.append(fila)
+}
+plt.imshow(matriz, cmap="plasma")
+plt.title("Heatmap multiplicación")
+plt.show()
+
+# ── 3. savefig ────────────────────────────────────────────────────────
+plt.bar(["Ene", "Feb", "Mar"], [100, 150, 120])
+plt.title("Ventas Q1")
+plt.show()
+plt.savefig("ventas_q1.png")
+
+# ── 4. animation ──────────────────────────────────────────────────────
+def dibujar_frame(frame, ax) {
+    xs = []
+    ys = []
+    for i in range(100) {
+        xs.append(i)
+        ys.append(sin((i + frame) * 0.2))
+    }
+    ax.plot(xs, ys, color="blue")
+    ax.set_ylim(-1.5, 1.5)
+    ax.set_title("Onda")
+}
+
+anim = plt.animation(60, dibujar_frame, interval=50)

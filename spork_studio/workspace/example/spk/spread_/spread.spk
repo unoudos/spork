@@ -1,0 +1,49 @@
+#@py
+# 30_spread.spk — Spread operator
+
+# Spread en array literal con ...
+a = [1, 2, 3]
+b = [0, ...a, 4]
+print(b[0])
+print(b[1])
+print(length(b))
+
+# Spread con * en array literal
+c = [*a, 4, 5]
+print(length(c))
+print(c[3])
+
+# Spread en llamada a función con *
+def suma3(x, y, z) {
+  return x + y + z
+}
+args = [10, 20, 30]
+print(suma3(*args))
+
+# Spread en llamada con ...
+print(suma3(...args))
+
+# Función variádica
+def total(*nums) {
+  return sum(nums)
+}
+print(total(1, 2, 3, 4, 5))
+
+# Spread para copiar array
+original = [1, 2, 3]
+copia = [...original]
+copia[0] = 99
+print(original[0])
+print(copia[0])
+
+# EXPECT:
+# 0
+# 1
+# 5
+# 5
+# 4
+# 60
+# 60
+# 15
+# 1
+# 99

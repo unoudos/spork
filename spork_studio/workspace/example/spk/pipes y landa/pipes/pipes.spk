@@ -1,0 +1,38 @@
+
+
+# Pipeline de datos
+# para nim una variable no puede cambiar de tipo libremente por lo
+# que lo opcion logica ha sido renombrar las variables
+#@py
+datos = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5]
+
+resultado_1 = datos
+  | uniq
+  | filter -> { _ > 3 }
+  | sort
+  | map -> { _ * 2 }
+
+print(f"Resultado: {join(resultado_1, ', ')}")
+
+resultado_2 = [3, 1, 4, 1, 5, 9, 2, 6, 11]
+  | uniq
+  | filter -> { _ > 3 }
+  | sort
+  | map -> { _ * 4 }
+  | join(", ")
+  
+  print(f"Resultado: {resultado_2}")
+  
+  resultado_3 = [3, 1, 4, 1, 5, 9, 2, 6, 11]
+  | uniq
+  | filter -> { _ > 3 }
+  | sort
+  | map -> { _ * 8 }
+  
+  
+  print(f"Resultado: {resultado_3}", end=",")
+  
+# EXPECT:
+# Resultado: 8, 10, 12, 18
+# Resultado: 16, 20, 24, 36, 44
+# Resultado: 32, 40, 48, 72, 88

@@ -1,0 +1,11 @@
+# @title "Prueba de SQLite local con Spork"
+
+wasm {use: "sqlite3.wasm", js: "sqlite3.mjs"}
+
+print("Iniciando base de datos local...")
+
+exec_sql("CREATE TABLE usuarios (id INT, nombre TEXT);")
+exec_sql("INSERT INTO usuarios VALUES (1, 'Spork Developer');")
+
+resultado = exec_sql("SELECT nombre FROM usuarios WHERE id = 1;")
+print("Resultado desde SQLite Wasm: #{resultado}")

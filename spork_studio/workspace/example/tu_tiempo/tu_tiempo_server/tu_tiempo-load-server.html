@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#B3E5FC">
+<title>Pronóstico del Tiempo - Málaga</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#B3E5FC;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<div class="sz-col"><div class="sz-col"><h1 class="sz-h1">Visual Spork ⚡</h1><h1 class="sz-h1"><span data-spork-text="ciudad"></span></h1><h2 class="sz-h2"><span data-spork-text="fecha"></span></h2><span data-spork-text="`Temperatura actual: ${temp}°C`"></span><span data-spork-text="pronostico"></span><span data-spork-text="`${max_temp}°C / ${min_temp}°C`"></span><span data-spork-text="`💧 Humedad: ${humedad}%`"></span><span data-spork-text="`💨 Viento: ${viento} km/h - ${dviento}`"></span><div class="sz-row"><img class="sz-img" style="width:50px;height:50px" data-spork-attrs="{&quot;src&quot;:`${img_dia}`}"><img class="sz-img" style="width:50px;height:50px" data-spork-attrs="{&quot;src&quot;:`${img_hora}`}"><img class="sz-img" style="width:50px;height:50px" data-spork-attrs="{&quot;src&quot;:`${img_luna}`}"></div></div></div>
+
+
+</div></div>
+<script src="assets/spork.min.js"></script>
+<script>
+window.__state = {};
+Object.defineProperty(window, "ciudad", { configurable: true, enumerable: true, get: () => __state["ciudad"], set: v => { Spork.set("ciudad", v); } });
+Object.defineProperty(window, "fecha", { configurable: true, enumerable: true, get: () => __state["fecha"], set: v => { Spork.set("fecha", v); } });
+Object.defineProperty(window, "temp", { configurable: true, enumerable: true, get: () => __state["temp"], set: v => { Spork.set("temp", v); } });
+Object.defineProperty(window, "pronostico", { configurable: true, enumerable: true, get: () => __state["pronostico"], set: v => { Spork.set("pronostico", v); } });
+Object.defineProperty(window, "max_temp", { configurable: true, enumerable: true, get: () => __state["max_temp"], set: v => { Spork.set("max_temp", v); } });
+Object.defineProperty(window, "min_temp", { configurable: true, enumerable: true, get: () => __state["min_temp"], set: v => { Spork.set("min_temp", v); } });
+Object.defineProperty(window, "humedad", { configurable: true, enumerable: true, get: () => __state["humedad"], set: v => { Spork.set("humedad", v); } });
+Object.defineProperty(window, "viento", { configurable: true, enumerable: true, get: () => __state["viento"], set: v => { Spork.set("viento", v); } });
+Object.defineProperty(window, "dviento", { configurable: true, enumerable: true, get: () => __state["dviento"], set: v => { Spork.set("dviento", v); } });
+Object.defineProperty(window, "img_dia", { configurable: true, enumerable: true, get: () => __state["img_dia"], set: v => { Spork.set("img_dia", v); } });
+Object.defineProperty(window, "img_hora", { configurable: true, enumerable: true, get: () => __state["img_hora"], set: v => { Spork.set("img_hora", v); } });
+Object.defineProperty(window, "img_luna", { configurable: true, enumerable: true, get: () => __state["img_luna"], set: v => { Spork.set("img_luna", v); } });
+
+
+
+
+Spork.init({ "ciudad": ("") });
+Spork.init({ "fecha": ("") });
+Spork.init({ "temp": ("") });
+Spork.init({ "pronostico": ("") });
+Spork.init({ "max_temp": ("") });
+Spork.init({ "min_temp": ("") });
+Spork.init({ "humedad": ("") });
+Spork.init({ "viento": ("") });
+Spork.init({ "dviento": ("") });
+Spork.init({ "img_dia": ("") });
+Spork.init({ "img_hora": ("") });
+Spork.init({ "img_luna": ("") });
+
+
+
+
+
+</script>
+</body>
+</html>

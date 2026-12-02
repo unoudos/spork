@@ -1,0 +1,26 @@
+import "web"
+app "Procesador" {
+  page Inicio "/" {
+    state { texto = "" resultado = "" error = "" }
+
+    input { bind: texto  label: "Texto a procesar" }
+    button {
+      text: "Procesar"
+      onClick: -> {
+        if texto == "" {
+          error = "Escribe algo primero"
+        } else {
+          error = ""
+          resultado = await $backend.procesar(texto)
+        }
+      }
+    }
+    if error != ""    { p error }
+    if resultado != "" { p "Resultado: #{resultado}" }
+  }
+}
+
+python {
+  def procesar(texto: str) -> str:
+    return texto.upper().strip()
+}

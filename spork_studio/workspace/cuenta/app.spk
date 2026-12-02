@@ -1,0 +1,26 @@
+# @title "cuenta"
+# @windowW 360
+# @windowH 260
+
+import "web"
+
+window "cuenta", 360, 260 {
+  col style: "padding:16px;gap:12px" {
+    h1 "Contador", style: "text-align:center"
+    bind "n", "Valor: {}", style: "text-align:center"
+    row {
+      button "mas", "+1", style: "background:#999999"
+      button "reset", "Reset", variant: "outlined"
+    }
+  }
+  state "n", 0
+}
+
+# <<handlers>>
+ui.on("mas", fn() {
+  ui.set("n", ui.get("n") + 1)
+})
+ui.on("reset", fn() {
+  ui.set("n", 0)
+})
+# <</handlers>>

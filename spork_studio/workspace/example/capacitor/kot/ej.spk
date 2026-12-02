@@ -1,0 +1,9 @@
+import "gui"
+kt{
+fun main() {
+    val nombre = "Spork"
+    val edad = 3
+
+    println("Hola, soy $nombre y tengo $edad años")
+}
+}

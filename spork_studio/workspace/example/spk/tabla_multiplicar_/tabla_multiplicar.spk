@@ -1,0 +1,13 @@
+#@py
+# Tabla de multiplicar
+
+def tabla(n) {
+  print("── Tabla del #{n} ──")
+  for i in 1..10 {
+    print("#{n} × #{i} = #{n * i}")
+  }
+}
+
+tabla(7)
+print("")
+tabla(9)

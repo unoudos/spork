@@ -1,0 +1,44 @@
+#@rs-spk
+# TYPED: true
+# Pruebas de pipelines con tipos coherentes (ruta tipada, Rust puro).
+# Las pruebas con tipos mezclados (flatten profundo, from_pairs…) siguen en prelude_pipeline.spk
+
+def check(nombre, obtenido, esperado) {
+  if obtenido == esperado {
+    print("  ✔ " + nombre)
+  } else {
+    print("  ✘ " + nombre)
+  }
+}
+
+nums = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5]
+
+p1 = { nombre: "Ana",  edad: 30 }
+p2 = { nombre: "Luis", edad: 25 }
+p3 = { nombre: "Eva",  edad: 35 }
+personas = [p1, p2, p3]
+
+check("map",        nums | map -> { _ * 2 },             [6,2,8,2,10,18,4,12,10,6,10])
+check("filter",     nums | filter -> { _ > 4 },          [5,9,6,5,5])
+check("sort",       [3,1,2] | sort,                      [1,2,3])
+check("sort_by",    personas | sort_by -> { _.edad } | map -> { _.nombre }, ["Luis","Ana","Eva"])
+check("uniq",       [1,2,2,3,3,3] | uniq,                [1,2,3])
+check("reverse_a",  [1,2,3] | reverse_a,                 [3,2,1])
+check("flatten",    [[1,2],[3,4]] | flatten,             [1,2,3,4])
+check("take",       nums | take(3),                      [3,1,4])
+check("drop",       nums | drop(8),                      [5,3,5])
+check("first",      nums | first,                        3)
+check("last",       nums | last,                         5)
+check("sum",        [1,2,3,4,5] | sum,                   15)
+check("product",    [1,2,3,4] | product,                 24)
+check("min_a",      nums | min_a,                        1)
+check("max_a",      nums | max_a,                        9)
+check("count",      nums | count,                        11)
+check("count fn",   nums | count -> { _ > 4 },           5)
+check("find",       nums | find -> { _ > 4 },            5)
+check("any_q",      nums | any_q -> { _ > 8 },           true)
+check("all_q",      [1,2,3] | all_q -> { _ > 0 },        true)
+check("flat_map",   [1,2,3] | flat_map -> { [_, _ * 10] }, [1,10,2,20,3,30])
+check("chunk",      [1,2,3,4,5,6] | chunk(2),            [[1,2],[3,4],[5,6]])
+check("join",       [1,2,3] | join(", "),                "1, 2, 3")
+check("reduce",     [1,2,3,4,5] | reduce(->(a,b) { a + b }), 15)

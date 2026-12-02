@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6200ee">
+<title>App con Sidebar</title>
+<link rel="icon" type="image/x-icon" href="assets/icon.ico">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6200ee;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<div class="sz-contents" data-spork-if="(__route === &quot;/&quot;)"><div class="sz-row"><button class="sz-btn sz-btn-filled" data-spork-on="click:__h0($event)">☰</button><h1 class="sz-h1">🏠 Inicio</h1></div><div class="sz-contents" data-spork-if="menuOpen"><div class="sz-card sz-center"><button class="sz-btn sz-btn-filled" data-spork-on="click:__h2($event)">🏠 Inicio</button><button class="sz-btn sz-btn-filled" data-spork-on="click:__h3($event)">👤 Perfil</button><button class="sz-btn sz-btn-filled" data-spork-on="click:__h4($event)">⚙️ Ajustes</button></div></div><div class="sz-card sz-center">Contenido de Inicio</div></div>
+<div class="sz-contents" data-spork-if="(__route === &quot;/perfil&quot;)"><div class="sz-row"><button class="sz-btn sz-btn-filled" data-spork-on="click:__h6($event)">☰</button><h1 class="sz-h1">👤 Perfil</h1></div><div class="sz-contents" data-spork-if="menuOpen"><div class="sz-card sz-center"><button class="sz-btn sz-btn-filled" data-spork-on="click:__h8($event)">🏠 Inicio</button><button class="sz-btn sz-btn-filled" data-spork-on="click:__h9($event)">👤 Perfil</button><button class="sz-btn sz-btn-filled" data-spork-on="click:__h10($event)">⚙️ Ajustes</button></div></div><div class="sz-card sz-center">Contenido de Perfil</div></div>
+<div class="sz-contents" data-spork-if="(__route === &quot;/ajustes&quot;)"><div class="sz-row"><button class="sz-btn sz-btn-filled" data-spork-on="click:__h12($event)">☰</button><h1 class="sz-h1">⚙️ Ajustes</h1></div><div class="sz-contents" data-spork-if="menuOpen"><div class="sz-card sz-center"><button class="sz-btn sz-btn-filled" data-spork-on="click:__h14($event)">🏠 Inicio</button><button class="sz-btn sz-btn-filled" data-spork-on="click:__h15($event)">👤 Perfil</button><button class="sz-btn sz-btn-filled" data-spork-on="click:__h16($event)">⚙️ Ajustes</button></div></div><div class="sz-card sz-center">Contenido de Ajustes</div></div>
+
+
+</div></div>
+<script src="assets/spork.min.js"></script>
+<script>
+window.__state = {};
+Object.defineProperty(window, "menuOpen", { configurable: true, enumerable: true, get: () => __state["menuOpen"], set: v => { Spork.set("menuOpen", v); } });
+Object.defineProperty(window, "__route", { configurable: true, enumerable: true, get: () => __state["__route"], set: v => { Spork.set("__route", v); } });
+
+
+function __h0(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { menuOpen = (!menuOpen); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h2(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { __sporkGo("/"); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h3(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { __sporkGo("/perfil"); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h4(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { __sporkGo("/ajustes"); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h6(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { menuOpen = (!menuOpen); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h8(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { __sporkGo("/"); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h9(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { __sporkGo("/perfil"); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h10(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { __sporkGo("/ajustes"); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h12(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { menuOpen = (!menuOpen); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h14(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { __sporkGo("/"); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h15(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { __sporkGo("/perfil"); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h16(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { __sporkGo("/ajustes"); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+
+Spork.init({ "menuOpen": (false) });
+Spork.init({ "__route": ("/") });
+
+
+window.go = p => { __route = p; location.hash = p; };
+Spork.set('__route', location.hash.slice(1) || __route);
+addEventListener('hashchange', () => { __route = location.hash.slice(1) || '/'; });
+
+
+</script>
+</body>
+</html>

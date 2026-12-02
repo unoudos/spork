@@ -1,0 +1,9 @@
+
+kotlin{
+fun saludar(nombre: String) {
+    println("Hola, $nombre")
+}
+saludar("pepe")
+}
+
+print("inicio")

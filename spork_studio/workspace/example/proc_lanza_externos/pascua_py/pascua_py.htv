@@ -1,0 +1,50 @@
+# @title "Domingo de Pascua (Python)"
+# @color "#6750a4"
+# @fcolor "#fff"
+# @windowW 460
+# @windowH 420
+# La página es Spork/spkui y el cálculo lo hace assets/pascua.py: proc("assets/pascua") lo lanza y habla con él por líneas.
+# Necesita Python en el PATH (o uv). No hay nada que compilar.
+app "Domingo de Pascua" {
+  page Home "/" {
+    state {
+      anio      = "2026"
+      resultado = ""
+      error     = ""
+    }
+    h1 "Domingo de Pascua ✝"
+    card {
+      input campo_anio {
+        label: "Año (1583 - 2299)"
+        bind: anio
+      }
+      button btn {
+        text: "Calcular con Python"
+        onClick: -> {
+          error = ""
+          resultado = ""
+          p = proc("assets/pascua")
+          p.on_message(fn(m) {
+            if m.starts_with("error:") {
+              error = m.slice(6)
+            } else {
+              resultado = m
+            }
+          })
+          p.on_exit(fn(c) {
+            if resultado == "" && error == "" {
+              error = "Python terminó sin responder (código #{c}). Prueba a mano: python assets/pascua.py"
+            }
+          })
+          p.send("una:" + anio)
+        }
+      }
+      if error != "" {
+        text error
+      }
+      if resultado != "" {
+        text "El Domingo de Pascua de " + anio + " es el " + resultado
+      }
+    }
+  }
+}

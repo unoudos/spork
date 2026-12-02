@@ -1,0 +1,15 @@
+{
+"v":1,
+"hash":"1846#d7ddcf79",
+"entries":[
+{"k":"form","at":3,"ind":"","v":{"title":"Media y Gráficos","w":392,"h":350,"color":"#6200ee","state":"","layout":"flow"}},
+{"k":"ctl","at":9,"ind":"      ","v":{"id":"Heading11","t":"h1","x":0,"y":0,"w":220,"h":40,"p":{"text":"📊 Gráficos"}}},
+{"k":"ctl","at":10,"ind":"      ","v":{"id":"Chart1","t":"chart","x":0,"y":0,"w":300,"h":160,"p":{"type":"line","label":"Ventas","xs":"[\"Ene\",\"Feb\",\"Mar\",\"Abr\",\"May\",\"Jun\"]","ys":"[120,190,150,220,170,260]","title":"Ventas 2024","xlabel":"Mes","ylabel":"€","width":""}}},
+{"k":"ctl","at":19,"ind":"      ","v":{"id":"Chart2","t":"chart","x":0,"y":0,"w":300,"h":160,"p":{"type":"pie","label":"Cuota","xs":"[\"A\",\"B\",\"C\"]","ys":"[30,50,20]","title":"Cuota de mercado","xlabel":"","ylabel":"","width":""}}},
+{"k":"ctl","at":26,"ind":"      ","v":{"id":"Heading21","t":"h2","x":0,"y":0,"w":200,"h":34,"p":{"text":"🖼️ Imagen"}}},
+{"k":"ctl","at":27,"ind":"      ","v":{"id":"Bloque1","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"html","src":"<figure style=\"margin:0 0 16px 0\">\n  <img src=\"https://picsum.photos/seed/spork1/600/300\"\n       alt=\"Foto de ejemplo\"\n       style=\"width:100%;border-radius:12px;cursor:zoom-in\"\n       onclick=\"window.open('https://picsum.photos/seed/spork1/600/300','_blank','width=900,height=600')\">\n  <figcaption style=\"text-align:center;color:#666;margin-top:8px;font-size:0.9rem\">Clic para ampliar</figcaption>\n</figure>"}}},
+{"k":"ctl","at":36,"ind":"      ","v":{"id":"Heading22","t":"h2","x":0,"y":0,"w":200,"h":34,"p":{"text":"🎬 Vídeo"}}},
+{"k":"ctl","at":37,"ind":"      ","v":{"id":"Bloque2","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"html","src":"<video controls width=\"100%\" style=\"border-radius:12px;margin-bottom:16px\"\n       poster=\"https://picsum.photos/seed/spork2/600/300\">\n  <source src=\"https://www.w3schools.com/html/mov_bbb.mp4\" type=\"video/mp4\">\n  <source src=\"https://www.w3schools.com/html/mov_bbb.webm\" type=\"video/webm\">\n  <p>Tu navegador no soporta vídeo HTML5. <a href=\"https://www.w3schools.com/html/mov_bbb.mp4\">Descarga el vídeo</a>.</p>\n</video>"}}},
+{"k":"ctl","at":45,"ind":"      ","v":{"id":"Heading23","t":"h2","x":0,"y":0,"w":200,"h":34,"p":{"text":"🎵 Audio"}}},
+{"k":"ctl","at":46,"ind":"      ","v":{"id":"Bloque3","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"html","src":"<audio controls style=\"width:100%;margin-bottom:16px\">\n  <source src=\"https://www.w3schools.com/html/horse.mp3\" type=\"audio/mp3\">\n  <source src=\"https://www.w3schools.com/html/horse.ogg\" type=\"audio/ogg\">\n  <p>Tu navegador no soporta audio HTML5. <a href=\"https://www.w3schools.com/html/horse.mp3\">Descarga el audio</a>.</p>\n</audio>"}}}
+]}

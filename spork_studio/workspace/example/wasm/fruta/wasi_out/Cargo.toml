@@ -1,0 +1,23 @@
+[package]
+name    = "fruta"
+version = "0.1.0"
+edition = "2021"
+
+# WASI: ejecutable portátil — stdin/stdout/stderr/filesystem disponibles
+[[bin]]
+name = "fruta"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3     # velocidad (cálculo/bucles); "z" daba .wasm más pequeño pero ~2.5x más lento
+lto       = true
+strip     = true
+
+# Para compilar:
+#   cargo build --target wasm32-wasip1 --release
+# Para ejecutar (elige uno):
+#   wasmtime target/wasm32-wasip1/release/fruta.wasm
+#   wasmer   target/wasm32-wasip1/release/fruta.wasm
+#   node --experimental-wasi-unstable-api run.mjs

@@ -1,0 +1,12 @@
+## prueba de each y times
+import "web"
+[10, 20, 30].each {|x| print x }
+3.times {|i| print i }
+
+[10, 20, 30].each { |x|
+  print x
+}
+
+3.times { |i|
+  print i
+}

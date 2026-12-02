@@ -1,0 +1,22 @@
+#@py
+#= Te pregunta quién eres y sólo si eres la persona indicada te
+pregunta la contraseña.
+Tomado de Automate the boring stuff con Python =#
+
+while true {
+  print("¿Quién eres?")
+  nombre = input()
+
+  if nombre != "Javi" {
+    continue
+  }
+
+  print("Hola, Javi. Dime la contraseña")
+  password = input()
+
+  if password == "padentro" {
+    break
+  }
+}
+
+print("Estás dentro!")

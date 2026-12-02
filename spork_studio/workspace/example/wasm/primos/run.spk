@@ -1,0 +1,14 @@
+# @title "Buscador de Números Primos"
+
+wasm "primos.wasm" {
+  def es_primo(n: int): str
+}
+
+print("Buscando primos con Wasm integrado...")
+
+for i in 2..1000000 {
+  res = es_primo(i)
+  if res == 1 {
+    print("¡Primo encontrado: #{i} !")
+  }
+}

@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Isla — prototipo de ventana mágica</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #bfe3ff; overflow: hidden; font: 15px system-ui, sans-serif; color: #fff;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  * { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+  html, body { overscroll-behavior: none; }
+  canvas { outline: none; display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
+  .btn { position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); border: 0; border-radius: 999px; color: #fff; font: 700 18px system-ui, sans-serif;
+    background: #0b2a4acc; padding: 0; box-shadow: 0 2px 10px #0006; touch-action: none; }
+  #go { right: 18px; width: 120px; height: 120px; font-size: 20px; background: #1b8f4ecc; }
+  #go.on { background: #2fd673; }
+  #rc { left: 18px; width: 90px; height: 90px; font-size: 14px; }
+  #alt { pointer-events: auto; }
+  #hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; justify-content: space-between;
+    text-shadow: 0 1px 4px #000a; font-weight: 600; pointer-events: none; }
+  #start { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; text-align: center;
+    background: #0b2a4aee; padding: 24px; }
+  #start button { font: 700 20px system-ui, sans-serif; padding: 14px 34px; border: 0; border-radius: 999px; background: #2fd673; color: #052; }
+  #start small { opacity: .75; max-width: 30em; }
+  #msg { position: fixed; left: 0; right: 0; bottom: 150px; text-align: center; opacity: 0; transition: opacity .4s; text-shadow: 0 1px 4px #000a; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="hud"><span id="alt"></span><span id="score"></span></div>
+<div id="msg"></div>
+<button class="btn" id="rc">Recentrar</button>
+<button class="btn" id="go">AVANZAR</button>
+<div id="start">
+  <h2 style="margin:0">Isla · ventana mágica</h2>
+  <div>Mueve el móvil para mirar alrededor. Mantén <b>AVANZAR</b> para volar hacia donde miras y revienta los globos.</div>
+  <button id="startBtn">Empezar</button>
+  <small>En escritorio: arrastra con el ratón para mirar. Si la dirección queda torcida, pulsa Recentrar con el móvil apuntando hacia donde quieras que sea "adelante".</small>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from "three";
+
+// ---------- Terreno (heightfield procedural) ----------
+const R = 1800;                       // radio aproximado de la isla
+const hash = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
+const sm = (t) => t * t * (3 - 2 * t);
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = sm(x - xi), fy = sm(y - yi);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+function fbm(x, y) { let s = 0, a = 0.5; for (let i = 0; i < 4; i++) { s += a * vnoise(x, y); x *= 2.03; y *= 2.03; a *= 0.5; } return s; }
+function height(x, z) {
+  const d = Math.hypot(x, z) / R;
+  const mask = Math.max(0, 1 - d * d * 0.9);
+  return Math.pow(mask, 1.3) * (0.25 + fbm(x * 0.0011, z * 0.0011)) * 300 - 30;
+}
+
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const SKY = 0xbfe3ff;
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 900, 5200);
+const camera = new THREE.PerspectiveCamera(70, 1, 1, 9000);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6a8a5a, 1.0));
+const sun = new THREE.DirectionalLight(0xfff2d0, 1.6); sun.position.set(-1, 2, 1); scene.add(sun);
+
+{
+  const SIZE = 5200, SEG = 160;
+  const g = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const h = height(p.getX(i), p.getZ(i)); p.setY(i, h);
+    if (h < 6) c.set(0xe6d9a0); else if (h < 170) c.set(0x4f9a3c).lerp(new THREE.Color(0x2f6f2a), h / 170);
+    else if (h < 270) c.set(0x7a6a58); else c.set(0xf2f4f6);
+    c.offsetHSL(0, 0, (hash(i, 7) - 0.5) * 0.04);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+  scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x2a7fc9 }));
+  sea.position.y = 0; scene.add(sea);
+}
+
+// ---------- Globos ----------
+const balloons = []; let score = 0;
+{
+  const geo = new THREE.SphereGeometry(14, 10, 8);
+  let tries = 0;
+  while (balloons.length < 40 && tries++ < 5000) {
+    const x = (Math.random() - 0.5) * 3400, z = (Math.random() - 0.5) * 3400, h = height(x, z);
+    if (h < 12) continue;
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: new THREE.Color().setHSL(Math.random(), 0.8, 0.55) }));
+    m.position.set(x, h + 30 + Math.random() * 60, z); scene.add(m); balloons.push(m);
+  }
+}
+const $score = document.getElementById("score"), $alt = document.getElementById("alt"), $msg = document.getElementById("msg");
+const showScore = () => ($score.textContent = `Globos: ${score}/40`);
+showScore();
+function toast(t) { $msg.textContent = t; $msg.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => ($msg.style.opacity = 0), 12000); }
+
+// ---------- Orientación: giroscopio o arrastre ----------
+const Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); // cámara mira por detrás del móvil
+const dev = new THREE.Quaternion(), offset = new THREE.Quaternion(), tmp = new THREE.Quaternion(), eul = new THREE.Euler();
+let haveSensor = false, firstEvent = true, drag = { yaw: 0, pitch: 0 };
+
+function onOrient(e) {
+  if (e.alpha == null) return;
+  haveSensor = true;
+  if (gsActive && performance.now() - gsLast < 500) return;
+  const orient = ((screen.orientation && screen.orientation.angle) || 0) * Math.PI / 180;
+  eul.set(e.beta * Math.PI / 180, e.alpha * Math.PI / 180, -e.gamma * Math.PI / 180, "YXZ");
+  dev.setFromEuler(eul).multiply(q1).multiply(tmp.setFromAxisAngle(Z, -orient));
+  if (firstEvent) { firstEvent = false; recenter(); }
+}
+function recenter() {
+  if (!haveSensor) { drag.yaw = 0; return; }
+  const yaw = new THREE.Euler().setFromQuaternion(dev, "YXZ").y;
+  offset.setFromAxisAngle(Y, -yaw);
+  toast("Recentrado");
+}
+addEventListener("deviceorientation", (e) => { stat.ev++; stat.evTotal = (stat.evTotal || 0) + 1; if (e.alpha == null) stat.evNull = (stat.evNull || 0) + 1; onOrient(e); });
+addEventListener("deviceorientationabsolute", (e) => { stat.absTotal = (stat.absTotal || 0) + 1; if (e.alpha != null && !haveSensor) onOrient(e); });
+
+// Sensor de orientación de Chrome (Generic Sensor API): cuaternión directo, sin bloqueo cardánico con el móvil vertical.
+// Si no existe o falla, se queda el evento deviceorientation de arriba.
+const stat = { ev: 0, gs: 0, evHz: 0, gsHz: 0, fps: 0, frames: 0 };
+const sensQ = new THREE.Quaternion(), earth2three = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+let gsActive = false, gsLast = 0;
+try {
+  if ("AbsoluteOrientationSensor" in window) {
+    const sen = new AbsoluteOrientationSensor({ frequency: 60, referenceFrame: "screen" });
+    sen.addEventListener("reading", () => {
+      if (!sen.quaternion) return;
+      stat.gs++; gsActive = true; gsLast = performance.now(); haveSensor = true;
+      sensQ.fromArray(sen.quaternion);
+      dev.copy(earth2three).multiply(sensQ);
+      if (firstEvent) { firstEvent = false; recenter(); }
+    });
+    sen.addEventListener("error", (ev) => { gsActive = false; stat.genErr = (ev.error && ev.error.name) || "error"; });
+    sen.start();
+  }
+} catch (e) { gsActive = false; stat.genErr = (e && e.name) || "excepción"; }
+document.getElementById("rc").addEventListener("click", recenter);
+
+// Arrastre (escritorio, o móvil sin sensor)
+let dragging = false, lx = 0, ly = 0;
+renderer.domElement.addEventListener("pointerdown", (e) => { dragging = true; lx = e.clientX; ly = e.clientY; });
+addEventListener("pointerup", () => (dragging = false));
+addEventListener("pointermove", (e) => {
+  if (!dragging || haveSensor) return;
+  drag.yaw -= (e.clientX - lx) * 0.005; drag.pitch = Math.max(-1.5, Math.min(1.5, drag.pitch - (e.clientY - ly) * 0.005));
+  lx = e.clientX; ly = e.clientY;
+});
+
+// ---------- Movimiento ----------
+const pos = new THREE.Vector3(0, 320, 1700); let going = false;
+const go = document.getElementById("go");
+const press = (v) => (e) => { e.preventDefault(); going = v; go.classList.toggle("on", v); };
+go.addEventListener("pointerdown", press(true)); go.addEventListener("pointerup", press(false));
+go.addEventListener("pointercancel", press(false)); go.addEventListener("pointerleave", press(false));
+addEventListener("keydown", (e) => { if (e.code === "Space" || e.code === "KeyW") going = true; });
+addEventListener("keyup", (e) => { if (e.code === "Space" || e.code === "KeyW") going = false; });
+const SPEED = 95;
+
+let rw = 0, rh = 0;
+function resize() {
+  // Ignora avisos repetidos con el mismo tamaño (la barra de Chrome los dispara al tocar) y redibuja al instante:
+  // cambiar el tamaño del canvas lo borra, y si no se repinta en el acto puede verse un destello negro.
+  if (innerWidth === rw && innerHeight === rh) return;
+  rw = innerWidth; rh = innerHeight;
+  renderer.setSize(rw, rh, false); camera.aspect = rw / rh; camera.updateProjectionMatrix();
+  renderer.render(scene, camera);
+}
+addEventListener("resize", resize); resize();
+
+let showDbg = false, clean = 0;
+// Toque en "Alt": 1) panel de FPS/sensor  2) además esconde los botones (prueba de destellos)  3) vuelve a normal
+$alt.addEventListener('click', () => {
+  clean = (clean + 1) % 3; showDbg = clean > 0;
+  document.getElementById('go').style.display = document.getElementById('rc').style.display = clean === 2 ? 'none' : '';
+});
+const fwd = new THREE.Vector3(); let last = performance.now(), started = false;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (haveSensor) { tmp.copy(offset).multiply(dev); camera.quaternion.slerp(tmp, 1 - Math.exp(-dt * 40)); }
+  else camera.quaternion.setFromEuler(eul.set(drag.pitch, drag.yaw, 0, "YXZ"));
+  if (started && going) { camera.getWorldDirection(fwd); pos.addScaledVector(fwd, SPEED * dt); }
+  const floor = Math.max(height(pos.x, pos.z), 0) + 6; if (pos.y < floor) pos.y = floor;
+  camera.position.copy(pos);
+  for (let i = balloons.length - 1; i >= 0; i--) if (balloons[i].position.distanceToSquared(pos) < 34 * 34) {
+    scene.remove(balloons[i]); balloons.splice(i, 1); score++; showScore();
+    if (!balloons.length) toast("¡Isla limpia!");
+  }
+  stat.frames++;
+  if (now - (stat.t0 || (stat.t0 = now)) >= 1000) {
+    const k = 1000 / (now - stat.t0); stat.fps = Math.round(stat.frames * k); stat.evHz = Math.round(stat.ev * k); stat.gsHz = Math.round(stat.gs * k);
+    stat.frames = stat.ev = stat.gs = 0; stat.t0 = now;
+  }
+  $alt.textContent = showDbg ? `${stat.fps} fps · sensor ${gsActive ? "directo" : "eventos"} ${gsActive ? stat.gsHz : stat.evHz} Hz` : `Alt ${Math.round(pos.y)} m`;
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+
+// ---------- Inicio (gesto del usuario: permiso de sensores en iOS, pantalla completa) ----------
+document.getElementById("startBtn").addEventListener("click", async () => {
+  try { if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) {}
+  try { await document.documentElement.requestFullscreen?.(); } catch (e) {}
+  document.getElementById("start").style.display = "none"; started = true;
+  setTimeout(() => {
+    if (haveSensor) return;
+    const d = [
+      "DeviceOrientationEvent: " + (typeof DeviceOrientationEvent !== "undefined" ? "sí" : "no"),
+      "eventos: " + (stat.evTotal || 0) + (stat.evNull ? " (vacíos: " + stat.evNull + ")" : ""),
+      "absolutos: " + (stat.absTotal || 0),
+      "sensor directo: " + ("AbsoluteOrientationSensor" in window ? (stat.genErr ? "error " + stat.genErr : "sin lecturas") : "no existe"),
+    ].join(" · ");
+    console.log("[sensores] " + d); window.__sensorDiag = d;
+    toast(window.isSecureContext ? "Sin datos del giroscopio. " + d
+                                 : "Página no segura (" + location.protocol + "//" + location.hostname + "): Chrome bloquea el giroscopio. Sirve por https o localhost");
+  }, 1200);
+});
+// Sin menú de pulsación larga ni selección al mantener el dedo
+addEventListener("contextmenu", (e) => e.preventDefault());
+addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
+addEventListener("selectstart", (e) => e.preventDefault());
+window.__fly = { get started() { return started; }, get haveSensor() { return haveSensor; }, pos, camera, balloons, height };
+</script>
+</body>
+</html>

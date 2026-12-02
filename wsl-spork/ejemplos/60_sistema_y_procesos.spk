@@ -1,0 +1,42 @@
+# Ejecutar comandos
+resultado = run("ls", "-la")
+print(resultado.stdout)
+print(resultado.stderr)
+print(resultado.exit_code)
+print(resultado.lines)         # array de líneas
+
+resultado = run_args("ffmpeg", ["-i", "video.mp4", "video.webm"])
+lineas    = run_lines("git", ["log", "--oneline"])
+salida    = exec("git status")  # string directo
+
+# Procesos
+ps_start("servidor.exe")
+ps_kill("servidor.exe")
+ps_exists_q("servidor.exe")
+ps_wait("servidor.exe")        # esperar a que termine
+ps_output("servidor.exe")      # capturar output
+ps_list()                      # lista de procesos
+
+# Directorios y ficheros del sistema
+mkdir("nueva/carpeta")
+deltree("carpeta_vieja")
+dir_list(".")                  # listar directorio
+dir_list_files(".")            # solo archivos
+dir_exists_q("carpeta")
+dir_move_q("origen", "destino")
+
+# Red
+ping_q("google.com")           # true/false
+port_open_q("localhost", 3000) # true/false
+dns_resolve("google.com")
+my_ip()
+
+# Servicios (Windows)
+service_q("nombre-servicio")
+
+# Info del sistema
+whoami()
+hostname()
+env("PATH")
+exitp(0)
+sleep(1000)                    # esperar N ms

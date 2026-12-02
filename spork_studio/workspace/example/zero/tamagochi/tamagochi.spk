@@ -1,0 +1,262 @@
+# tamagotchi.spk
+# @title "Tamagotchi Spork"
+# @windowW 360
+# @windowH 420
+
+import "zero"
+
+WIDTH  = 360
+HEIGHT = 420
+BG     = (20, 20, 35)
+
+CELL   = 8
+COLS   = 32
+ROWS   = 24
+OFF_X  = (WIDTH - COLS * CELL) / 2
+OFF_Y  = 16
+
+# Stats
+hunger  = 80.0
+happy   = 80.0
+energy  = 80.0
+age     = 0
+alive   = true
+sleeping = false
+timer    = 0.0
+anim_t   = 0.0
+frame    = 0
+btn_flash = -1
+btn_timer = 0.0
+
+# Sprites 16x16 (listas de 0/1)
+SPRITE_IDLE = [
+  0,0,0,1,1,1,1,0,0,1,1,1,1,0,0,0,
+  0,0,1,0,0,0,0,1,1,0,0,0,0,1,0,0,
+  0,1,0,1,0,0,1,0,0,1,0,0,1,0,1,0,
+  0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,
+  0,1,0,1,0,0,0,0,0,0,0,0,1,0,1,0,
+  0,1,0,0,1,1,1,1,1,1,1,1,0,0,1,0,
+  0,0,1,0,0,0,0,0,0,0,0,0,0,1,0,0,
+  0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0
+]
+
+SPRITE_HAPPY = [
+  0,0,0,1,1,1,1,0,0,1,1,1,1,0,0,0,
+  0,0,1,0,0,0,0,1,1,0,0,0,0,1,0,0,
+  0,1,0,1,1,0,1,0,0,1,0,1,1,0,1,0,
+  0,1,0,1,1,0,0,0,0,0,0,1,1,0,1,0,
+  0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,
+  0,1,0,0,1,0,0,0,0,0,0,1,0,0,1,0,
+  0,0,1,0,0,1,1,1,1,1,1,0,0,1,0,0,
+  0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0
+]
+
+SPRITE_SAD = [
+  0,0,0,1,1,1,1,0,0,1,1,1,1,0,0,0,
+  0,0,1,0,0,0,0,1,1,0,0,0,0,1,0,0,
+  0,1,0,1,0,0,1,0,0,1,0,0,1,0,1,0,
+  0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,
+  0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,
+  0,1,0,0,0,1,1,1,1,1,1,0,0,0,1,0,
+  0,0,1,0,0,1,0,0,0,0,1,0,0,1,0,0,
+  0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0
+]
+
+SPRITE_SLEEP = [
+  0,0,0,1,1,1,1,0,0,1,1,1,1,0,0,0,
+  0,0,1,0,0,0,0,1,1,0,0,0,0,1,0,0,
+  0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,
+  0,1,1,1,1,1,0,0,0,0,1,1,1,1,1,0,
+  0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,
+  0,1,0,0,1,1,1,1,1,1,1,1,0,0,1,0,
+  0,0,1,0,0,0,0,0,0,0,0,0,0,1,0,0,
+  0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0
+]
+
+SPRITE_DEAD = [
+  0,0,0,1,1,1,1,0,0,1,1,1,1,0,0,0,
+  0,0,1,0,0,0,0,1,1,0,0,0,0,1,0,0,
+  0,1,1,0,1,0,1,0,0,1,0,1,0,1,1,0,
+  0,1,0,1,0,1,0,0,0,0,1,0,1,0,1,0,
+  0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,
+  0,1,0,1,0,0,0,0,0,0,0,0,1,0,1,0,
+  0,0,1,0,1,1,0,0,0,0,1,1,0,1,0,0,
+  0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0
+]
+
+def get_sprite() {
+  if alive == false { return SPRITE_DEAD }
+  if sleeping       { return SPRITE_SLEEP }
+  if happy < 30     { return SPRITE_SAD }
+  if happy > 70     { return SPRITE_HAPPY }
+  return SPRITE_IDLE
+}
+
+def draw_sprite(sprite) {
+  sw = 16
+  sh = 8
+  px = (WIDTH - sw * CELL * 2) / 2
+  py = OFF_Y + 14
+  for row in 0..7 {
+    for col in 0..15 {
+      i = row * sw + col
+      if sprite[i] == 1 {
+        fill_rect(px + col * CELL * 2, py + row * CELL * 2, CELL * 2 - 1, CELL * 2 - 1, color: "#a8ff78")
+      }
+    }
+  }
+}
+
+def draw_bar(label, value, x, y, col) {
+  text(label, x: x, y: y, size: 10, color: "#aaa")
+  fill_rect(x + 40, y + 2, 80, 8, color: "#333")
+  fill_rect(x + 40, y + 2, value * 0.8, 8, color: col)
+}
+
+def draw_btn(label, x, y, w, h, active) {
+  if active {
+    fill_rect(x, y, w, h, color: "#7aff78")
+    fill_rect(x+1, y+1, w-2, h-2, color: "#5acc60")
+    text(label, x: x + w/2, y: y + h/2 - 5, size: 11, color: "#000", align: "center")
+  } else {
+    fill_rect(x, y, w, h, color: "#1a1a3a")
+    fill_rect(x+2, y+2, w-4, h-4, color: "#2e2e5e")
+    fill_rect(x+2, y+2, w-4, 2, color: "#4a4a8a")
+    text(label, x: x + w/2, y: y + h/2 - 5, size: 11, color: "#aaaadd", align: "center")
+  }
+}
+
+def update(dt) {
+  if alive == false { return }
+
+  anim_t = anim_t + dt
+  if anim_t > 0.5 {
+    anim_t = 0.0
+    frame  = 1 - frame   # toggle para futuras animaciones
+  }
+
+  # Tick cada 3 segundos
+  timer = timer + dt
+  if timer >= 3.0 {
+    timer = 0.0
+    if sleeping == false {
+      hunger = hunger - 3.0
+      happy  = happy  - 2.0
+      energy = energy - 1.0
+    } else {
+      energy = energy + 8.0
+      hunger = hunger - 1.0
+    }
+    age = age + 1
+
+    if hunger < 0  { hunger = 0.0 }
+    if happy  < 0  { happy  = 0.0 }
+    if energy < 0  { energy = 0.0 }
+    if hunger > 100 { hunger = 100.0 }
+    if happy  > 100 { happy  = 100.0 }
+    if energy > 100 { energy = 100.0 }
+
+    if hunger == 0.0 or happy == 0.0 { alive = false }
+    if energy >= 100.0 { sleeping = false }
+  }
+
+  # Flash timer botones
+  if btn_flash >= 0 {
+    btn_timer = btn_timer + dt
+    if btn_timer > 0.15 {
+      btn_flash = -1
+      btn_timer = 0.0
+    }
+  }
+
+  # Botones con mouse
+  if mouse.left_pressed {
+    mx = mouse.x
+    my = mouse.y
+    if mx > 10 and mx < 110 and my > 285 and my < 333 {
+      hunger = hunger + 25.0
+      if hunger > 100 { hunger = 100.0 }
+      sleeping = false
+      btn_flash = 0
+      btn_timer = 0.0
+    }
+    if mx > 130 and mx < 230 and my > 285 and my < 333 {
+      if energy > 15 {
+        happy  = happy  + 20.0
+        energy = energy - 15.0
+        if happy  > 100 { happy  = 100.0 }
+        sleeping = false
+      }
+      btn_flash = 1
+      btn_timer = 0.0
+    }
+    if mx > 250 and mx < 350 and my > 285 and my < 333 {
+      sleeping = true
+      btn_flash = 2
+      btn_timer = 0.0
+    }
+  }
+}
+
+def on_touch(x, y) {
+  if alive == false { return }
+  if x > 10 and x < 110 and y > 285 and y < 333 {
+    hunger = hunger + 25.0
+    if hunger > 100 { hunger = 100.0 }
+    sleeping = false
+    btn_flash = 0
+    btn_timer = 0.0
+  }
+  if x > 130 and x < 230 and y > 285 and y < 333 {
+    if energy > 15 {
+      happy  = happy  + 20.0
+      energy = energy - 15.0
+      if happy  > 100 { happy  = 100.0 }
+      sleeping = false
+    }
+    btn_flash = 1
+    btn_timer = 0.0
+  }
+  if x > 250 and x < 350 and y > 285 and y < 333 {
+    sleeping = true
+    btn_flash = 2
+    btn_timer = 0.0
+  }
+}
+
+def draw() {
+  # Fondo estilo LCD
+  fill_rect(0, 0, WIDTH, HEIGHT, color: "#14141f")
+
+  # Pantalla LCD
+  fill_rect(OFF_X - 8, OFF_Y - 8, COLS * CELL + 16, ROWS * CELL + 16, color: "#1a2a1a")
+  fill_rect(OFF_X, OFF_Y, COLS * CELL, ROWS * CELL, color: "#0d1a0d")
+
+  # Sprite del pet
+  draw_sprite(get_sprite())
+
+  # Nombre + edad
+  text("Sporki", x: WIDTH/2, y: OFF_Y + 152, size: 12, color: "#7aff78", align: "center")
+  text("Dia " + age, x: WIDTH/2, y: OFF_Y + 166, size: 10, color: "#4a8a4a", align: "center")
+
+  if sleeping {
+    text("z z z", x: WIDTH/2 + 40, y: OFF_Y + 60, size: 14, color: "#7aff78", align: "center")
+  }
+
+  # Barras de stats
+  draw_bar("HAM", hunger, 16, 225, "#ff9900")
+  draw_bar("FEL", happy,  16, 242, "#ff4488")
+  draw_bar("ENE", energy, 16, 259, "#44aaff")
+
+  # Botones
+  draw_btn("🍎 Comer",  10,  285, 100, 48, btn_flash == 0)
+  draw_btn("🎮 Jugar",  130, 285, 100, 48, btn_flash == 1)
+  draw_btn("😴 Dormir", 250, 285, 100, 48, btn_flash == 2)
+
+  # Game over
+  if alive == false {
+    fill_rect(0, 0, WIDTH, HEIGHT, color: "#00000099")
+    text("Sporki murio...", x: WIDTH/2, y: HEIGHT/2 - 20, size: 20, color: "#ff4444", align: "center")
+    text("Dia " + age, x: WIDTH/2, y: HEIGHT/2 + 10, size: 14, color: "#888", align: "center")
+  }
+}

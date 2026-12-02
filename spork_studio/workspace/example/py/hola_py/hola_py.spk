@@ -1,0 +1,15 @@
+#@py
+# Python nativo con dependencias vía uv. Las líneas «#uv» son comentarios de Python: el fichero es Python puro.
+#uv rich requests
+#uv python 3.12
+
+import sys
+from rich.console import Console
+from rich.table import Table
+
+c = Console()
+t = Table(title="Hola desde #@py")
+t.add_column("clave"); t.add_column("valor")
+t.add_row("python", sys.version.split()[0])
+t.add_row("argumentos", " ".join(sys.argv[1:]) or "(ninguno)")
+c.print(t)

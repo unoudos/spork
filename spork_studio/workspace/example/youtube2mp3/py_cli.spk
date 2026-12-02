@@ -1,0 +1,8 @@
+url     = input("URL de YouTube: ")
+carpeta = input("Carpeta destino (vacío = Downloads): ")
+
+print("Descargando...")
+
+python {use: "baja.py"}
+
+print("✔ Guardado en: " + resultado)

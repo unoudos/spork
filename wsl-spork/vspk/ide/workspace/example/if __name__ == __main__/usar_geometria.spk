@@ -1,0 +1,12 @@
+#@py
+# usar_geometria.spk — Usa la librería sin ejecutar su bloque __main__
+import "geometria"
+
+radio = 7
+print("desde aqui")
+print("Radio: #{radio}")
+print("Área:  #{area_circulo(radio)}")
+print("Perim: #{perimetro_circulo(radio)}")
+
+lado = hipotenusa(5, 12)
+print("Hipotenusa 5,12: #{lado}")

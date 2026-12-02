@@ -1,0 +1,11 @@
+# iss_info.spk — posición actual de la ISS ("lat,lon")
+# Sin bun{}: usa fetch_json, que funciona igual en navegador, vspk y Android (API https con CORS abierto).
+
+async def get_iss_pos() {
+    d = await fetch_json("https://api.wheretheiss.at/v1/satellites/25544")
+    return str(d["latitude"]) + "," + str(d["longitude"])
+}
+
+if __main__ {
+    print(await get_iss_pos())
+}

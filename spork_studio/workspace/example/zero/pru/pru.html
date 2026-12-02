@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>pru</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none}</style>
+</head>
+<body tabindex="-1" autofocus>
+<script>
+(function(){var _dpr=Math.min(window.devicePixelRatio||1,/Mobi|Android/i.test(navigator.userAgent)?1:2);Object.defineProperty(window,'devicePixelRatio',{get:function(){return _dpr;},configurable:true});
+var _o=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(t==='2d')o=Object.assign({alpha:false,desynchronized:true},o||{});return _o.call(this,t,o);};
+function g(){try{window.focus();document.body.focus();var c=document.querySelector('canvas');if(c){c.setAttribute('tabindex','-1');c.focus();}}catch(e){}}
+g();[50,150,300,600].forEach(function(ms){setTimeout(g,ms);});window.addEventListener('load',g);document.addEventListener('mousedown',g);document.addEventListener('click',g);})();
+</script>
+<script>
+(function(){var box=null,seen={};function show(m){if(seen[m]||Object.keys(seen).length>4)return;seen[m]=1;
+if(!box){box=document.createElement('pre');box.title='clic para cerrar';box.style.cssText='position:fixed;left:0;right:0;top:0;max-height:45%;overflow:auto;margin:0;padding:8px 12px;z-index:99999;background:rgba(120,0,0,.93);color:#fff;font:13px/1.4 Consolas,monospace;white-space:pre-wrap;cursor:pointer';box.onclick=function(){box.remove();box=null;seen={};};document.body.appendChild(box);}
+box.textContent+=(box.textContent?'\n':'')+'⚠ '+m;}
+window.addEventListener('error',function(e){show((e.message||'error')+(e.lineno?'  (línea JS '+e.lineno+')':''));});
+window.addEventListener('unhandledrejection',function(e){show('promesa rechazada: '+((e.reason&&e.reason.message)||e.reason));});})();
+</script>
+<script src="assets/SporkZero.runtime.js"></script>
+<script>
+const _SZ = new SporkZero({ w:480, h:320, bg:"#1a1a2e", title:"Esquiva" });
+var TARGET_FPS = 60;
+var PI = Math.PI;
+function random(a, b) { return a === undefined ? Math.random() : Math.random() * (b - a) + a; }
+function sin(n){return Math.sin(n)} function cos(n){return Math.cos(n)} function tan(n){return Math.tan(n)} function sqrt(n){return Math.sqrt(n)} function abs(n){return Math.abs(n)} function floor(n){return Math.floor(n)} function ceil(n){return Math.ceil(n)} function round(n){return Math.round(n)} function pow(a,b){return Math.pow(a,b)} function atan2(y,x){return Math.atan2(y,x)} function min(a,b){return Math.min(a,b)} function max(a,b){return Math.max(a,b)} function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+for (const [k, f] of [['add', function(x) { this.push(x); return this; }], ['remove', function(x) { const i = this.indexOf(x); if (i >= 0) this.splice(i, 1); return this; }]]) if (!Array.prototype[k]) Object.defineProperty(Array.prototype, k, { value: f, writable: true, configurable: true });
+function Actor(o) { return _SZ.Actor(o); } function Spritesheet(o) { return _SZ.Spritesheet(o); } const text = (s, o) => _SZ.text(s, o);
+const fill_rect = (x,y,w,h,o) => _SZ.fill_rect(x,y,w,h,o), fill_circle = (x,y,r,o) => _SZ.fill_circle(x,y,r,o), stroke_circle = (x,y,r,o) => _SZ.stroke_circle(x,y,r,o);
+const fill_poly = (xs,ys,o) => _SZ.fill_poly(xs,ys,o), stroke_poly = (xs,ys,o) => _SZ.stroke_poly(xs,ys,o), stroke_rect = (x,y,w,h,o) => _SZ.stroke_rect(x,y,w,h,o);
+const draw_line = (x1,y1,x2,y2,o) => _SZ.draw_line(x1,y1,x2,y2,o), fill_ellipse = (x,y,rx,ry,o) => _SZ.fill_ellipse(x,y,rx,ry,o), stroke_ellipse = (x,y,rx,ry,o) => _SZ.stroke_ellipse(x,y,rx,ry,o);
+const spawn = (a,o) => _SZ.spawn(a,o), kill = a => _SZ.kill(a), watch_collide = (a,b) => _SZ.watch_collide(a,b), on = (ev,fn) => _SZ.on(ev,fn), camera = (dx,dy,fn) => _SZ.camera(dx,dy,fn);
+function chocan(a,b) { return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y; }
+const keyboard = _SZ.keyboard, _zkeys = _SZ.keys, clock = _SZ.clock;
+window._spkAudioInit = window._spkAudioInit || function() { var AC = window.AudioContext || window.webkitAudioContext; return AC ? new AC() : null; };
+if (!_SZ.mouse) _SZ.mouse = { x:0, y:0, left:false, left_pressed:false, left_released:false, right:false, right_pressed:false, right_released:false };
+const mouse = _SZ.mouse;
+function transform() { var a = [].slice.call(arguments), fn = a.pop(); return _SZ.transform(a[0], a[1], a[2], a[3], fn); }
+const push_transform = (x,y,a,s) => _SZ.push_transform(x,y,a,s), pop_transform = () => _SZ.pop_transform(), draw_image = (img,x,y,o) => _SZ.draw_image(img,x,y,o);
+var _zaud = null, _zmute = false;
+function _zctx() { if (!_zaud) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; _zaud = new AC(); } if (_zaud.state === 'suspended') _zaud.resume(); return _zaud; }
+['keydown','mousedown','touchstart'].forEach(function(ev) { window.addEventListener(ev, function() { _zctx(); }, { passive: true }); });
+function sound_mute(m) { _zmute = m === undefined ? !_zmute : !!m; return _zmute; }
+function beep(freq, dur, type, vol, slide) {
+  var c = _zctx(); if (!c || _zmute) return;
+  freq = freq || 440; dur = dur || 0.1; vol = vol === undefined ? 0.2 : vol;
+  var t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+  o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol, f0, f1) {
+  var c = _zctx(); if (!c || _zmute) return;
+  dur = dur || 0.2; vol = vol === undefined ? 0.3 : vol; f0 = f0 || 1200; f1 = f1 || 60;
+  var n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+  for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  var t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+}
+function update(dt) {
+  let o;
+  if (keyboard.left) {
+    player.x = (player.x - 200 * dt);
+  }
+  if (keyboard.right) {
+    player.x = (player.x + 200 * dt);
+  }
+  for (o of obstaculos) {
+    o.y = (o.y + velocidad * dt);
+    if (o.y > HEIGHT) {
+      obstaculos.remove(o);
+    }
+    if (chocan(player, o)) {
+      obstaculos.remove(o);
+      vidas -= 1;
+    }
+  }
+  velocidad += 5 * dt;
+  score += dt * 10;
+}
+
+function draw() {
+  let o;
+  ((typeof player === 'object' && player !== null && !Array.isArray(player) && typeof player.draw === 'function') ? player.draw() : draw(player));
+  for (o of obstaculos) {
+    ((typeof o === 'object' && o !== null && !Array.isArray(o) && typeof o.draw === 'function') ? o.draw() : draw(o));
+  }
+  text("Score: " + Math.trunc(Number(score)), { x: 8, y: 8, color: "#fff" });
+  return text("Vidas: " + vidas, { x: 380, y: 8, color: "#f44" });
+}
+
+function on_key_down(key) {
+  if (key === _zkeys.SPACE) {
+    spawn_obstaculo();
+  }
+}
+
+function spawn_obstaculo() {
+  let o;
+  o = new Actor({ x: random(0, 448), y: (-32), w: 32, h: 32, color: "#f44" });
+  return obstaculos.add(o);
+}
+
+const WIDTH = 480;
+var HEIGHT = 320;
+const TITLE = "Esquiva";
+const BG = "#1a1a2e";
+var player = new Actor({ x: 224, y: 260, w: 32, h: 32, color: "#4af" });
+var obstaculos = [];
+var score = 0;
+var vidas = 3;
+var velocidad = 150.0;
+clock.schedule_interval(spawn_obstaculo, 1.2);
+
+_SZ.on("update", update);
+_SZ.on("draw", draw);
+_SZ.on("key_down", on_key_down);
+_SZ.start();
+</script>
+</body>
+</html>

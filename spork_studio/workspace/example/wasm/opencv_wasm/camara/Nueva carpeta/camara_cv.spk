@@ -1,0 +1,107 @@
+# @title "Cámara con OpenCV Wasm"
+# @windowW 720
+# @windowH 700
+#
+# Necesita en assets/ (junto a este archivo): opencv.js y opencv.wasm.
+# opencv.js se carga a mano (fetch + parche de 'let Module') porque esta build no localiza sola su .wasm.
+
+import "gui"
+
+app "CamaraCV" {
+  page Index "/" {
+
+    html {
+      <style>
+        body { margin: 0; background: #111; display: flex; flex-direction: column; align-items: center; padding: 20px; gap: 12px; }
+        h2 { color: #eee; font-family: sans-serif; }
+        .controles { display: flex; gap: 8px; }
+        button { padding: 8px 20px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; }
+        #btnStart { background: #4CAF50; color: white; }
+        #btnStop  { background: #f44336; color: white; }
+        #btnColor { background: #9C27B0; color: white; }
+        #btnGray  { background: #2196F3; color: white; }
+        #btnEdge  { background: #FF9800; color: white; }
+        video { display: none; }
+        canvas { border-radius: 8px; max-width: 100%; }
+        #status { color: #aaa; font-family: monospace; font-size: 12px; }
+      </style>
+      <h2>OpenCV Wasm — Cámara en vivo</h2>
+      <div class="controles">
+        <button id="btnStart">▶ Iniciar</button>
+        <button id="btnStop">⏹ Detener</button>
+        <button id="btnColor">Color</button>
+        <button id="btnGray">Escala de grises</button>
+        <button id="btnEdge">Detección de bordes</button>
+      </div>
+      <video id="video" width="640" height="480" autoplay playsinline></video>
+      <canvas id="canvas" width="640" height="480"></canvas>
+      <canvas id="captura" width="640" height="480" style="display:none"></canvas>
+      <p id="status">Cargando OpenCV...</p>
+
+      <script>
+      (function () {
+        var st = function (s) { document.getElementById('status').textContent = s; };
+        var stream = null, animId = null, mode = 'color';
+
+        function procesarFrame() {
+          var video = document.getElementById('video');
+          var canvas = document.getElementById('canvas');
+          var captura = document.getElementById('captura');
+          captura.getContext('2d').drawImage(video, 0, 0, captura.width, captura.height);
+          var src = cv.imread(captura), dst = new cv.Mat();
+          if (mode === 'gray') {
+            cv.cvtColor(src, dst, cv.COLOR_RGBA2GRAY); cv.imshow(canvas, dst);
+          } else if (mode === 'edge') {
+            var gray = new cv.Mat();
+            cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY); cv.Canny(gray, dst, 50, 150); cv.imshow(canvas, dst);
+            gray.delete();
+          } else {
+            cv.imshow(canvas, src);
+          }
+          src.delete(); dst.delete();
+          animId = requestAnimationFrame(procesarFrame);
+        }
+
+        function iniciar() {
+          st('OpenCV listo ✔');
+          document.getElementById('btnStart').onclick = async function () {
+            try {
+              stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+            } catch (e) { st('Cámara: ' + e); return; }
+            var v = document.getElementById('video');
+            v.srcObject = stream;
+            v.onloadedmetadata = function () { st('Cámara activa'); procesarFrame(); };
+          };
+          document.getElementById('btnStop').onclick = function () {
+            if (animId) cancelAnimationFrame(animId);
+            if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+            st('Detenido');
+          };
+          document.getElementById('btnColor').onclick = function () { mode = 'color'; };
+          document.getElementById('btnGray').onclick = function () { mode = 'gray'; };
+          document.getElementById('btnEdge').onclick = function () { mode = 'edge'; };
+        }
+
+        // 1) descarga opencv.wasm y opencv.js  2) parchea "let Module = {}" para pasarle el wasm  3) lo ejecuta
+        (async function () {
+          try {
+            var rw = await fetch('assets/opencv.wasm');
+            if (!rw.ok) throw new Error('no se encuentra assets/opencv.wasm (' + rw.status + ')');
+            var rj = await fetch('assets/opencv.js');
+            if (!rj.ok) throw new Error('no se encuentra assets/opencv.js (' + rj.status + ')');
+            var wasm = await rw.arrayBuffer(), js = await rj.text();
+            var patched = js.replace(/let\s+Module\s*=\s*\{\s*\}\s*;?/, 'let Module = window.__cvModule || {};');
+            if (patched === js) throw new Error('opencv.js no tiene "let Module = {}" (otra build)');
+            window.__cvModule = {
+              wasmBinary: new Uint8Array(wasm),
+              // se llama durante la propia carga: imread/imshow se añaden justo después → esperar un instante
+              onRuntimeInitialized: function () { window.cv = this; setTimeout(iniciar, 0); }
+            };
+            (0, eval)(patched);
+          } catch (e) { st('❌ OpenCV: ' + e); }
+        })();
+      })();
+      </script>
+    }
+  }
+}

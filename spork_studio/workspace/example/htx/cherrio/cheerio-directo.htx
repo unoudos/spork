@@ -1,0 +1,19 @@
+import * as cheerio from "cdn=cheerio@1.0.0/+esm"
+# Cheerio directo, sin archivos extra
+
+html = "<h1>Frutas</h1><ul><li class='ok'>Manzana</li><li>Pera</li><li class='ok'>Uva</li></ul><a href='https://spork.dev'>Spork</a>"
+doc = cheerio.load(html)
+
+print("Título: " + doc("h1").text())
+
+print("Todas las frutas:")
+for el in doc("li").toArray() {
+  print("  - " + doc(el).text())
+}
+
+print("Solo las marcadas:")
+for el in doc("li.ok").toArray() {
+  print("  * " + doc(el).text())
+}
+
+print("Enlace: " + doc("a").attr("href"))

@@ -1,0 +1,34 @@
+#@py
+# 15_bigint.spk — Regresión: BigInt auto-cast en operaciones aritméticas
+
+# bigint(var) * literal entero
+granos = 1
+granos = bigint(granos) * 2
+print(granos)
+
+# bigint(var) + literal
+x = bigint(granos) + 1
+print(x)
+
+# literal * bigint(var)
+y = 3 * bigint(granos)
+print(y)
+
+# cadena de multiplicaciones
+n = 1
+for i in 1..5 {
+  n = bigint(n) * 2
+}
+print(n)
+
+# bigint literal directo
+a = 100
+b = bigint(a) * 100
+print(b)
+
+# EXPECT:
+# 2
+# 3
+# 6
+# 32
+# 10000

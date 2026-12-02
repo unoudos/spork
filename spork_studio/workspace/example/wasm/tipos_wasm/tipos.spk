@@ -1,0 +1,35 @@
+#@rs-spk
+# Ejemplo wasmc{} tipado: escalares, str, float_array y structs (aplanados en la frontera).
+# `spork run tipos.spk` -> tipos.wasm + tipos.wasm.js (glue). Todo sale en Rust puro, sin SporkValue.
+wasmc {
+  struct V{
+    x: float
+    y: float
+  }
+
+  def repetir(s: str, n: i32) -> str {
+    r = ""
+    for i in 1..n { r = r + s }
+    return r
+  }
+
+  def promedio(v: float_array) -> f64 {
+    t = 0.0
+    for x in v { t += x }
+    return t / len(v)
+  }
+
+  def escalar(v: float_array, k: f64) -> float_array {
+    out: float_array = []
+    for x in v { out.push(x * k) }
+    return out
+  }
+
+  def suma(a: V, b: V) -> V {
+    return V(a.x + b.x, a.y + b.y)
+  }
+
+  def es_par(n: i32) -> bool {
+    return n % 2 == 0
+  }
+}

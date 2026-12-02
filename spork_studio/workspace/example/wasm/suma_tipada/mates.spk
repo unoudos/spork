@@ -1,0 +1,15 @@
+#@rs-spk
+# Módulo WASM escrito en Spork: se compila a mates.wasm (Rust puro, sin runtime).
+wasmc {
+  def suma_cuadrados(n: int) -> int {
+    total = 0
+    for i in 1..n {
+      total += i * i
+    }
+    return total
+  }
+
+  def hipotenusa(a: float, b: float) -> float {
+    return sqrt(a * a + b * b)
+  }
+}

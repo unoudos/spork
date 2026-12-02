@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>SporkZero Raycaster 3D</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none}</style>
+</head>
+<body tabindex="-1" autofocus>
+<script>
+(function(){var _dpr=Math.min(window.devicePixelRatio||1,/Mobi|Android/i.test(navigator.userAgent)?1:2);Object.defineProperty(window,'devicePixelRatio',{get:function(){return _dpr;},configurable:true});
+var _o=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(t==='2d')o=Object.assign({alpha:false,desynchronized:true},o||{});return _o.call(this,t,o);};
+function g(){try{window.focus();document.body.focus();var c=document.querySelector('canvas');if(c){c.setAttribute('tabindex','-1');c.focus();}}catch(e){}}
+g();[50,150,300,600].forEach(function(ms){setTimeout(g,ms);});window.addEventListener('load',g);document.addEventListener('mousedown',g);document.addEventListener('click',g);})();
+</script>
+<script>
+(function(){var box=null,seen={};function show(m){if(seen[m]||Object.keys(seen).length>4)return;seen[m]=1;
+if(!box){box=document.createElement('pre');box.title='clic para cerrar';box.style.cssText='position:fixed;left:0;right:0;top:0;max-height:45%;overflow:auto;margin:0;padding:8px 12px;z-index:99999;background:rgba(120,0,0,.93);color:#fff;font:13px/1.4 Consolas,monospace;white-space:pre-wrap;cursor:pointer';box.onclick=function(){box.remove();box=null;seen={};};document.body.appendChild(box);}
+box.textContent+=(box.textContent?'\n':'')+'⚠ '+m;}
+window.addEventListener('error',function(e){show((e.message||'error')+(e.lineno?'  (línea JS '+e.lineno+')':''));});
+window.addEventListener('unhandledrejection',function(e){show('promesa rechazada: '+((e.reason&&e.reason.message)||e.reason));});})();
+</script>
+<script src="assets/SporkZero.runtime.js"></script>
+<script>
+const _SZ = new SporkZero({ w:640, h:480, bg:[135, 206, 235], title:"SporkZero 3D Raycaster" });
+var TARGET_FPS = 60;
+var PI = Math.PI;
+function random(a, b) { return a === undefined ? Math.random() : Math.random() * (b - a) + a; }
+function sin(n){return Math.sin(n)} function cos(n){return Math.cos(n)} function tan(n){return Math.tan(n)} function sqrt(n){return Math.sqrt(n)} function abs(n){return Math.abs(n)} function floor(n){return Math.floor(n)} function ceil(n){return Math.ceil(n)} function round(n){return Math.round(n)} function pow(a,b){return Math.pow(a,b)} function atan2(y,x){return Math.atan2(y,x)} function min(a,b){return Math.min(a,b)} function max(a,b){return Math.max(a,b)} function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+for (const [k, f] of [['add', function(x) { this.push(x); return this; }], ['remove', function(x) { const i = this.indexOf(x); if (i >= 0) this.splice(i, 1); return this; }]]) if (!Array.prototype[k]) Object.defineProperty(Array.prototype, k, { value: f, writable: true, configurable: true });
+function Actor(o) { return _SZ.Actor(o); } function Spritesheet(o) { return _SZ.Spritesheet(o); } const text = (s, o) => _SZ.text(s, o);
+const fill_rect = (x,y,w,h,o) => _SZ.fill_rect(x,y,w,h,o), fill_circle = (x,y,r,o) => _SZ.fill_circle(x,y,r,o), stroke_circle = (x,y,r,o) => _SZ.stroke_circle(x,y,r,o);
+const fill_poly = (xs,ys,o) => _SZ.fill_poly(xs,ys,o), stroke_poly = (xs,ys,o) => _SZ.stroke_poly(xs,ys,o), stroke_rect = (x,y,w,h,o) => _SZ.stroke_rect(x,y,w,h,o);
+const draw_line = (x1,y1,x2,y2,o) => _SZ.draw_line(x1,y1,x2,y2,o), fill_ellipse = (x,y,rx,ry,o) => _SZ.fill_ellipse(x,y,rx,ry,o), stroke_ellipse = (x,y,rx,ry,o) => _SZ.stroke_ellipse(x,y,rx,ry,o);
+const spawn = (a,o) => _SZ.spawn(a,o), kill = a => _SZ.kill(a), watch_collide = (a,b) => _SZ.watch_collide(a,b), on = (ev,fn) => _SZ.on(ev,fn), camera = (dx,dy,fn) => _SZ.camera(dx,dy,fn);
+function chocan(a,b) { return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y; }
+const keyboard = _SZ.keyboard, _zkeys = _SZ.keys, clock = _SZ.clock;
+window._spkAudioInit = window._spkAudioInit || function() { var AC = window.AudioContext || window.webkitAudioContext; return AC ? new AC() : null; };
+if (!_SZ.mouse) _SZ.mouse = { x:0, y:0, left:false, left_pressed:false, left_released:false, right:false, right_pressed:false, right_released:false };
+const mouse = _SZ.mouse;
+function transform() { var a = [].slice.call(arguments), fn = a.pop(); return _SZ.transform(a[0], a[1], a[2], a[3], fn); }
+const push_transform = (x,y,a,s) => _SZ.push_transform(x,y,a,s), pop_transform = () => _SZ.pop_transform(), draw_image = (img,x,y,o) => _SZ.draw_image(img,x,y,o);
+var _zaud = null, _zmute = false;
+function _zctx() { if (!_zaud) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; _zaud = new AC(); } if (_zaud.state === 'suspended') _zaud.resume(); return _zaud; }
+['keydown','mousedown','touchstart'].forEach(function(ev) { window.addEventListener(ev, function() { _zctx(); }, { passive: true }); });
+function sound_mute(m) { _zmute = m === undefined ? !_zmute : !!m; return _zmute; }
+function beep(freq, dur, type, vol, slide) {
+  var c = _zctx(); if (!c || _zmute) return;
+  freq = freq || 440; dur = dur || 0.1; vol = vol === undefined ? 0.2 : vol;
+  var t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+  o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol, f0, f1) {
+  var c = _zctx(); if (!c || _zmute) return;
+  dur = dur || 0.2; vol = vol === undefined ? 0.3 : vol; f0 = f0 || 1200; f1 = f1 || 60;
+  var n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+  for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  var t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+}
+function update(dt) {
+  let cos_a, sin_a, nuevox, nuevoy, celda_x, celda_y;
+  if (keyboard.left) {
+    p_angulo -= VEL_ROT * dt;
+  }
+  if (keyboard.right) {
+    p_angulo += VEL_ROT * dt;
+  }
+  cos_a = Math.cos(p_angulo);
+  sin_a = Math.sin(p_angulo);
+  nuevox = px;
+  nuevoy = py;
+  if (keyboard.up) {
+    nuevox += cos_a * VEL_MOV * dt;
+    nuevoy += sin_a * VEL_MOV * dt;
+  }
+  if (keyboard.down) {
+    nuevox -= cos_a * VEL_MOV * dt;
+    nuevoy -= sin_a * VEL_MOV * dt;
+  }
+  celda_x = Math.trunc(Number(nuevox / MAP_SIZE));
+  celda_y = Math.trunc(Number(nuevoy / MAP_SIZE));
+  if (mapa[(celda_y * MAP_WIDTH + celda_x)] === 0) {
+    px = nuevox;
+    py = nuevoy;
+  }
+}
+
+function draw() {
+  let angulo_inicial, paso_angulo, rayo, angulo_rayo, cos_r, sin_r, distancia, toco_pared, comprobar_x, comprobar_y, distancia_corregida, altura_pared, pos_y, luminosidad, color_muro, origen_mapa_x, my, mx;
+  fill_rect(0, HEIGHT / 2, WIDTH, HEIGHT / 2, { color: "#555555" });
+  angulo_inicial = p_angulo - MEDIA_FOV;
+  paso_angulo = FOV / Number(NUM_RAYOS);
+  rayo = 0;
+  while (rayo < NUM_RAYOS) {
+    angulo_rayo = angulo_inicial + Number(rayo) * paso_angulo;
+    cos_r = Math.cos(angulo_rayo);
+    sin_r = Math.sin(angulo_rayo);
+    distancia = 0.0;
+    toco_pared = false;
+    while ((!toco_pared) && distancia < 500.0) {
+      distancia += 4.0;
+      comprobar_x = Math.trunc(Number((px + cos_r * distancia) / MAP_SIZE));
+      comprobar_y = Math.trunc(Number((py + sin_r * distancia) / MAP_SIZE));
+      if (comprobar_x < 0 || comprobar_x >= MAP_WIDTH || comprobar_y < 0 || comprobar_y >= MAP_HEIGHT) {
+        toco_pared = true;
+        distancia = 500.0;
+      } else if (mapa[(comprobar_y * MAP_WIDTH + comprobar_x)] === 1) {
+        toco_pared = true;
+      }
+    }
+    distancia_corregida = distancia * Math.cos(angulo_rayo - p_angulo);
+    if (distancia_corregida < 1.0) {
+      distancia_corregida = 1.0;
+    }
+    altura_pared = Math.trunc(Number(MAP_SIZE * HEIGHT / distancia_corregida));
+    if (altura_pared > HEIGHT) {
+      altura_pared = HEIGHT;
+    }
+    pos_y = HEIGHT / 2 - altura_pared / 2;
+    luminosidad = Math.trunc(Number(200 - distancia_corregida * 0.4));
+    if (luminosidad < 20) {
+      luminosidad = 20;
+    }
+    color_muro = "rgb(" + luminosidad + "," + Math.trunc(Number(luminosidad * 0.3)) + "," + Math.trunc(Number(luminosidad * 0.3)) + ")";
+    fill_rect(rayo * ANCHO_RAYO, pos_y, ANCHO_RAYO, altura_pared, { color: color_muro });
+    rayo += 1;
+  }
+  origen_mapa_x = WIDTH - 100;
+  my = 0;
+  while (my < MAP_HEIGHT) {
+    mx = 0;
+    while (mx < MAP_WIDTH) {
+      if (mapa[(my * MAP_WIDTH + mx)] === 1) {
+        fill_rect(origen_mapa_x + mx * 10, 20 + my * 10, 9, 9, { color: "#fff" });
+      } else {
+        fill_rect(origen_mapa_x + mx * 10, 20 + my * 10, 9, 9, { color: "#222" });
+      }
+      mx += 1;
+    }
+    my += 1;
+  }
+  fill_rect(origen_mapa_x + Math.trunc(Number(px / MAP_SIZE * 10)) - 2, 20 + Math.trunc(Number(py / MAP_SIZE * 10)) - 2, 4, 4, { color: "#00ff00" });
+  text("SPORK 3D RAYCASTER (Estilo Wolfenstein)", { x: 20, y: 15, size: 14, color: "#fff" });
+  return text("Usa las FLECHAS para caminar y rotar", { x: 20, y: 38, size: 11, color: "#aaa" });
+}
+
+var WIDTH = 640;
+var HEIGHT = 480;
+const TITLE = "SporkZero 3D Raycaster";
+const BG = [135, 206, 235];
+var MAP_WIDTH = 8;
+var MAP_HEIGHT = 8;
+var MAP_SIZE = 64;
+var mapa = [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+var px = 120.0;
+var py = 120.0;
+var p_angulo = 0.0;
+var FOV = 1.0472;
+var MEDIA_FOV = 0.5236;
+var NUM_RAYOS = 160;
+var ANCHO_RAYO = 4;
+var VEL_MOV = 150.0;
+var VEL_ROT = 2.5;
+
+_SZ.on("update", update);
+_SZ.on("draw", draw);
+_SZ.start();
+</script>
+</body>
+</html>

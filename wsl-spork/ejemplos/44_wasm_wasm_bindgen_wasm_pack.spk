@@ -1,0 +1,30 @@
+import "web"
+
+wasm {
+  rust {
+    static mut BUF: Vec<u8> = Vec::new();
+  }
+
+  def rellenar(n: int): bool {
+    rust {
+      let mut v = vec![0u8; n as usize];
+      for i in 0..v.len() { v[i] = (i % 256) as u8; }
+      unsafe { BUF = v; }
+    }
+    return true
+  }
+
+  def buf_ptr(): int { rust { return unsafe { BUF.as_ptr() as i32 }; } }
+  def buf_len(): int { rust { return unsafe { BUF.len() as i32 }; } }
+}
+
+app "Demo" {
+  page Home "/" {
+    js {
+      rellenar(1000000)
+      // lectura sin copiar de la memoria del wasm
+      const datos = __spkWasm.u8(buf_ptr(), buf_len())
+      console.log(datos.length, datos[10])
+    }
+  }
+}

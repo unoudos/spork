@@ -1,0 +1,12 @@
+# sprintf / format — marcadores numerados {0}, {1}…
+sprintf("{0} tiene {1} años", nombre, edad)
+round(3.14159, 2)         # 3.14  (para fijar decimales)
+
+# format hace lo mismo que sprintf
+format("Hola {0}", "Victor")
+
+# Otras utilidades de texto
+pad_left("42", 6)        # "    42"
+pad_right("hola", 8)     # "hola    "
+word_wrap("texto largo...", 40)
+repeat("abc", 3)          # "abcabcabc"

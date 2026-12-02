@@ -1,0 +1,20 @@
+#@py
+try {
+  x = 10 / 2
+  print("resultado: #{x}")
+} except e {
+  print("Error: #{e}")
+}
+
+try {
+  raise("error intencional")
+} except e {
+  print("Capturado: #{e}")
+} finally {
+  print("finally siempre ejecuta")
+}
+
+# EXPECT:
+# resultado: 5
+# Capturado: Error: error intencional
+# finally siempre ejecuta

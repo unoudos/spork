@@ -1,0 +1,179 @@
+# @title "Superdeportivo Hyper-PBR"
+# @color "#08090c"
+# @fullscreen true
+# @orientation "landscape"
+import "gui"
+import "three"
+
+coche_grupo = null
+ruedas = []
+t = 0.0
+
+def setup() {
+  # Entorno de estudio de exhibición (Fondo oscuro degradado)
+  renderer.setClearColor(0x08090c)
+  
+  # Posición inicial de la cámara para un plano cinematográfico de tres cuartos
+  camera.position.set(10, 5, 12)
+  camera.lookAt(0, 0.5, 0)
+
+  # Niebla suave para difuminar el horizonte del suelo
+  scene.fog = Fog(0x08090c, 10, 25)
+
+  # 1. ESQUEMA DE ILUMINACIÓN DE ESTUDIO DE AUTOMOCIÓN
+  scene.add(AmbientLight(0x101525, 0.8)) # Luz de relleno ambiental fría
+
+  # Panel de luz LED de techo (Softbox largo para marcar líneas de reflejo en el capó)
+  luz_techo = DirectionalLight(0xffffff, 4.0)
+  luz_techo.position.set(0, 15, 2)
+  scene.add(luz_techo)
+
+  # Luz de contrapunto (Tono naranja/oro para resaltar la musculatura trasera)
+  luz_zaga = DirectionalLight(0xff8833, 2.5)
+  luz_zaga.position.set(-10, 4, -8)
+  scene.add(luz_zaga)
+
+  # 2. DEFINICIÓN DE MATERIALES FÍSICOS (PBR)
+  # Pintura de carrocería: Rojo Candy metalizado brillante
+  mat_pintura = MeshStandardMaterial({ color: 0xd3001e, roughness: 0.05, metalness: 0.9 })
+  
+  # Cristales: Negro translúcido reflectante
+  mat_cristal = MeshStandardMaterial({ color: 0x111115, roughness: 0.0, metalness: 0.95 })
+  
+  # Llantas y detalles: Cromo pulido espejo
+  mat_cromo = MeshStandardMaterial({ color: 0xcccccc, roughness: 0.02, metalness: 1.0 })
+  
+  # Neumáticos: Goma mate oscura
+  mat_goma = MeshStandardMaterial({ color: 0x18181c, roughness: 0.7, metalness: 0.1 })
+
+  # 3. CONSTRUCCIÓN DEL COCHE (Contenedor principal)
+  # Usamos un Group para poder mover o rotar todo el coche fácilmente como una sola unidad
+  coche_grupo = Group()
+  scene.add(coche_grupo)
+
+  # --- CARROCERÍA ---
+  # Chasis / Base baja
+  base_geo = BoxGeometry(4.6, 0.3, 2.0)
+  base_mesh = Mesh(base_geo, mat_pintura)
+  base_mesh.position.set(0, 0.25, 0)
+  coche_grupo.add(base_mesh)
+
+  # Capó frontal aerodinámico (Rebajado e inclinado)
+  capo_geo = BoxGeometry(1.8, 0.35, 1.95)
+  capo_mesh = Mesh(capo_geo, mat_pintura)
+  capo_mesh.position.set(1.4, 0.45, 0)
+  capo_mesh.rotation.z = -0.08 # Inclinación hacia el frente
+  coche_grupo.add(capo_mesh)
+
+  # Cabina / Techo (Habitáculo del piloto)
+  cabina_geo = BoxGeometry(1.5, 0.55, 1.5)
+  cabina_mesh = Mesh(cabina_geo, mat_pintura)
+  cabina_mesh.position.set(-0.2, 0.8, 0)
+  coche_grupo.add(cabina_mesh)
+
+  # Parabrisas frontal inclinado (Efecto cristal)
+  cristal_geo = BoxGeometry(0.8, 0.5, 1.46)
+  cristal_mesh = Mesh(cristal_geo, mat_cristal)
+  cristal_mesh.position.set(0.6, 0.75, 0)
+  cristal_mesh.rotation.z = -0.55 # Angulación deportiva aerodinámica
+  coche_grupo.add(cristal_mesh)
+
+  # Alerón trasero de perfil bajo para carga aerodinámica
+  aleron_geo = BoxGeometry(0.3, 0.1, 1.9)
+  aleron_mesh = Mesh(aleron_geo, mat_cromo)
+  aleron_mesh.position.set(-2.2, 0.65, 0)
+  coche_grupo.add(aleron_mesh)
+
+  # --- FAROS ACTIVOS ---
+  # Simulamos faros LED de Xenón añadiendo esferas emisivas y luces direccionales reales
+  mat_faro_led = MeshStandardMaterial({ color: 0xffffff, roughness: 0.0 })
+  
+  faro_izq = Mesh(SphereGeometry(0.1, 8, 8), mat_faro_led)
+  faro_izq.position.set(2.3, 0.45, 0.7)
+  coche_grupo.add(faro_izq)
+
+  faro_der = Mesh(SphereGeometry(0.1, 8, 8), mat_faro_led)
+  faro_der.position.set(2.3, 0.45, -0.7)
+  coche_grupo.add(faro_der)
+
+  # Luz de carretera (Spot/Foco) apuntando al frente que ilumina el asfalto virtual
+  luz_carretera = SpotLight(0x00bfff, 5.0, 15, 0.5, 0.5, 1.0)
+  luz_carretera.position.set(2.3, 0.45, 0)
+  # Creamos un objetivo invisible adelante para que el foco apunte en la dirección correcta
+  target_faro = Object3D()
+  target_faro.position.set(10, 0.45, 0)
+  coche_grupo.add(target_faro)
+  luz_carretera.target = target_faro
+  coche_grupo.add(luz_carretera)
+
+  # --- TREN DE RODAJE (RUEDAS) ---
+  # Posiciones relativas de los ejes del vehículo [X, Z]
+  pos_ruedas = [
+    [1.4, 0.95],   # Delantera Izquierda
+    [1.4, -0.95],  # Delantera Derecha
+    [-1.3, 0.95],  # Trasera Izquierda
+    [-1.3, -0.95]  # Trasera Derecha
+  ]
+
+  for i in range(4) {
+    rueda_contenedor = Group()
+    rueda_contenedor.position.set(pos_ruedas[i][0], 0.35, pos_ruedas[i][1])
+    
+    # Neumático de goma externa
+    geo_neumatico = CylinderGeometry(0.4, 0.4, 0.35, 24)
+    neumatico = Mesh(geo_neumatico, mat_goma)
+    neumatico.rotation.x = PI / 2 # Tumba el cilindro para que ruede
+    rueda_contenedor.add(neumatico)
+
+    # Llanta de aleación interna cromo con un radio menor
+    geo_llanta = CylinderGeometry(0.26, 0.26, 0.37, 16)
+    llanta = Mesh(geo_llanta, mat_cromo)
+    llanta.rotation.x = PI / 2
+    rueda_contenedor.add(llanta)
+
+    # Radios visuales de la llanta (Para notar la rotación al avanzar)
+    radios_geo = BoxGeometry(0.06, 0.48, 0.06)
+    radios_mesh = Mesh(radios_geo, mat_cromo)
+    rueda_contenedor.add(radios_mesh)
+
+    coche_grupo.add(rueda_contenedor)
+    ruedas.push(rueda_contenedor)
+  }
+
+  # --- PLATAFORMA DE EXHIBICIÓN ---
+  # Un suelo oscuro hiper-espejo que refleja la silueta inferior del superdeportivo
+  mat_suelo = MeshStandardMaterial({ color: 0x050608, roughness: 0.15, metalness: 0.8 })
+  suelo = Mesh(PlaneGeometry(50, 50), mat_suelo)
+  suelo.rotation.x = -PI / 2 # Pone el plano completamente horizontal
+  suelo.position.y = 0
+  scene.add(suelo)
+}
+
+def draw(delta) {
+  # El tiempo fluye para controlar las animaciones del escaparate
+  t = t + delta * 0.8
+
+  # 1. Simulación de movimiento de rodaje
+  # Hacemos que las 4 ruedas giren sobre su eje en base al delta de tiempo
+  for i in range(4) {
+    # Rotación en el eje X local de la rueda para simular avance
+    ruedas[i].rotation.z = ruedas[i].rotation.z - delta * 5.0
+  }
+
+  # 2. Suspensión activa inteligente
+  # Los coches reales cabecean milimétricamente debido a las fuerzas del motor.
+  # Añadimos una vibración armónica imperceptible en la amortiguación trasera y delantera.
+  coche_grupo.position.y = sin(t * 5.0) * 0.012
+  coche_grupo.rotation.z = cos(t * 3.0) * 0.004
+
+  # 3. Paneo Cinematográfico de la Cámara (Ángulo de anuncio publicitario de X)
+  # Orbita de forma lenta alrededor del coche para forzar a que los reflejos
+  # de la pintura metalizada se desplacen suavemente por las aristas de la carrocería.
+  camera.position.x = cos(t * 0.2) * 9.0
+  camera.position.z = sin(t * 0.2) * 9.0
+  # Cambia suavemente la altura focal para captar la luz del techo reflejada en el parabrisas
+  camera.position.y = 3.5 + sin(t * 0.4) * 1.2
+  
+  # La cámara mantiene el encuadre centrado en el chasis del vehículo
+  camera.lookAt(0, 0.5, 0)
+}

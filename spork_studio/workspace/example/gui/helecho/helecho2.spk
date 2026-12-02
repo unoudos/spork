@@ -1,0 +1,73 @@
+
+import "gui"
+# @title "Helecho de Barnsley"
+
+wasm {
+    rust {
+        #[wasm_bindgen]
+        pub fn barnsley_rgba(n_points: u32, width: u32, height: u32) -> Vec<u8> {
+            let w = width as usize;
+            let h = height as usize;
+            let mut hist = vec![0u32; w * h];
+            let mut cx = 0.0f64;
+            let mut cy = 0.0f64;
+            let mut seed: u64 = 98765432109876543;
+            for _ in 0..n_points {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                let r = (seed >> 33) as f64 / 2147483648.0;
+                let (nx, ny) = if r < 0.01 {
+                    (0.0, 0.16 * cy)
+                } else if r < 0.86 {
+                    (0.85 * cx + 0.04 * cy, -0.04 * cx + 0.85 * cy + 1.6)
+                } else if r < 0.93 {
+                    (0.2 * cx - 0.26 * cy, 0.23 * cx + 0.22 * cy + 1.6)
+                } else {
+                    (-0.15 * cx + 0.28 * cy, 0.26 * cx + 0.24 * cy + 0.44)
+                };
+                cx = nx; cy = ny;
+                let px = ((cx + 3.0) / 6.0 * w as f64) as usize;
+                let py = h.saturating_sub(1) - (cy / 10.0 * h as f64) as usize;
+                if px < w && py < h { hist[py * w + px] += 1; }
+            }
+            let max_val = *hist.iter().max().unwrap_or(&1) as f64;
+            let mut rgba = vec![0u8; w * h * 4];
+            for (i, &v) in hist.iter().enumerate() {
+                let t = ((v as f64).ln_1p() / max_val.ln_1p() * 255.0) as u8;
+                rgba[i * 4]     = (t as f64 * 0.1) as u8;
+                rgba[i * 4 + 1] = t;
+                rgba[i * 4 + 2] = (t as f64 * 0.15) as u8;
+                rgba[i * 4 + 3] = 255;
+            }
+            rgba
+        }
+    }
+}
+
+app "Helecho de Barnsley" {
+  page Home "/" {
+    h1 "🌿 Helecho de Barnsley — Spork WASM"
+
+    js {
+      // Las funciones de wasm{} están disponibles directamente (igual que en barnsley.spk)
+      const cont = document.getElementById('home-root') || document.getElementById('app');
+      const status = document.createElement('div');
+      status.style.cssText = 'color:#666;font-family:monospace;font-size:0.8rem;margin:5px 0;text-align:center';
+      status.textContent = 'Generando puntos en WASM...';
+      cont.appendChild(status);
+      const canvas = document.createElement('canvas');
+      canvas.width = 800;
+      canvas.height = 800;
+      canvas.style.cssText = 'max-width:100%;background:#000;border-radius:12px;display:block;margin:0 auto';
+      cont.appendChild(canvas);
+      const ctx = canvas.getContext('2d');
+      // un respiro para que se pinte el texto antes del cálculo pesado
+      setTimeout(() => {
+        const t0 = performance.now();
+        const rgba = barnsley_rgba(5000000, 800, 800);
+        const ms = (performance.now() - t0).toFixed(1);
+        status.textContent = `✔ 5,000,000 puntos en ${ms}ms`;
+        ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), 800, 800), 0, 0);
+      }, 50);
+    }
+  }
+}

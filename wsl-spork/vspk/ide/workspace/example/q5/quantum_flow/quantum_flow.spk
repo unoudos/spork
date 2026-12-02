@@ -1,0 +1,101 @@
+# @title "Campo de Flujo Cuántico"
+# @color "#050409"
+# @fullscreen true
+# @orientation "any"
+import "gui"
+import "q5"
+
+# Arrays nativos de Spork para controlar la masa de partículas
+px = []
+py = []
+colores = []
+
+MAX_PARTICULAS = 400
+tiempo = 0.0
+
+def setup() {
+  # Forzamos pantalla completa
+  createCanvas(windowWidth, windowHeight)
+  
+  # Inicializamos las partículas en puntos totalmente aleatorios de la pantalla
+  for i in range(MAX_PARTICULAS) {
+    px.push(random(0, width))
+    py.push(random(0, height))
+    # Asignamos un tono base aleatorio a cada una para crear un degradado rico
+    colores.push(random(0, 255))
+  }
+  
+  # Fondo inicial negro espacial profundo
+  background(5, 4, 9)
+}
+
+def draw() {
+  # El truco maestro: un fondo casi transparente (opacidad 12) 
+  # Esto hace que las partículas dejen estelas eternas que parecen seda o humo cósmico
+  background(5, 4, 9, 12)
+  
+  tiempo = tiempo + 0.004
+  
+  for i in range(MAX_PARTICULAS) {
+    # 1. ALGORITMO DE FLUJO VECTORIAL
+    # Usamos la función 'noise' del manual para obtener un valor suave y orgánico basado en su posición
+    # Multiplicamos por 0.005 para que el campo de fuerzas sea sinuoso y no caótico
+    angulo = noise(px[i] * 0.005, py[i] * 0.005, tiempo) * PI * 4.0
+    
+    # Calculamos la fuerza del vector
+    fuerzaX = cos(angulo) * 2.5
+    fuerzaY = sin(angulo) * 2.5
+    
+    # 2. INTERACCIÓN DE REPELSIÓN CON EL RATÓN
+    # Si el ratón se acerca a una partícula, se genera una fuerza de empuje para esquivarlo
+    distRatón = dist(mouseX, mouseY, px[i], py[i])
+    if distRatón < 120 {
+      # Vector de escape del ratón
+      fuerzaEscapeX = (px[i] - mouseX) * 0.08
+      fuerzaEscapeY = (py[i] - mouseY) * 0.08
+      
+      # Mezclamos el viento del flujo con la fuerza de escape del ratón
+      fuerzaX = fuerzaX + fuerzaEscapeX
+      fuerzaY = fuerzaY + fuerzaEscapeY
+    }
+    
+    # 3. ACTUALIZACIÓN DE POSICIÓN
+    px[i] = px[i] + fuerzaX
+    py[i] = py[i] + fuerzaY
+    
+    # 4. REGENERACIÓN EN LOS BORDES (Bucle infinito de pantalla)
+    # Si una partícula se sale de los límites de la ventana, la reubicamos aleatoriamente
+    if px[i] < 0 { px[i] = random(0, width) }
+    if px[i] > width { px[i] = random(0, width) }
+    if py[i] < 0 { py[i] = random(0, height) }
+    if py[i] > height { py[i] = random(0, height) }
+    
+    # 5. RENDER PSICODÉLICO DE SEDA
+    # Cambiamos el modo de color dinámicamente usando senos para que mute con el tiempo
+    cambioColor = (colores[i] + tiempo * 50) % 255
+    
+    # Generamos una paleta neón brillante: Cian, Magenta y Violeta cruzados
+    r = 100 + sin(cambioColor * 0.02) * 155
+    g = 50 + cos(cambioColor * 0.015) * 150
+    b = 200 + sin(cambioColor * 0.03) * 55
+    
+    fill(r, g, b, 120)
+    noStroke()
+    
+    # Dibujamos las partículas. Al dejar rastro por la opacidad del background, 
+    # verás cómo se dibuja en tu pantalla un cuadro abstracto en tiempo real.
+    circle(px[i], py[i], 2.5)
+  }
+}
+
+def keyPressed() {
+  # Si presionas la tecla 'C', limpias el lienzo por completo para empezar un dibujo nuevo
+  if key == "c" or key == "C" {
+    background(5, 4, 9)
+  }
+}
+
+def windowResized() {
+  resizeCanvas(windowWidth, windowHeight)
+  background(5, 4, 9)
+}

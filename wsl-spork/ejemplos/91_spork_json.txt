@@ -1,0 +1,8 @@
+{
+  "name":        "Mi App",
+  "color":       "#0f766e",
+  "bgColor":     "#ffffff",
+  "description": "Descripción de la app",
+  "icon":        "icon.png",
+  "offline":     true
+}

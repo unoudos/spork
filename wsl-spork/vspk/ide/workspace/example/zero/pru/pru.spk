@@ -1,0 +1,48 @@
+import "zero"
+
+
+WIDTH = 480
+HEIGHT = 320
+TITLE = "Esquiva"
+BG = "#1a1a2e"
+
+player = Actor { x: 224, y: 260, w: 32, h: 32, color: "#4af" }
+obstaculos = []
+score = 0
+vidas = 3
+velocidad = 150.0
+
+def update(dt) {
+  if keyboard.left  { player.x -= 200 * dt }
+  if keyboard.right { player.x += 200 * dt }
+
+  for o in obstaculos {
+    o.y += velocidad * dt
+    if o.y > HEIGHT { obstaculos.remove(o) }
+    if chocan(player, o) {
+      obstaculos.remove(o)
+      vidas -= 1
+    }
+  }
+
+  velocidad += 5 * dt
+  score += dt * 10
+}
+
+def draw() {
+  player.draw()
+  for o in obstaculos { o.draw() }
+  text("Score: " + int(score), x: 8, y: 8, color: "#fff")
+  text("Vidas: " + vidas, x: 380, y: 8, color: "#f44")
+}
+
+def on_key_down(key) {
+  if key == keys.SPACE { spawn_obstaculo() }
+}
+
+def spawn_obstaculo() {
+  o = Actor { x: random(0, 448), y: -32, w: 32, h: 32, color: "#f44" }
+  obstaculos.add(o)
+}
+
+clock.schedule_interval(spawn_obstaculo, 1.2)

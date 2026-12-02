@@ -1,0 +1,10 @@
+# @title "Ajedrez — granos por escaque"
+
+wasm "ajedrez.wasm" {
+  def granos_en_escaque(escaque: int): int
+}
+
+for escaque in 1..65 {
+  g = granos_en_escaque(escaque)
+  print("Escaque #{escaque}: #{g} granos")
+}

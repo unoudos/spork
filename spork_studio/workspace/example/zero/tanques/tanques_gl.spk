@@ -1,0 +1,274 @@
+# @mode "webgl"
+# @title "Tanques"
+import "zero"
+# Ejemplo de las novedades de zero:
+#   transform(x, y, angulo) { ... }  → casco + torreta que rotan juntos (bloques anidados)
+#   angle: en fill_rect / fill_ellipse / text
+#   beep() y noise()                 → sonido sin archivos
+#   balas = balas + [ {...} ]        → ahora suma listas de verdad
+# Controles:  W/S avanzar/retroceder · A/D girar el casco · RATÓN apuntar la torreta
+#             clic o ESPACIO disparar · R reiniciar · M silenciar
+WIDTH = 800
+HEIGHT = 600
+BG = "#25331f"
+TITLE = "Tanques"
+
+VEL_GIRO   = 2.6
+VEL_AVANCE = 150.0
+VEL_BALA   = 460.0
+RECARGA    = 0.35
+
+px = 400.0
+py = 300.0
+ang = 0.0          # ángulo del casco
+tur = 0.0          # ángulo (absoluto) de la torreta
+vidas = 5
+puntos = 0
+record = 0
+cd = 0.0
+spawn_cd = 1.0
+reloj = 0.0
+tiembla = 0.0
+fin = false
+balas = []
+enemigos = []
+chispas = []
+huellas = []
+
+def angulo_a(dx, dy) { return Math.atan2(dy, dx) }
+
+def girar_hacia(a, objetivo, paso) {
+  d = objetivo - a
+  while d > PI { d -= 2 * PI }
+  while d < -PI { d += 2 * PI }
+  if abs(d) <= paso { return objetivo }
+  if d > 0 { return a + paso }
+  return a - paso
+}
+
+def reiniciar() {
+  px = 400.0
+  py = 300.0
+  ang = 0.0
+  vidas = 5
+  puntos = 0
+  cd = 0.0
+  spawn_cd = 1.0
+  fin = false
+  balas = []
+  enemigos = []
+  chispas = []
+}
+
+def explosion(x, y, n, color) {
+  i = 0
+  while i < n {
+    a = random() * 6.2832
+    v = 40 + random() * 200
+    chispas = chispas + [{ x: x, y: y, vx: cos(a) * v, vy: sin(a) * v, vida: 0.4 + random() * 0.5, color: color }]
+    i += 1
+  }
+}
+
+def disparar(x, y, a, mia) {
+  balas = balas + [{ x: x + cos(a) * 34, y: y + sin(a) * 34, vx: cos(a) * VEL_BALA, vy: sin(a) * VEL_BALA, vida: 1.6, mia: mia }]
+  if mia { beep(700, 0.09, "square", 0.12, 180) } else { beep(300, 0.12, "sawtooth", 0.08, 120) }
+}
+
+def herir_jugador() {
+  vidas -= 1
+  tiembla = 0.25
+  noise(0.35, 0.5, 900, 50)
+  explosion(px, py, 18, "#ffb04a")
+  if vidas <= 0 {
+    fin = true
+    if puntos > record { record = puntos }
+    noise(0.9, 0.7, 700, 30)
+    beep(200, 0.8, "sawtooth", 0.2, 40)
+    explosion(px, py, 60, "#ff6a3a")
+  }
+}
+
+def update(dt) {
+  reloj += dt
+  if tiembla > 0 { tiembla -= dt }
+
+  # chispas
+  vivas = []
+  for c in chispas {
+    c.x += c.vx * dt
+    c.y += c.vy * dt
+    c.vida -= dt
+    if c.vida > 0 { vivas.push(c) }
+  }
+  chispas = vivas
+
+  if keyboard.R { reiniciar() }
+  if fin { return }
+
+  # casco
+  if keyboard.left  or keyboard.KeyA { ang -= VEL_GIRO * dt }
+  if keyboard.right or keyboard.KeyD { ang += VEL_GIRO * dt }
+  mov = 0.0
+  if keyboard.up   or keyboard.KeyW { mov = VEL_AVANCE }
+  if keyboard.down or keyboard.KeyS { mov = -VEL_AVANCE * 0.6 }
+  px = max(30, min(WIDTH - 30, px + cos(ang) * mov * dt))
+  py = max(30, min(HEIGHT - 30, py + sin(ang) * mov * dt))
+  if mov != 0 and floor(reloj * 14) % 2 == 0 {
+    huellas.push({ x: px - cos(ang) * 22, y: py - sin(ang) * 22, a: ang, vida: 2.0 })
+  }
+  nh = []
+  for h in huellas {
+    h.vida -= dt
+    if h.vida > 0 { nh.push(h) }
+  }
+  huellas = nh
+
+  # torreta apuntando al ratón
+  tur = angulo_a(mouse.x - px, mouse.y - py)
+
+  # disparo
+  if cd > 0 { cd -= dt }
+  if (mouse.left or keyboard.space) and cd <= 0 {
+    cd = RECARGA
+    disparar(px, py, tur, true)
+  }
+
+  # enemigos nuevos
+  spawn_cd -= dt
+  if spawn_cd <= 0 and len(enemigos) < 3 + floor(puntos / 500) {
+    lado = floor(random() * 4)
+    ex = random() * WIDTH
+    ey = random() * HEIGHT
+    if lado == 0 { ey = -20 }
+    if lado == 1 { ey = HEIGHT + 20 }
+    if lado == 2 { ex = -20 }
+    if lado == 3 { ex = WIDTH + 20 }
+    enemigos = enemigos + [{ x: ex, y: ey, ang: 0.0, tur: 0.0, hp: 2, cd: 1.5 + random() * 2 }]
+    spawn_cd = 2.2
+  }
+
+  # enemigos: giran hacia ti, avanzan y disparan
+  for e in enemigos {
+    meta = angulo_a(px - e.x, py - e.y)
+    e.ang = girar_hacia(e.ang, meta, 1.4 * dt)
+    d = sqrt((px - e.x) * (px - e.x) + (py - e.y) * (py - e.y))
+    if d > 170 {
+      e.x += cos(e.ang) * 70 * dt
+      e.y += sin(e.ang) * 70 * dt
+    }
+    e.tur = girar_hacia(e.tur, meta, 2.2 * dt)
+    e.cd -= dt
+    if e.cd <= 0 and d < 420 {
+      e.cd = 1.8 + random() * 1.5
+      disparar(e.x, e.y, e.tur, false)
+    }
+  }
+
+  # balas
+  nb = []
+  for b in balas {
+    b.x += b.vx * dt
+    b.y += b.vy * dt
+    b.vida -= dt
+    vive = b.vida > 0 and b.x > -10 and b.x < WIDTH + 10 and b.y > -10 and b.y < HEIGHT + 10
+    if vive and b.mia {
+      for e in enemigos {
+        if vive and abs(b.x - e.x) < 22 and abs(b.y - e.y) < 22 {
+          vive = false
+          e.hp -= 1
+          beep(900, 0.05, "triangle", 0.15)
+          explosion(b.x, b.y, 6, "#ffe9a0")
+          if e.hp <= 0 {
+            puntos += 100
+            noise(0.4, 0.45, 1200, 60)
+            explosion(e.x, e.y, 30, "#ff8a3a")
+          }
+        }
+      }
+    }
+    if vive and not b.mia and abs(b.x - px) < 20 and abs(b.y - py) < 20 {
+      vive = false
+      herir_jugador()
+    }
+    if vive { nb.push(b) }
+  }
+  balas = nb
+
+  # quitar enemigos muertos
+  ve = []
+  for e in enemigos {
+    if e.hp > 0 { ve.push(e) }
+  }
+  enemigos = ve
+}
+
+def dibujar_tanque(x, y, a, t, casco, oscuro) {
+  # sombra
+  fill_ellipse(x + 5, y + 7, 30, 20, color: "#000000", alpha: 0.25, angle: a)
+  transform(x, y, a) {
+    # orugas
+    fill_rect(-24, -21, 48, 9, color: "#222222", radius: 3)
+    fill_rect(-24, 12, 48, 9, color: "#222222", radius: 3)
+    # casco
+    fill_rect(-21, -14, 42, 28, color: casco, radius: 5)
+    fill_rect(-21, -14, 10, 28, color: oscuro, radius: 3)
+    # torreta (ángulo relativo al casco) con su cañón
+    transform(0, 0, t - a) {
+      fill_rect(2, -3, 34, 6, color: oscuro)
+      fill_rect(30, -4, 8, 8, color: "#333333")
+      fill_circle(0, 0, 11, color: casco)
+      stroke_circle(0, 0, 11, color: oscuro, width: 2)
+    }
+  }
+}
+
+def draw() {
+  sx = 0.0
+  sy = 0.0
+  if tiembla > 0 {
+    sx = (random() - 0.5) * 8
+    sy = (random() - 0.5) * 8
+  }
+  camera(sx, sy) {
+    # suelo
+    i = 0
+    while i < 10 {
+      fill_rect(0, i * 60 + 10, WIDTH, 2, color: "#2c3c25")
+      i += 1
+    }
+    for h in huellas {
+      fill_rect(h.x - 3, h.y - 14, 6, 28, color: "#1a2415", alpha: h.vida * 0.2, angle: h.a + 1.5708)
+    }
+    if not fin { dibujar_tanque(px, py, ang, tur, "#5f9a45", "#3d6b2b") }
+    for e in enemigos {
+      dibujar_tanque(e.x, e.y, e.ang, e.tur, "#b2553d", "#7d3626")
+    }
+    for b in balas {
+      cb = "#ff7a5a"
+      if b.mia { cb = "#ffe27a" }
+      fill_circle(b.x, b.y, 4, color: cb)
+    }
+    for c in chispas {
+      fill_circle(c.x, c.y, 2 + c.vida * 5, color: c.color, alpha: min(1, c.vida * 2))
+    }
+    # mira
+    stroke_circle(mouse.x, mouse.y, 9, color: "#ffffff", width: 1.5, alpha: 0.7)
+    draw_line(mouse.x - 14, mouse.y, mouse.x + 14, mouse.y, color: "#ffffff", alpha: 0.5)
+    draw_line(mouse.x, mouse.y - 14, mouse.x, mouse.y + 14, color: "#ffffff", alpha: 0.5)
+  }
+  # HUD
+  text("PUNTOS " + puntos, x: 14, y: 12, size: 20, color: "#e8f5d0")
+  text("VIDAS " + vidas, x: 14, y: 38, size: 16, color: "#ffb04a")
+  text("RÉCORD " + record, x: WIDTH - 14, y: 12, size: 16, color: "#b8d09a", align: "right")
+  if fin {
+    fill_rect(0, 200, WIDTH, 170, color: "#000000", alpha: 0.6)
+    text("GAME OVER", x: WIDTH / 2, y: 225, size: 54, color: "#ff6a3a", align: "center")
+    text("R para reiniciar", x: WIDTH / 2, y: 305, size: 20, color: "#ffffff", align: "center", angle: sin(reloj * 3) * 0.03)
+  }
+}
+
+def on_key_down(key) {
+  if key == "KeyM" { sound_mute() }
+  if key == "KeyR" { reiniciar() }
+}

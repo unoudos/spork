@@ -1,0 +1,107 @@
+# @title "Pronóstico del Tiempo - Málaga"
+# @color "#B3E5FC"
+# @fcolor "#fff"
+
+app "Málaga Clima" {
+  page Home "/" {
+    state {
+      ciudad     = ""
+      fecha      = ""
+      temp       = ""
+      pronostico = ""
+      max_temp   = ""
+      min_temp   = ""
+      humedad    = ""
+      viento     = ""
+      dviento    = ""
+      img_dia    = ""
+      img_hora   = ""
+      img_luna   = ""
+    }
+
+    # Se ejecuta en el servidor (Bun) al abrir la página y rellena el state
+    load_server {
+      d = await clima()
+      ciudad     = d["ciudad"]
+      fecha      = d["fecha"]
+      temp       = d["temp"]
+      pronostico = d["pronostico"]
+      max_temp   = d["max_temp"]
+      min_temp   = d["min_temp"]
+      humedad    = d["humedad"]
+      viento     = d["viento"]
+      dviento    = d["dviento"]
+      img_dia    = d["img_dia"]
+      img_hora   = d["img_hora"]
+      img_luna   = d["img_luna"]
+    }
+
+    h1 ciudad
+    h2 fecha
+    text "Temperatura actual: #{temp}°C"
+    text pronostico
+    text "#{max_temp}°C / #{min_temp}°C"
+    text "💧 Humedad: #{humedad}%"
+    text "💨 Viento: #{viento} km/h - #{dviento}"
+
+    row {
+      img { src: img_dia, width: "64", height: "64", style: "width:64px;height:64px;object-fit:contain" }
+      img { src: img_hora, width: "64", height: "64", style: "width:64px;height:64px;object-fit:contain" }
+      img { src: img_luna, width: "64", height: "64", style: "width:64px;height:64px;object-fit:contain" }
+    }
+  }
+}
+
+bun {
+  // Bun.XML.parse (Bun 1.4+) devuelve objetos; las etiquetas repetidas pasan a ser arrays.
+  // Busca la primera etiqueta con ese nombre en cualquier nivel (como getElementsByTagName(tag)[0]).
+  function buscar(nodo, tag) {
+    if (nodo === null || typeof nodo !== "object") return undefined;
+    if (Array.isArray(nodo)) {
+      for (const x of nodo) { const r = buscar(x, tag); if (r !== undefined) return r; }
+      return undefined;
+    }
+    for (const [k, v] of Object.entries(nodo)) {
+      if (k === tag) return Array.isArray(v) ? v[0] : v;
+      const r = buscar(v, tag);
+      if (r !== undefined) return r;
+    }
+    return undefined;
+  }
+
+  const firstText = (nodo, tag) => {
+    const v = buscar(nodo, tag);
+    const t = v !== null && typeof v === "object" ? v["#text"] : v;
+    return t === undefined || t === null ? "N/A" : String(t).trim();
+  };
+
+  async function clima() {
+    try {
+      const res = await fetch("http://xml.tutiempo.net/xml/3589.xml");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const xml = Bun.XML.parse(await res.text());
+
+      const localidad = buscar(xml, "localidad");
+      const dia  = buscar(xml, "dia");
+      const hora = buscar(xml, "hora");
+
+      return {
+        ciudad:     firstText(localidad, "nombre"),
+        fecha:      firstText(dia, "fecha_larga"),
+        temp:       firstText(hora, "temperatura"),
+        pronostico: firstText(dia, "texto"),
+        max_temp:   firstText(dia, "temp_maxima"),
+        min_temp:   firstText(dia, "temp_minima"),
+        humedad:    firstText(hora, "humedad"),
+        viento:     firstText(hora, "viento"),
+        dviento:    firstText(hora, "dir_viento"),
+        img_dia:    firstText(dia, "icono").replace("http://", "https://"),
+        img_hora:   firstText(hora, "icono").replace("http://", "https://"),
+        img_luna:   firstText(dia, "ico_fase_luna").replace("http://", "https://"),
+      };
+    } catch (e) {
+      console.error("Error al cargar los datos del clima:", e);
+      return {};
+    }
+  }
+}

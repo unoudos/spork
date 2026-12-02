@@ -1,0 +1,21 @@
+import "js=brain.js"
+
+app "IA" {
+  page Inicio "/" {
+    html { <pre id="out">Entrenando...</pre> }
+
+    js {
+        const s = document.documentElement.style;
+           s.setProperty("--sz-bg", "#121212");
+           s.setProperty("--sz-surface", "#1e1e1e");
+           s.setProperty("--sz-on-surface", "#e3e3e3");
+      const net = new brain.NeuralNetwork();
+      net.train([
+        { input: [0, 0], output: [0] },
+        { input: [1, 1], output: [1] }
+      ]);
+      const r = net.run([1, 1]);
+      document.getElementById("out").textContent = "IA resultado: " + r[0];
+    }
+  }
+}

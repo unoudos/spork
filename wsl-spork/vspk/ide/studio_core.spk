@@ -1,0 +1,678 @@
+# studio_core.spk — backend de Spork Studio: ficheros del workspace, ejecutar spork, vista previa.
+# (Va en un módulo aparte: así sus funciones se compilan igual en todos los targets.)
+
+let ROOT      = import.meta.dir
+
+# Nota: sin llamadas a path_join & co. a nivel raíz (el emitter JS marcaría async todas las funciones siguientes).
+# Raíz de trabajo: por defecto workspace/ junto al IDE; con "Abrir carpeta" pasa a ser la carpeta real del proyecto
+# (WS_OVERRIDE = carpeta que contiene el proyecto, WS_ONLY = nombre de la carpeta del proyecto). Así se edita en su sitio, sin copias.
+let mut WS_OVERRIDE = ""
+let mut WS_ONLY = ""
+
+fn workspace() {
+  if WS_OVERRIDE != "" { return WS_OVERRIDE }
+  path_join(ROOT, "workspace")
+}
+
+fn set_root(root, project) {
+  WS_OVERRIDE = "\(root)"
+  WS_ONLY = "\(project)"
+}
+fn index_path() { "\(ROOT)/index.htv" }
+
+let SHOWN = { ".spk": true, ".vspk": true, ".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true,
+              ".ico": true, ".bmp": true, ".avif": true, ".json": true, ".json5": true, ".xml": true, ".svg": true,
+              ".py": true, ".rs": true, ".ts": true, ".tsx": true, ".js": true, ".jsx": true, ".css": true,
+              ".scss": true, ".less": true, ".md": true, ".markdown": true, ".sh": true, ".bash": true,
+              ".toml": true, ".yaml": true, ".yml": true, ".csv": true }
+# Binarios: el IDE los lista pero no se leen como texto.
+let BINARY = { ".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".ico": true, ".bmp": true, ".avif": true }
+let SKIP  = { "node_modules": true, ".git": true, "target": true, "__pycache__": true, "dist": true, "build": true,
+              ".venv": true, "venv": true }
+
+# ── Rutas ────────────────────────────────────────────────────────────────────
+
+# Ruta relativa segura dentro de workspace/ (sin "..", sin unidades ni rutas absolutas); false si no vale.
+fn safe_rel(name) {
+  let n = "\(name)".replace("\\", "/")
+  if n == "" { return false }
+  let dots = index_of(n, "..")
+  let colon = index_of(n, ":")
+  if dots >= 0 { return false }
+  if colon >= 0 { return false }
+  if starts_with(n, "/") { return false }
+  n
+}
+
+fn ws_path(rel) { path_join(workspace(), rel) }
+
+fn spork_exe() {
+  let exe = if platform() == "win32" { "spork.exe" } else { "spork" }
+  # 1) SPORK_STUDIO explícito, 2) el spork del PATH (el mismo que usas en la terminal), 3) junto al IDE
+  let studio = env("SPORK_STUDIO")
+  if studio != "" {
+    let p = path_join(studio, exe)
+    if f_exists_q(p) { return p }
+  }
+  let found = which(exe)
+  if found != "" { return found }
+  let here = path_join(ROOT, exe)
+  if f_exists_q(here) { return here }
+  let up = path_join(path_dir(ROOT), exe)
+  if f_exists_q(up) { return up }
+  exe
+}
+
+# ── Listar ───────────────────────────────────────────────────────────────────
+
+fn rel_join(rel, name) {
+  if rel == "" { return name }
+  "\(rel)/\(name)"
+}
+
+fn walk(rel, out) {
+  let dir = path_join(workspace(), rel)
+  for f in dir_list_files(dir) {
+    if SHOWN.has(path_ext(f)) { out.push(rel_join(rel, f)) }
+  }
+  for d in dir_list(dir) {
+    if !SKIP.has(d) { walk(rel_join(rel, d), out) }
+  }
+}
+
+fn list_files() {
+  mkdir(workspace())
+  let found = []
+  if WS_ONLY != "" { walk(WS_ONLY, found) } else { walk("", found) }
+  let ordered = sort(found)
+  let by_proj = {}
+  let names = []
+  for r in ordered {
+    let i = index_of(r, "/")
+    if i > 0 {
+      let p = slice(r, 0, i)
+      if !by_proj.has(p) {
+        by_proj[p] = []
+        names.push(p)
+      }
+      by_proj[p].push(r)
+    }
+  }
+  let projects = []
+  for p in sort(names) { projects.push({ "name": p, "files": by_proj[p] }) }
+  { "projects": projects }
+}
+
+# ── Leer / guardar / crear ───────────────────────────────────────────────────
+
+fn read_one(name) {
+  let rel = safe_rel(name)
+  if rel == false { return { "ok": false, "error": "Ruta no válida" } }
+  let p = ws_path(rel)
+  if !f_exists_q(p) { return { "ok": false, "error": "No encontrado: \(rel)" } }
+  if BINARY.has(path_ext(p)) { return { "ok": false, "error": "Binario: \(rel)" } }
+  { "name": rel, "content": f_read(p) }
+}
+
+fn save_one(name, content) {
+  let rel = safe_rel(name)
+  if rel == false { return { "ok": false, "error": "Ruta no válida" } }
+  let p = ws_path(rel)
+  mkdir(path_dir(p))
+  let data = "\(content)"
+  f_write(p, data)
+  if !f_exists_q(p) { return { "ok": false, "error": "No se pudo escribir " + p } }
+  if f_read(p) != data { return { "ok": false, "error": "El archivo en disco no coincide tras guardar: " + p } }
+  { "ok": true }
+}
+
+fn new_project(name, kind) {
+  let rel = safe_rel(name)
+  if rel == false { return { "ok": false, "error": "Nombre no válido" } }
+  let slash = index_of(rel, "/")
+  if slash >= 0 { return { "ok": false, "error": "Nombre no válido" } }
+  let main_file = if kind == "visual" { "app.spk" } else { "main.spk" }
+  let initial = if kind == "visual" {
+    "import \"gui\"\n\napp \"\(rel)\" {\n  page Home \"/\" {\n    h1 \"\(rel)\"\n  }\n}\n"
+  } else {
+    "print(\"Hola desde \(rel)\")\n"
+  }
+  mkdir(ws_path(rel))
+  f_write(path_join(ws_path(rel), main_file), initial)
+  { "ok": true, "mainFile": "\(rel)/\(main_file)", "projectName": rel }
+}
+
+# ── Ejecutar spork ───────────────────────────────────────────────────────────
+
+# Entrecomilla solo si hace falta (espacios): app.spk → app.spk
+fn quote_arg(a) {
+  let q = "\""
+  let t = "\(a)"
+  if index_of(t, " ") >= 0 { return q + t + q }
+  t
+}
+
+fn quote_all(args) {
+  let mut line = ""
+  for a in args {
+    if line != "" { line = line + " " }
+    line = line + quote_arg(a)
+  }
+  line
+}
+
+# "spork" si está en el PATH; si no, la ruta completa.
+fn spork_cmd() {
+  let exe = if platform() == "win32" { "spork.exe" } else { "spork" }
+  if which(exe) != "" { return "spork" }
+  spork_exe()
+}
+
+# Línea de comando tal cual la escribirías: spork run app.spk
+fn spork_line(args) {
+  quote_arg(spork_cmd()) + " " + quote_all(args)
+}
+
+# Escribe un script temporal (.bat / .sh) que entra en cwd y lanza spork con args; devuelve su ruta.
+# Comando para ejecutar un script SIN ventana de consola (en Windows vía wscript, estilo de ventana 0 = oculta).
+fn hidden_cmd(script) {
+  if platform() == "win32" {
+    # conhost --headless: sin ninguna ventana (con Windows Terminal como terminal por defecto,
+    # el estilo "oculto" de wscript a veces se ignora y la consola parpadea / se minimiza)
+    if which("conhost.exe") != "" { return ["conhost.exe", "--headless", "cmd", "/c", script] }
+    let vbs = temp_file("spk_hid_", ".vbs")
+    f_write(vbs, "CreateObject(\"WScript.Shell\").Run \"cmd /c \"\"" + script + "\"\"\", 0, True\r\n")
+    return ["wscript", "//B", "//Nologo", vbs]
+  }
+  ["sh", script]
+}
+
+fn make_script(cwd, line, redirect) {
+  if platform() == "win32" {
+    let bat = temp_file("spk_run_", ".bat")
+    if redirect == "" {
+      f_write(bat, "@echo off\ncd /d \"" + cwd + "\"\necho ^> " + line + "\n" + line + "\necho.\necho [spork termino - codigo %errorlevel%]\npause\n")
+    } else {
+      f_write(bat, "@echo off\nchcp 65001 >nul\ncd /d \"" + cwd + "\"\n" + line + redirect + "\n")
+    }
+    return bat
+  }
+  let sh = temp_file("spk_run_", ".sh")
+  f_write(sh, "#!/bin/sh\ncd \"" + cwd + "\"\n" + line + redirect + "\n")
+  sh
+}
+
+# ¿El .spk es una app visual / web? (misma regla que isVisual del compilador)
+# Acepta import "x", import x, import a, b e import a; b
+fn is_visual(src) {
+  let VIS = ["web", "gui", "vspk", "pixi", "q5", "three", "three2", "turtle", "plot", "graphics", "canvas"]
+  let mut v = false
+  for ln in split(src.replace("\r", ""), "\n") {
+    let t = strip(ln)
+    if len(t) > 0 && index_of(t, "#") != 0 {
+      if index_of(t, "import ") == 0 {
+        let names = split(slice(t, 7).replace("\"", "").replace(";", ","), ",")
+        for nm in names {
+          let w = strip("\(nm)")
+          for k in VIS { if w == k { v = true } }
+        }
+      }
+      if index_of(t, "app \"") == 0 || index_of(t, "page ") == 0 || index_of(t, "component ") == 0 { v = true }
+    }
+  }
+  v
+}
+
+let mut RUN_P = false
+let mut RUN_ON = false
+let mut RUN_SCRIPT = ""
+
+# Para la ejecución anterior (el .bat y todo su árbol: spork y el servidor) para liberar el puerto.
+fn stop_run() {
+  if RUN_ON && RUN_SCRIPT != "" && platform() == "win32" {
+    let base = path_base(RUN_SCRIPT)
+    let ps = "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*" + base + "*' } | ForEach-Object { taskkill /F /T /PID $_.ProcessId }"
+    let p = spawn(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps])
+    p.wait()
+  }
+  RUN_ON = false
+  RUN_SCRIPT = ""
+}
+
+# Lee lo que ha escrito el proceso en segundo plano desde la posición pos.
+fn run_log(a) {
+  let path = "\(a["path"])"
+  if index_of(path, "spk_runlog_") < 0 { return { "ok": false, "error": "ruta no válida" } }
+  let mut done = true
+  if RUN_ON { done = RUN_P.exited() }
+  let txt = f_read(path)
+  let pos = int(a["pos"])
+  let mut chunk = ""
+  if len(txt) > pos { chunk = slice(txt, pos) }
+  { "ok": true, "text": chunk, "pos": len(txt), "done": done }
+}
+
+# Extensión en minúsculas y sin punto: "Ej1.TS" → "ts"
+fn run_ext(p) {
+  let mut e = "\(path_ext(p))"
+  if index_of(e, ".") == 0 { e = slice(e, 1) }
+  e
+}
+
+# ¿Hay una carpeta con Cargo.toml en cwd o hasta 3 niveles arriba? Devuelve la ruta o "".
+fn find_cargo_dir(cwd) {
+  let mut d = cwd
+  let mut n = 0
+  while n < 4 {
+    if f_exists_q(path_join(d, "Cargo.toml")) { return d }
+    let up = path_dir(d)
+    if up == d || up == "" { return "" }
+    d = up
+    n = n + 1
+  }
+  ""
+}
+
+# Dependencias declaradas en el propio .py con "#uv: a, b>=1" → ' --with "a" --with "b>=1"'
+# (se entrecomillan siempre: >, < y | rompen la línea de comandos)
+fn uv_deps(path) {
+  let mut deps = ""
+  for ln in split(f_read(path).replace("\r", ""), "\n") {
+    let t = strip(ln)
+    let mut rest = ""
+    if index_of(t, "#uv:") == 0 { rest = slice(t, 4) }
+    if index_of(t, "# uv:") == 0 { rest = slice(t, 5) }
+    if rest != "" {
+      for d in split(rest.replace(",", " "), " ") {
+        let x = strip("\(d)")
+        if x != "" { deps = deps + " --with \"" + x + "\"" }
+      }
+    }
+  }
+  deps
+}
+
+# ¿Un .py abre ventana? (librerías gráficas habituales). Si usa input() necesita consola.
+fn is_gui_py(src) {
+  let GUI = ["tkinter", "customtkinter", "PyQt5", "PyQt6", "PySide2", "PySide6", "pygame", "cv2", "wx", "kivy", "pyglet", "arcade", "flet", "dearpygui", "turtle", "matplotlib", "clr"]
+  let mut gui = false
+  let mut needs_input = false
+  for ln in split(src.replace("\r", ""), "\n") {
+    let t = strip(ln)
+    if index_of(t, "#") != 0 {
+      if index_of(t, "input(") >= 0 { needs_input = true }
+      let mut mods = ""
+      if index_of(t, "import ") == 0 { mods = slice(t, 7) }
+      if index_of(t, "from ") == 0 { mods = slice(t, 5) }
+      if mods != "" {
+        for m in split(mods.replace(",", " "), " ") {
+          let w = split(strip("\(m)"), ".")[0]
+          for g in GUI { if w == g { gui = true } }
+        }
+      }
+    }
+  }
+  gui && !needs_input
+}
+
+# Línea de comando para ficheros que no son .spk (el IDE hace de ejecutor general).
+# Devuelve "" si el fichero es de Spork (se usa spork run). `note` lleva un aviso para la consola.
+fn other_run_line(srcabs, cwd) {
+  let ext = run_ext(srcabs)
+  let name = path_base(srcabs)
+  let stem = path_stem(srcabs)
+  let win = platform() == "win32"
+  let mut tmpexe = temp_file("spk_x_", "")
+  if win { tmpexe = temp_file("spk_x_", ".exe") }
+  if ext == "ts" || ext == "mts" || ext == "js" || ext == "mjs" {
+    # un .ts/.js generado por Spork (hay un .spk con el mismo nombre al lado): se ejecuta el .spk
+    if f_exists_q(path_join(cwd, stem + ".spk")) { return spork_line(["run", stem + ".spk"]) }
+    if which("bun") != "" { return "bun run " + quote_arg(name) }
+    if ext == "js" || ext == "mjs" { return "node " + quote_arg(name) }
+    return "echo No encuentro bun en el PATH (hace falta para ejecutar .ts)"
+  }
+  if ext == "py" || ext == "pyw" {
+    # sin buffer: la salida llega al panel Salida del IDE en tiempo real
+    let mut ub = "PYTHONUNBUFFERED=1 "
+    if win { ub = "set PYTHONUNBUFFERED=1&& " }
+    # uv: gestiona el entorno y las dependencias (también las de "# /// script" dentro del fichero)
+    let deps = uv_deps(srcabs)
+    if which("uv") != "" { return ub + "uv run" + deps + " " + quote_arg(name) }
+    if deps != "" { return "echo Este script declara dependencias con #uv: y no encuentro uv en el PATH (https://docs.astral.sh/uv)" }
+    if which("python") != "" { return ub + "python " + quote_arg(name) }
+    if which("py") != "" { return ub + "py " + quote_arg(name) }
+    return ub + "python3 " + quote_arg(name)
+  }
+  if ext == "rs" {
+    let cd = find_cargo_dir(cwd)
+    if cd != "" {
+      if win { return "cd /d " + quote_arg(cd.replace("/", "\\")) + " && cargo run" }
+      return "cd " + quote_arg(cd) + " && cargo run"
+    }
+    return "rustc " + quote_arg(name) + " -o " + quote_arg(tmpexe) + " && " + quote_arg(tmpexe)
+  }
+  if ext == "kts" { return "kotlin " + quote_arg(name) }
+  if ext == "kt" {
+    let jar = temp_file("spk_x_", ".jar")
+    return "kotlinc " + quote_arg(name) + " -include-runtime -d " + quote_arg(jar) + " && java -jar " + quote_arg(jar)
+  }
+  if ext == "go" { return "go run " + quote_arg(name) }
+  if ext == "sh" && !win { return "sh " + quote_arg(name) }
+  ""
+}
+
+# {"args": ["run", "proyecto/app.spk"]} → abre spork con una consola propia (en Windows).
+fn run_spork(args0) {
+  let mut args = args0
+  # Rust / Kotlin / Web / PWA: spork ya no tiene `build -t`; se ejecuta con `spork run` y la cabecera de target
+  if len(args) >= 4 && "\(args[0])" == "build" && "\(args[2])" == "-t" {
+    let t = "\(args[3])"
+    let rel0 = safe_rel("\(args[1])")
+    if rel0 != false && f_exists_q(ws_path(rel0)) {
+      if t == "web" {
+        args = ["run", "web", "\(args[1])"]
+      } else {
+        let mut h = "rs"
+        if t == "kt" { h = "kt" }
+        if t == "pwa" { h = "pwa" }
+        let abs0 = ws_path(rel0)
+        let tmpn = ".studio_" + h + "_" + path_base(abs0)
+        f_write(path_join(path_dir(abs0), tmpn), "#@" + h + "\n" + f_read(abs0))
+        let d0 = "\(rel0)".replace("\\", "/")
+        let rel1 = slice(d0, 0, len(d0) - len(path_base(abs0))) + tmpn
+        args = ["run", rel1]
+      }
+    }
+  }
+  let n = len(args)
+  if n == 0 { return { "ok": false, "error": "args vacío" } }
+  let fa = []
+  let mut cwd = workspace()
+  let mut srcabs = ""
+  for a in args {
+    let s = "\(a)"
+    let rel = safe_rel(s)
+    if rel != false && f_exists_q(ws_path(rel)) {
+      # el argumento es un fichero del workspace: se pasa su nombre y se ejecuta en su carpeta
+      let abs = ws_path(rel)
+      cwd = path_dir(abs)
+      srcabs = abs
+      fa.push(path_base(abs))
+    } else {
+      fa.push(s)
+    }
+  }
+  let mut line = spork_line(fa)
+  let mut visual = false
+  let mut other = false
+  if srcabs != "" && f_exists_q(srcabs) {
+    let ol = other_run_line(srcabs, cwd)
+    if ol != "" {
+      line = ol
+      other = true
+      let e0 = run_ext(srcabs)
+      if e0 == "pyw" { visual = true }
+      if e0 == "py" { visual = is_gui_py(f_read(srcabs)) }
+      # un .ts/.js generado → su .spk: se decide si es visual con el fuente de Spork
+      let sib = path_join(cwd, path_stem(srcabs) + ".spk")
+      let e2 = run_ext(srcabs)
+      if (e2 == "ts" || e2 == "mts" || e2 == "js" || e2 == "mjs") && f_exists_q(sib) { visual = is_visual(f_read(sib)) }
+    } else {
+      visual = is_visual(f_read(srcabs))
+    }
+  }
+  if visual {
+    # app visual / web: la salida va al panel Salida del IDE (log que la página va leyendo)
+    let log = temp_file("spk_runlog_", ".txt")
+    f_write(log, "")
+    let script = make_script(cwd, line, " > \"" + log + "\" 2>&1")
+    stop_run()
+    RUN_SCRIPT = script
+    RUN_P = spawn(hidden_cmd(script))
+    RUN_ON = true
+    return { "ok": true, "v": "core-2-nov-s", "line": line, "cwd": cwd, "log": log }
+  }
+  f_write(path_join(ROOT, "run_debug.log"), "args_in=" + to_json(args) + "\nfa=" + to_json(fa) + "\nline=" + line + "\ncwd=" + cwd + "\n")
+  if platform() == "win32" {
+    # consola cmd que NO se cierra (cmd /k) que ejecuta tal cual:  cd "<carpeta>" && spork run app.spk
+    # (el && y las comillas se pasan por un .bat temporal: como argumento de spawn se romperían)
+    let dir = cwd.replace("/", "\\")
+    let full = "cd \"" + dir + "\" && " + line
+    let bat = temp_file("spk_run_", ".bat")
+    f_write(bat, "@echo off\r\n" + full + "\r\n")
+    f_write(path_join(ROOT, "run_debug.log"), "full=" + full + "\nbat=" + bat + "\n")
+    spawn(["cmd", "/c", "start", "Spork consola", "cmd", "/k", bat])
+  } else {
+    let script = make_script(cwd, line, "")
+    spawn(["sh", script])
+  }
+  { "ok": true, "v": "core-2-nov-t", "line": line, "cwd": cwd }
+}
+
+# spork --print-html fichero → HTML en memoria.
+fn preview(name) {
+  let rel = safe_rel(name)
+  if rel == false { return { "ok": false, "error": "Ruta no válida" } }
+  let abs = ws_path(rel)
+  if !f_exists_q(abs) { return { "ok": false, "error": "No encontrado: \(rel)" } }
+  let out = temp_file("spk_prev_", ".html")
+  let err = temp_file("spk_prev_", ".err")
+  let script = make_script(path_dir(abs), spork_line(["--print-html", path_base(abs)]), " > \"" + out + "\" 2> \"" + err + "\"")
+  let p = spawn(hidden_cmd(script))
+  let mut t = 0
+  while !p.exited() && t < 600 {
+    sleep(50)
+    t = t + 1
+  }
+  let html = f_read(out)
+  let errors = f_read(err)
+  f_delete(out)
+  f_delete(err)
+  f_delete(script)
+  if len(html) == 0 { return { "ok": false, "errors": [errors] } }
+  { "ok": true, "html": html }
+}
+
+# ── Vista previa en una ventana vspk independiente ───────────────────────────
+# pv_show compila el archivo y, si la ventana no está abierta, la abre; si ya lo está, solo cambia su contenido.
+let mut PV_WIN = false
+
+fn pv_page(html) {
+  "<iframe id=\"pv\" srcdoc=\"" + html_escape(html) + "\" style=\"position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff\"></iframe>"
+}
+
+fn pv_alive() {
+  if PV_WIN == false { return false }
+  PV_WIN.is_open()
+}
+
+# a = {name, title, w, h}
+fn pv_show(gui, a) {
+  let r = preview(a["name"])
+  if r["ok"] != true { return r }
+  let mut html = r["html"]
+  let pdir = path_dir("\(a["name"])".replace("\\", "/"))
+  # las rutas relativas a assets/ (imágenes del proyecto) se apuntan al workspace para que la ventana de vista previa las encuentre
+  let wbase = "/workspace/" + pdir + "/assets/"
+  html = html.replace("src=\"assets/", "src=\"" + wbase).replace("url('assets/", "url('" + wbase).replace("poster=\"assets/", "poster=\"" + wbase)
+  if pv_alive() {
+    PV_WIN.eval_js("document.getElementById('pv').srcdoc = " + to_json(html))
+    return { "ok": true }
+  }
+  PV_WIN = gui.window("Vista previa - " + "\(a["title"])", int(a["w"]), int(a["h"]))
+  PV_WIN.add(pv_page(html))
+  PV_WIN.on_close(fn() {
+    gui.eval_js("window.__pv_closed && window.__pv_closed()")
+    true
+  })
+  PV_WIN.show()
+  { "ok": true }
+}
+
+fn pv_close() {
+  if pv_alive() { PV_WIN.close() }
+  { "ok": true }
+}
+
+# Abre una URL http(s) en el navegador predeterminado.
+fn open_url(url) {
+  let u = "\(url)"
+  if index_of(u, "http://") != 0 && index_of(u, "https://") != 0 { return { "ok": false, "error": "URL no válida" } }
+  for ch in ["&", "|", "^", "\"", "<", ">", "`", " "] {
+    if index_of(u, ch) >= 0 { return { "ok": false, "error": "URL con caracteres no permitidos" } }
+  }
+  if platform() == "win32" {
+    spawn(["cmd", "/c", "start", "", u])
+    return { "ok": true }
+  }
+  if platform() == "darwin" {
+    spawn(["open", u])
+    return { "ok": true }
+  }
+  spawn(["xdg-open", u])
+  { "ok": true }
+}
+
+# ── Operaciones de archivo del árbol: rename / copy / delete (solo dentro de workspace/) ──
+fn bad_name(s) {
+  for ch in ["&", "|", "^", "\"", "<", ">", "%", "`", "*", "?"] {
+    if index_of(s, ch) >= 0 { return true }
+  }
+  false
+}
+
+fn fs_op(a) {
+  let op = "\(a["op"])"
+  let r1 = safe_rel(a["from"])
+  if r1 == false { return { "ok": false, "error": "Ruta no válida" } }
+  if bad_name(r1) { return { "ok": false, "error": "Nombre con caracteres no permitidos" } }
+  let src = ws_path(r1)
+  let isdir = a["dir"] == true
+  let mut dst = ""
+  if op != "delete" {
+    let r2 = safe_rel(a["to"])
+    if r2 == false { return { "ok": false, "error": "Ruta de destino no válida" } }
+    if bad_name(r2) { return { "ok": false, "error": "Nombre con caracteres no permitidos" } }
+    dst = ws_path(r2)
+    if f_exists_q(dst) { return { "ok": false, "error": "Ya existe: \(r2)" } }
+    mkdir(path_dir(dst))
+  }
+  if platform() == "win32" {
+    let s1 = src.replace("/", "\\")
+    let d1 = dst.replace("/", "\\")
+    let mut line = ""
+    if op == "rename" { line = "move /Y \"" + s1 + "\" \"" + d1 + "\"" }
+    if op == "copy" {
+      line = "copy /Y \"" + s1 + "\" \"" + d1 + "\""
+      if isdir { line = "xcopy \"" + s1 + "\" \"" + d1 + "\" /E /I /Y /Q" }
+    }
+    if op == "delete" {
+      line = "del /F /Q \"" + s1 + "\""
+      if isdir { line = "rmdir /S /Q \"" + s1 + "\"" }
+    }
+    if line == "" { return { "ok": false, "error": "orden desconocida: \(op)" } }
+    let bat = temp_file("spk_fs_", ".bat")
+    f_write(bat, "@echo off\r\n" + line + "\r\n")
+    let p = spawn(hidden_cmd(bat))
+    p.wait()
+    return { "ok": true }
+  }
+  if op == "rename" { spawn(["mv", src, dst]).wait() }
+  if op == "copy" { spawn(["cp", "-r", src, dst]).wait() }
+  if op == "delete" { spawn(["rm", "-rf", src]).wait() }
+  { "ok": true }
+}
+
+# ── Importar una imagen al proyecto (assets/img) ──────────────────────────────
+# a = {dir}: carpeta destino relativa al workspace. Abre el diálogo nativo, copia el archivo y avisa a la página con window.__img_picked(ruta | {error} | null).
+fn img_reply(gui, v) {
+  gui.eval_js("window.__img_picked && window.__img_picked(" + to_json(v) + ")")
+}
+
+fn import_img(gui, a) {
+  let dir = safe_rel(a["dir"])
+  if dir == false { return { "ok": false, "error": "Ruta no válida" } }
+  gui.pick_file("Elegir imagen", fn(p) {
+    let src = "\(p)"
+    if p == nil || src == "" || src == "nil" {
+      img_reply(gui, nil)
+    } else {
+      let name = path_base(src)
+      if bad_name(name) {
+        img_reply(gui, { "error": "Nombre con caracteres no permitidos" })
+      } else {
+        let mut rel = dir + "/" + name
+        let mut n = 1
+        while f_exists_q(ws_path(rel)) && n < 500 {
+          rel = dir + "/" + "\(n)_" + name
+          n = n + 1
+        }
+        let dst = ws_path(rel)
+        mkdir(path_dir(dst))
+        if platform() == "win32" {
+          let bat = temp_file("spk_img_", ".bat")
+          f_write(bat, "@echo off\r\ncopy /Y \"" + src + "\" \"" + dst.replace("/", "\\") + "\"\r\n")
+          spawn(hidden_cmd(bat)).wait()
+        } else {
+          spawn(["cp", src, dst]).wait()
+        }
+        if f_exists_q(dst) { img_reply(gui, rel) } else { img_reply(gui, { "error": "No se pudo copiar la imagen" }) }
+      }
+    }
+    true
+  })
+  { "ok": true }
+}
+
+# Abrir una carpeta de proyecto EN SU SITIO: el selector nativo da la ruta real; desde entonces se lee y se escribe ahí.
+fn pick_dir(gui) {
+  gui.pick_folder("Abrir proyecto (carpeta)", fn(p) {
+    let src = "\(p)"
+    if p == nil || src == "" || src == "nil" {
+      gui.eval_js("window.__dir_picked && window.__dir_picked(null)")
+    } else {
+      let mut norm = src.replace("\\", "/")
+      let last = slice(norm, len(norm) - 1, len(norm))
+      if last == "/" { norm = slice(norm, 0, len(norm) - 1) }
+      let parent = path_dir(norm)
+      let name = path_base(norm)
+      set_root(parent, name)
+      gui.eval_js("window.__dir_picked && window.__dir_picked(" + to_json({ "root": parent, "project": name }) + ")")
+    }
+    true
+  })
+  { "ok": true }
+}
+
+# ── Despacho de las llamadas de la página ────────────────────────────────────
+
+fn dispatch(gui, cmd, a) {
+  if cmd == "files"   { return list_files() }
+  if cmd == "file"    { return read_one(a["name"]) }
+  if cmd == "save"    { return save_one(a["name"], a["content"]) }
+  if cmd == "new"     { return new_project(a["name"], a["type"]) }
+  if cmd == "run"     { return run_spork(a["args"]) }
+  if cmd == "runlog"  { return run_log(a) }
+  if cmd == "preview" { return preview(a["name"]) }
+  if cmd == "pv_show" { return pv_show(gui, a) }
+  if cmd == "pv_close" { return pv_close() }
+  if cmd == "stop"    { stop_run()
+    return { "ok": true } }
+  if cmd == "fsop"    { return fs_op(a) }
+  if cmd == "openurl" { return open_url(a["url"]) }
+  if cmd == "importimg" { return import_img(gui, a) }
+  if cmd == "pickdir" { return pick_dir(gui) }
+  if cmd == "setroot" {
+    set_root(a["root"], a["project"])
+    return { "ok": true }
+  }
+  { "ok": false, "error": "orden desconocida: \(cmd)" }
+}
+
+
+# Atiende una llamada de la página (d = {id, cmd, args}) y le devuelve el resultado.
+fn studio_handle(gui, d) {
+  let mut res = { "ok": false, "error": "fallo interno" }
+  try { res = dispatch(gui, d["cmd"], d["args"]) } catch { }
+  gui.eval_js("window.__studio_reply(\(to_json(d["id"])), \(to_json(res)))")
+}

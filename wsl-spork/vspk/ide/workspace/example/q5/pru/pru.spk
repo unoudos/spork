@@ -1,0 +1,49 @@
+# @title "Q5 Sketch"
+# @color "#000000"
+# @fullscreen true
+# @orientation "any"
+import "gui"
+import "q5"
+
+angle = 0.0
+
+def setup() {
+  createCanvas(windowWidth, windowHeight)
+  frameRate(60)
+}
+
+def draw() {
+  background(20, 20, 30, 40)
+  translate(width / 2, height / 2)
+  rotate(angle)
+
+  # ¡Mucho más limpio con el for en lugar de while!
+  for i in range(8) {
+    push()
+    rotate(i * PI / 4)
+    fill(200, 80, 255, 180)
+    noStroke()
+    ellipse(60, 0, 50, 25)
+    pop()
+  }
+
+  fill(255, 200, 0)
+  noStroke()
+  circle(0, 0, 40)
+
+  angle += 0.02
+}
+
+def mousePressed() {
+  background(0)
+}
+
+def keyPressed() {
+  if key == " " { angle = 0.0 }
+  if keyCode == UP_ARROW { frameRate(frameRate() + 10) }
+  if keyCode == DOWN_ARROW { frameRate(frameRate() - 10) }
+}
+
+def windowResized() {
+  resizeCanvas(windowWidth, windowHeight)
+}

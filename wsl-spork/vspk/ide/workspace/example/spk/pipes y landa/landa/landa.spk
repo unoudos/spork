@@ -1,0 +1,16 @@
+#@py
+# Lambdas y funciones de orden superior
+doble   = -> {x} { x * 2 }
+cuadrado = -> {x} { x ** 2 }
+sumar   = -> {a, b} { a + b }
+
+nums = range(1, 6)
+print(f"Original:  {join(nums, ', ')}")
+print(f"Dobles:    {join(map(nums, doble), ', ')}")
+print(f"Cuadrados: {join(map(nums, cuadrado), ', ')}")
+print(f"Suma total: {reduce(nums, sumar)}")
+
+# Composición
+compose = -> {f, g} { -> {x} { f(g(x)) } }
+dobleCuadrado = compose(doble, cuadrado)
+print(f"doble(cuadrado(3)) = {dobleCuadrado(3)}")

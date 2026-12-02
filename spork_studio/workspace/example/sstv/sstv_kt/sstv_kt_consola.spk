@@ -1,0 +1,45 @@
+#@kt
+import "./dsp"
+chk_modo = ""
+chk_sum = 0
+chk_rows = 0
+def ev_log(t) { }
+def ev_modo(m) { global chk_modo; chk_modo = m.nombre }
+def ev_aborta() { }
+def ev_fin() { }
+def ev_fila(y, px) {
+  global chk_sum, chk_rows
+  s = 0
+  i = 0
+  while i < px.length {
+    s += px[i] * ((i % 7) + 1)
+    i += 1
+  }
+  chk_sum += s
+  chk_rows += 1
+}
+def probar() {
+  global chk_sum, chk_rows, chk_modo
+  sigs = []
+  t_enc0 = Date.now()
+  for nombre in ["Robot 36", "Martin M2", "PD 50", "Scottie S2"] {
+    m = nil
+    for c in MODOS { m = c if c.nombre == nombre }
+    sigs.push(sstv_codifica(m, imagen_sintetica(m.w, m.h), 48000))
+  }
+  puts "codificar: #{Date.now() - t_enc0} ms"
+  t_dec0 = Date.now()
+  for sig in sigs {
+    chk_sum = 0
+    chk_rows = 0
+    dec_init(48000)
+    i = 0
+    while i < sig.length {
+      dec_process(sig.slice(i, Math.min(sig.length, i + 4096)))
+      i += 4096
+    }
+    puts "#{chk_modo} filas=#{chk_rows} suma=#{chk_sum}"
+  }
+  puts "decodificar: #{Date.now() - t_dec0} ms"
+}
+probar()

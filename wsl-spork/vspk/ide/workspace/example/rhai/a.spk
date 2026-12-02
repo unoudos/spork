@@ -1,0 +1,10 @@
+fn calcular_bonificacion(nivel, base) {
+    if nivel > 10 {
+        base * 1.5
+    } else {
+        base * 1.1
+    }
+}
+
+let puntos = calcular_bonificacion(12, 100);
+print("Puntos totales: #{puntos}");

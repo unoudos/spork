@@ -1,0 +1,23 @@
+# @title "Ajedrez — granos por escaque"
+#@bun
+wasm "ajedrez.wasm" {
+  def granos_en_escaque(escaque: int): str
+}
+
+app "Ajedrez" {
+  page Home "/" {
+    html {
+      <style>
+        #salida { width: fit-content; margin: 0 auto; text-align: left; font-family: monospace; }
+      </style>
+      <pre id="salida"></pre>
+    }
+    on_wasm_ready {
+      let texto = "";
+      for (let i = 1; i <= 64; i++) {
+        texto += `Escaque ${i}: ${granos_en_escaque(i)} granos\n`;
+      }
+      document.getElementById("salida").textContent = texto;
+    }
+  }
+}

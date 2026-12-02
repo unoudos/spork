@@ -1,0 +1,29 @@
+# @title "Cámara Debug"
+import "gui"
+import "capacitor.camera"
+
+app "Debug" {
+  page Home "/" {
+    state {
+      foto = ""
+      status = "Pulsa para tomar foto"
+    }
+    text status
+    button "Tomar foto" {
+      bgColor:"#6200ee"
+      onClick: -> {
+        status = "Abriendo..."
+        try {
+          resultado = await capacitor.camera.takePhoto({ quality: 90 })
+          foto = resultado.webPath
+          status = "OK: " + foto
+        } except Error e {
+          status = "ERROR CODE: " + e.code + " | MSG: " + e.message
+        }
+      }
+    }
+    if foto != "" {
+      img { src: foto } { style:"width:100%" }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6200ee">
+<title>Polymarket Risk-Reward Scanner</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6200ee;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<div class="sz-col"><h1 class="sz-h1">Polymarket Scanner</h1><p class="sz-p">Top oportunidades por ratio ganancia/riesgo.</p><div class="sz-contents" data-spork-if="cargando"><p class="sz-p">Cargando mercados...</p></div><div class="sz-contents" data-spork-if="(error !== &quot;&quot;)"><p class="sz-p"><span data-spork-text="`Error: ${error}`"></span></p></div><div class="sz-contents" data-spork-if="(ultima_act !== &quot;&quot;)"><p class="sz-p"><span data-spork-text="`${ultima_act}`"></span></p></div><div id="__for1" class="sz-contents" data-spork-for-src="oportunidades" data-spork-for-var="op"></div><template data-spork-for-template="__for1"><div><h3 class="sz-h3"><span data-spork-text="`${op.title}`"></span></h3><p class="sz-p"><span data-spork-text="`${op.ticker}`"></span></p><div class="sz-row"><div><p class="sz-p"><span data-spork-text="`Comprar ${op.lado}`"></span></p><p class="sz-p"><span data-spork-text="`Precio: ${op.precio}c`"></span></p></div><div><p class="sz-p"><span data-spork-text="`Ganancia: +${op.ganancia}c`"></span></p><p class="sz-p"><span data-spork-text="`Ratio: ${op.ratio}x`"></span></p></div><div><p class="sz-p"><span data-spork-text="`Inef: ${op.ineficiencia}c`"></span></p><p class="sz-p"><span data-spork-text="`Vol: $${op.vol}`"></span></p></div></div></div></template><button class="sz-btn sz-btn-filled" data-spork-on="click:__h14($event)" style="">Actualizar</button></div>
+
+
+</div></div>
+<script>window.__bunPort = 56641;
+(() => {
+  let ws, id = 0; const P = {}, Q = [];
+  const open = () => { if (ws && ws.readyState < 2) return;
+    ws = new WebSocket('ws://127.0.0.1:' + window.__bunPort);
+    ws.onopen = () => Q.splice(0).forEach(m => ws.send(m));
+    ws.onmessage = e => { const m = JSON.parse(e.data); if (m.ev) { (window.__bkEv || []).forEach(f => f(m)); return; } const p = P[m.id]; if (!p) return; delete P[m.id]; m.error ? p.rej(new Error(m.error)) : p.res(m.result); };
+    ws.onclose = () => { ws = null; }; };
+  window.$backend = new Proxy({}, { get: (_, fn) => (...a) => new Promise((res, rej) => {
+    const i = ++id; P[i] = { res, rej }; const m = JSON.stringify({ id: i, fn, args: a });
+    open(); ws.readyState === 1 ? ws.send(m) : Q.push(m); }) });
+})();</script>
+<script src="assets/spork.min.js"></script>
+<script>
+window.__state = {};
+Object.defineProperty(window, "cargando", { configurable: true, enumerable: true, get: () => __state["cargando"], set: v => { Spork.set("cargando", v); } });
+Object.defineProperty(window, "error", { configurable: true, enumerable: true, get: () => __state["error"], set: v => { Spork.set("error", v); } });
+Object.defineProperty(window, "oportunidades", { configurable: true, enumerable: true, get: () => __state["oportunidades"], set: v => { Spork.set("oportunidades", v); } });
+Object.defineProperty(window, "ultima_act", { configurable: true, enumerable: true, get: () => __state["ultima_act"], set: v => { Spork.set("ultima_act", v); } });
+
+
+function __h14(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { cargando = true; oportunidades = []; ultima_act = ""; error = ""; __runLoadServer_home(); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+
+Spork.init({ "cargando": (true) });
+Spork.init({ "error": ("") });
+Spork.init({ "oportunidades": ([]) });
+Spork.init({ "ultima_act": ("") });
+
+
+
+
+(async () => { try { const __r = await $backend.spk_load_0(); Object.assign(globalThis, __r); } catch (e) { console.error('[load_server]', e); } finally { Spork.refresh(); } })();
+</script>
+</body>
+</html>

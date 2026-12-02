@@ -1,0 +1,22 @@
+# @title "Mi App"
+# @windowW 390
+# @windowH 350
+
+import "web"
+import "gui"
+import "capacitor.camera"
+import "capacitor.haptics"
+
+app "Mi App" {
+  page Home "/" {
+    state {
+      foto = ""
+      status = "Pulsa el botón para tomar una foto"
+    }
+
+    col { 
+      h2 "Cámara" {  }
+      text status
+    }
+  }
+}

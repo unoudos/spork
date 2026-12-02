@@ -1,0 +1,91 @@
+import "plot"
+
+# ── 1. boxplot ────────────────────────────────────────────────────────
+datos_box = [
+    [2, 5, 7, 8, 9, 10, 12, 15, 3, 6],
+    [1, 4, 6, 7, 8, 9, 11, 14, 2, 20],
+    [5, 6, 7, 8, 9, 10, 11, 12, 13, 8]
+]
+plt.boxplot(datos_box, labels=["Grupo A", "Grupo B", "Grupo C"])
+plt.title("Boxplot — tres grupos")
+plt.ylabel("Valor")
+plt.show()
+
+# ── 2. violinplot ─────────────────────────────────────────────────────
+datos_violin = [
+    [3, 4, 4, 5, 5, 5, 6, 6, 7, 8, 9],
+    [1, 2, 5, 5, 6, 7, 7, 8, 9, 10, 12],
+    [4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 8]
+]
+plt.violinplot(datos_violin, labels=["A", "B", "C"])
+plt.title("Violinplot — distribuciones")
+plt.show()
+
+# ── 3. stackplot ──────────────────────────────────────────────────────
+meses = [1, 2, 3, 4, 5, 6]
+ventas_a = [10, 15, 12, 18, 20, 17]
+ventas_b = [8, 10, 14, 12, 15, 18]
+ventas_c = [5, 7, 9, 8, 10, 12]
+plt.stackplot(meses, ventas_a, ventas_b, ventas_c, labels=["A", "B", "C"])
+plt.title("Stackplot — ventas acumuladas")
+plt.xlabel("Mes")
+plt.ylabel("Ventas")
+plt.legend()
+plt.show()
+
+# ── 4. twinx — doble eje Y ────────────────────────────────────────────
+xs = [1, 2, 3, 4, 5, 6]
+temp = [22, 24, 27, 25, 23, 21]
+lluvia = [5, 12, 3, 18, 8, 2]
+plt.plot(xs, temp, color="red", label="Temperatura °C")
+plt.twinx()
+plt.bar(xs, lluvia, color="blue", label="Lluvia mm", alpha=0.4)
+plt.title("Temperatura y lluvia")
+plt.legend()
+plt.show()
+
+# ── 5. contourf ───────────────────────────────────────────────────────
+Z = []
+for i in range(20) {
+    fila = []
+    for j in range(20) {
+        x = (j - 10) * 0.3
+        y = (i - 10) * 0.3
+        fila.append(sin(x) * cos(y))
+    }
+    Z.append(fila)
+}
+plt.contourf(Z, levels=12, cmap="spectral")
+plt.title("Contourf — sin(x)*cos(y)")
+plt.show()
+
+# ── 6. quiver — campo de vectores ─────────────────────────────────────
+X = []
+Y = []
+U = []
+V = []
+for i in range(8) {
+    for j in range(8) {
+        x = (j - 4) * 0.5
+        y = (i - 4) * 0.5
+        X.append(x)
+        Y.append(y)
+        U.append(-y)
+        V.append(x)
+    }
+}
+plt.quiver(X, Y, U, V, color="purple", scale=1.5)
+plt.title("Quiver — campo rotacional")
+plt.show()
+
+# ── 7. escala logarítmica ─────────────────────────────────────────────
+xs_log = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]
+ys_log = [1, 4, 25, 100, 400, 2500, 10000, 40000, 250000, 1000000]
+plt.plot(xs_log, ys_log, color="green", marker="o")
+plt.xscale("log")
+plt.yscale("log")
+plt.title("Escala log-log")
+plt.xlabel("X (log)")
+plt.ylabel("Y (log)")
+plt.grid(True)
+plt.show()

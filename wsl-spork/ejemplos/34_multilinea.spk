@@ -1,0 +1,6 @@
+# ❌ Error de sintaxis ("Se esperaba el nombre del parámetro")
+def suma(a,
+         b) { return a + b }
+
+# ✅ En una sola línea
+def suma(a, b) { return a + b }

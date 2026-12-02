@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Mario SporkZero</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none}</style>
+</head>
+<body tabindex="-1" autofocus>
+<script>
+(function(){var _dpr=Math.min(window.devicePixelRatio||1,/Mobi|Android/i.test(navigator.userAgent)?1:2);Object.defineProperty(window,'devicePixelRatio',{get:function(){return _dpr;},configurable:true});
+var _o=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(t==='2d')o=Object.assign({alpha:false,desynchronized:true},o||{});return _o.call(this,t,o);};
+function g(){try{window.focus();document.body.focus();var c=document.querySelector('canvas');if(c){c.setAttribute('tabindex','-1');c.focus();}}catch(e){}}
+g();[50,150,300,600].forEach(function(ms){setTimeout(g,ms);});window.addEventListener('load',g);document.addEventListener('mousedown',g);document.addEventListener('click',g);})();
+</script>
+<script>
+(function(){var box=null,seen={};function show(m){if(seen[m]||Object.keys(seen).length>4)return;seen[m]=1;
+if(!box){box=document.createElement('pre');box.title='clic para cerrar';box.style.cssText='position:fixed;left:0;right:0;top:0;max-height:45%;overflow:auto;margin:0;padding:8px 12px;z-index:99999;background:rgba(120,0,0,.93);color:#fff;font:13px/1.4 Consolas,monospace;white-space:pre-wrap;cursor:pointer';box.onclick=function(){box.remove();box=null;seen={};};document.body.appendChild(box);}
+box.textContent+=(box.textContent?'\n':'')+'⚠ '+m;}
+window.addEventListener('error',function(e){show((e.message||'error')+(e.lineno?'  (línea JS '+e.lineno+')':''));});
+window.addEventListener('unhandledrejection',function(e){show('promesa rechazada: '+((e.reason&&e.reason.message)||e.reason));});})();
+</script>
+<script src="assets/SporkZero.runtime.js"></script>
+<script>
+const _SZ = new SporkZero({ w:840, h:480, bg:[107, 140, 255], title:"Mario SporkZero", fps:30 });
+
+var PI = Math.PI;
+function random(a, b) { return a === undefined ? Math.random() : Math.random() * (b - a) + a; }
+function sin(n){return Math.sin(n)} function cos(n){return Math.cos(n)} function tan(n){return Math.tan(n)} function sqrt(n){return Math.sqrt(n)} function abs(n){return Math.abs(n)} function floor(n){return Math.floor(n)} function ceil(n){return Math.ceil(n)} function round(n){return Math.round(n)} function pow(a,b){return Math.pow(a,b)} function atan2(y,x){return Math.atan2(y,x)} function min(a,b){return Math.min(a,b)} function max(a,b){return Math.max(a,b)} function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+for (const [k, f] of [['add', function(x) { this.push(x); return this; }], ['remove', function(x) { const i = this.indexOf(x); if (i >= 0) this.splice(i, 1); return this; }]]) if (!Array.prototype[k]) Object.defineProperty(Array.prototype, k, { value: f, writable: true, configurable: true });
+function Actor(o) { return _SZ.Actor(o); } function Spritesheet(o) { return _SZ.Spritesheet(o); } const text = (s, o) => _SZ.text(s, o);
+const fill_rect = (x,y,w,h,o) => _SZ.fill_rect(x,y,w,h,o), fill_circle = (x,y,r,o) => _SZ.fill_circle(x,y,r,o), stroke_circle = (x,y,r,o) => _SZ.stroke_circle(x,y,r,o);
+const fill_poly = (xs,ys,o) => _SZ.fill_poly(xs,ys,o), stroke_poly = (xs,ys,o) => _SZ.stroke_poly(xs,ys,o), stroke_rect = (x,y,w,h,o) => _SZ.stroke_rect(x,y,w,h,o);
+const draw_line = (x1,y1,x2,y2,o) => _SZ.draw_line(x1,y1,x2,y2,o), fill_ellipse = (x,y,rx,ry,o) => _SZ.fill_ellipse(x,y,rx,ry,o), stroke_ellipse = (x,y,rx,ry,o) => _SZ.stroke_ellipse(x,y,rx,ry,o);
+const spawn = (a,o) => _SZ.spawn(a,o), kill = a => _SZ.kill(a), watch_collide = (a,b) => _SZ.watch_collide(a,b), on = (ev,fn) => _SZ.on(ev,fn), camera = (dx,dy,fn) => _SZ.camera(dx,dy,fn);
+function chocan(a,b) { return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y; }
+const keyboard = _SZ.keyboard, _zkeys = _SZ.keys, clock = _SZ.clock;
+window._spkAudioInit = window._spkAudioInit || function() { var AC = window.AudioContext || window.webkitAudioContext; return AC ? new AC() : null; };
+if (!_SZ.mouse) _SZ.mouse = { x:0, y:0, left:false, left_pressed:false, left_released:false, right:false, right_pressed:false, right_released:false };
+const mouse = _SZ.mouse;
+function transform() { var a = [].slice.call(arguments), fn = a.pop(); return _SZ.transform(a[0], a[1], a[2], a[3], fn); }
+const push_transform = (x,y,a,s) => _SZ.push_transform(x,y,a,s), pop_transform = () => _SZ.pop_transform(), draw_image = (img,x,y,o) => _SZ.draw_image(img,x,y,o);
+var _zaud = null, _zmute = false;
+function _zctx() { if (!_zaud) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; _zaud = new AC(); } if (_zaud.state === 'suspended') _zaud.resume(); return _zaud; }
+['keydown','mousedown','touchstart'].forEach(function(ev) { window.addEventListener(ev, function() { _zctx(); }, { passive: true }); });
+function sound_mute(m) { _zmute = m === undefined ? !_zmute : !!m; return _zmute; }
+function beep(freq, dur, type, vol, slide) {
+  var c = _zctx(); if (!c || _zmute) return;
+  freq = freq || 440; dur = dur || 0.1; vol = vol === undefined ? 0.2 : vol;
+  var t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+  o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol, f0, f1) {
+  var c = _zctx(); if (!c || _zmute) return;
+  dur = dur || 0.2; vol = vol === undefined ? 0.3 : vol; f0 = f0 || 1200; f1 = f1 || 60;
+  var n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+  for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  var t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+}
+function en_pantalla(ox, ow) {
+  return ox + ow + MARGEN > scroll_x && ox - MARGEN < scroll_x + WIDTH;
+}
+
+function cerca_del_jugador(ox) {
+  return Math.abs(ox - player.x) < WIDTH + MARGEN;
+}
+
+function chocan(x1, y1, w1, h1, x2, y2, w2, h2) {
+  return x1 < x2 + w2 && x1 + w1 > x2 && y1 < y2 + h2 && y1 + h1 > y2;
+}
+
+function reiniciar() {
+  let e;
+  player.x = 100.0;
+  player.y = 150.0;
+  mario_vx = 0.0;
+  mario_vy = 0.0;
+  scroll_x = 0.0;
+  puntuacion = 0;
+  juego_terminado = false;
+  for (e of enemigos) {
+    e.vivo = true;
+    e.vx = (-90.0);
+    if (e.x < 600) {
+      e.x = 480.0;
+    } else {
+      e.x = 850.0;
+    }
+  }
+}
+
+function update(dt) {
+  let b, e;
+  if (juego_terminado) {
+    if (keyboard.enter) {
+      reiniciar();
+    }
+    return;
+  }
+  mario_vx = 0.0;
+  if (keyboard.left) {
+    mario_vx = -mario_velocidad;
+  }
+  if (keyboard.right) {
+    mario_vx = mario_velocidad;
+  }
+  mario_vy += gravedad * dt;
+  player.x = (player.x + mario_vx * dt);
+  for (b of mapa) {
+    if (en_pantalla(b.x, b.w)) {
+      if (chocan(player.x, player.y, player.w, player.h, b.x, b.y, b.w, b.h)) {
+        if (mario_vx > 0) {
+          player.x = (b.x - player.w);
+        }
+        if (mario_vx < 0) {
+          player.x = (b.x + b.w);
+        }
+      }
+    }
+  }
+  player.y = (player.y + mario_vy * dt);
+  en_suelo = false;
+  for (b of mapa) {
+    if (en_pantalla(b.x, b.w)) {
+      if (chocan(player.x, player.y, player.w, player.h, b.x, b.y, b.w, b.h)) {
+        if (mario_vy > 0) {
+          player.y = (b.y - player.h);
+          mario_vy = 0.0;
+          en_suelo = true;
+        } else if (mario_vy < 0) {
+          player.y = (b.y + b.h);
+          mario_vy = 0.0;
+        }
+      }
+    }
+  }
+  if (player.x < 0) {
+    player.x = 0;
+  }
+  if (player.y > HEIGHT) {
+    juego_terminado = true;
+  }
+  scroll_x = player.x - WIDTH / 3;
+  if (scroll_x < 0) {
+    scroll_x = 0;
+  }
+  for (e of enemigos) {
+    if (e.vivo) {
+      if (cerca_del_jugador(e.x)) {
+        e.x = (e.x + e.vx * dt);
+        for (b of mapa) {
+          if (b.tipo === 3 && en_pantalla(b.x, b.w)) {
+            if (chocan(e.x, e.y, e.w, e.h, b.x, b.y, b.w, b.h)) {
+              e.vx = (e.vx * (-1));
+              e.x = (e.x + e.vx * dt);
+            }
+          }
+        }
+      }
+      if (chocan(player.x, player.y, player.w, player.h, e.x, e.y, e.w, e.h)) {
+        if (mario_vy > 30 && player.y + player.h - mario_vy * dt <= e.y + 8) {
+          e.vivo = false;
+          mario_vy = -400.0;
+          puntuacion += 100;
+        } else {
+          juego_terminado = true;
+        }
+      }
+    }
+  }
+}
+
+function dibujar_mundo() {
+  let b, e;
+  for (b of mapa) {
+    if (en_pantalla(b.x, b.w)) {
+      if (b.tipo === 1) {
+        fill_rect(b.x, b.y, b.w, b.h, { color: "#c84c0c" });
+      }
+      if (b.tipo === 2) {
+        fill_rect(b.x, b.y, b.w, b.h, { color: "#fc9838" });
+        text("?", { x: (b.x + 15), y: (b.y + 8), size: 14, color: "#fff", align: "center" });
+      }
+      if (b.tipo === 3) {
+        fill_rect(b.x, b.y, b.w, b.h, { color: "#00a800" });
+      }
+    }
+  }
+  for (e of enemigos) {
+    if (e.vivo && en_pantalla(e.x, e.w)) {
+      fill_rect(e.x, e.y, e.w, e.h, { color: "#a42800" });
+    }
+  }
+  fill_rect(player.x, player.y, player.w, player.h, { color: "#ff0000" });
+  fill_rect(player.x + 6, player.y + 6, 4, 6, { color: "#fff" });
+  return fill_rect(player.x + 14, player.y + 6, 4, 6, { color: "#fff" });
+}
+
+function draw() {
+  if (juego_terminado) {
+    text("GAME OVER", { x: (WIDTH / 2), y: (HEIGHT / 2 - 40), size: 32, color: "#fff", align: "center" });
+    text("ENTER para reiniciar", { x: (WIDTH / 2), y: (HEIGHT / 2 + 10), size: 16, color: "#fff", align: "center" });
+    return;
+  }
+  camera(-scroll_x, 0, () => dibujar_mundo());
+  return text("MARIO: " + puntuacion, { x: 20, y: 14, size: 16, color: "#fff" });
+}
+
+function on_key_down(key) {
+  if (key === _zkeys.UP || key === _zkeys.SPACE) {
+    if (en_suelo) {
+      mario_vy = mario_fuerza_salto;
+      en_suelo = false;
+    }
+  }
+}
+
+var WIDTH = 840;
+var HEIGHT = 480;
+const TARGET_FPS = 30;
+const TITLE = "Mario SporkZero";
+const BG = [107, 140, 255];
+var mario_velocidad = 270.0;
+var mario_fuerza_salto = -660.0;
+var gravedad = 1800.0;
+const mario_x = 100.0;
+const mario_y = 150.0;
+var mario_vx = 0.0;
+var mario_vy = 0.0;
+var en_suelo = false;
+var scroll_x = 0.0;
+var puntuacion = 0;
+var juego_terminado = false;
+var mapa = [{ x: 0, y: 320, w: 1200, h: 40, tipo: 1 }, { x: 200, y: 220, w: 30, h: 30, tipo: 2 }, { x: 230, y: 220, w: 30, h: 30, tipo: 1 }, { x: 260, y: 220, w: 30, h: 30, tipo: 2 }, { x: 400, y: 260, w: 50, h: 60, tipo: 3 }, { x: 550, y: 140, w: 90, h: 30, tipo: 1 }, { x: 750, y: 240, w: 50, h: 80, tipo: 3 }];
+var enemigos = [{ x: 480.0, y: 296.0, w: 24, h: 24, vx: (-90.0), vivo: true }, { x: 850.0, y: 296.0, w: 24, h: 24, vx: (-90.0), vivo: true }];
+var player = { x: mario_x, y: mario_y, w: 25, h: 35, color: "#ff0000" };
+var MARGEN = 60;
+
+_SZ.on("update", update);
+_SZ.on("draw", draw);
+_SZ.on("key_down", on_key_down);
+_SZ.start();
+</script>
+</body>
+</html>

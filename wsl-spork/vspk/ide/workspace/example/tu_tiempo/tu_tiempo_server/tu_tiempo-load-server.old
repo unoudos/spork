@@ -1,0 +1,76 @@
+# @title "Pronóstico del Tiempo - Málaga"
+# @color "#B3E5FC"
+# @fcolor "#fff"
+
+# --- Spork puro: el fetch corre en el servidor (load_server{}) para evitar
+# --- CORS, igual que haría un backend en PHP. Sin bun{}/deno{} con JS crudo:
+# --- todo está escrito en sintaxis Spork normal, el compilador lo transpila
+# --- a TS y lo ejecuta en Bun. ---
+app "Málaga Clima" {
+  page Home "/" {
+    state {
+      ciudad     = ""
+      fecha      = ""
+      temp       = ""
+      pronostico = ""
+      max_temp   = ""
+      min_temp   = ""
+      humedad    = ""
+      viento     = ""
+      dviento    = ""
+      img_dia    = ""
+      img_hora   = ""
+      img_luna   = ""
+    }
+
+    # --- Carga de datos: corre en el servidor (Bun), no en el navegador ---
+    load_server {
+      try {
+        xml = await http_get("https://xml.tutiempo.net/xml/3589.xml")
+
+        localidad = xml_section(xml, "localidad")
+        dia       = xml_section(xml, "dia")
+        hora      = xml_section(xml, "hora")
+
+        ciudad     = xml_tag(localidad, "nombre")
+        fecha      = xml_tag(dia,  "fecha_larga")
+        temp       = xml_tag(hora, "temperatura")
+        pronostico = xml_tag(dia,  "texto")
+        max_temp   = xml_tag(dia,  "temp_maxima")
+        min_temp   = xml_tag(dia,  "temp_minima")
+        humedad    = xml_tag(hora, "humedad")
+        viento     = xml_tag(hora, "viento")
+        dviento    = xml_tag(hora, "dir_viento")
+
+        img_dia    = replace(xml_tag(dia,  "icono"), "http://", "https://")
+        img_hora   = replace(xml_tag(hora, "icono"), "http://", "https://")
+        img_luna   = replace(xml_tag(dia,  "ico_fase_luna"), "http://", "https://")
+      } except e {
+        print("Error al cargar los datos del clima:", e)
+      }
+    }
+
+    # --- Capa visual ---
+    h1 "Visual Spork ⚡"
+    h1 (ciudad)
+    
+    html {
+      <div class="text-center flex flex-col items-center gap-2 p-4 font-sans text-black">
+        }
+
+        h2 text fecha
+
+        text "Temperatura actual: #{temp}°C"
+        text "#{pronostico}"
+        text "#{max_temp}°C #{min_temp}°C"
+        text "💧 Humedad: #{humedad}%"
+        text "💨 Viento: #{viento} km/h - #{dviento}"
+
+        row {
+             img { src: "#{img_dia}" },
+             img { src: "#{img_hora}" },
+             img { src: "#{img_luna}" }
+            }  
+    }
+  }
+}

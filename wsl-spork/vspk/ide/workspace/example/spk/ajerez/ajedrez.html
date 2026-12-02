@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>ajedrez</title>
+<link rel="icon" type="image/x-icon" href="data:image/x-icon;base64,AAABAAQAEBAAAAAAIAC/AAAARgAAACAgAAAAACAALwEAAAUBAAAwMAAAAAAgAK4BAAA0AgAAAAAAAAAAIABFCQAA4gMAAIlQTkcNChoKAAAADUlIRFIAAAAQAAAAEAgGAAAAH/P/YQAAAIZJREFUeJyVk9ENgDAIRAtxDtzFwd1FFqlfmAbvSntfTQvcA1EakJl1dO/uku90Jfm5nb4dlWsk57ig+REgnZfRN91xRyTKkldkZp22EO4z/NaGIVaFWDFIgHpnJJBgDJ4NkhLk5OlnROu5KncXjQMLYu7lJla9h74hRsVxsZB7poXoO7/zC4HBQVpKOXaHAAAAAElFTkSuQmCCiVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAA9klEQVR4nM1X2xGEIAxExjq4Xq5we5FGvC8cxJBkEwZuf4XsI0E0hMXY0A0ppYt7nnOGaqoXS8TnkcPnm2Ahu5dY2icJiSPIzyOba3QFoM7r+JFapACEnHOvqfkSYO25VUSUFnDQuuc42CHUguu/hFvADPcU15AEPIghzHVfUDjdCXj6bxIwwn0N8S6QQAlCUoES0LhHWwIlQBX3tsQ1hC25ZSD/4z2AfkZRQN0XTnMCo47jLcCTgtX9Q8As8hYPASNmQULL8UpAI6L03xN9V4BWBIpeze4MSCIQ91wtdgipjejxk4yId0EpUH+0aNxr27j853Q5fhi9ekK4C4SPAAAAAElFTkSuQmCCiVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAABdUlEQVR4nO1aS7LCMAwTDOfouwsH5y70IrB4U6aEJrEjOYFOtWTAlmQ7ph/gwFiclMGmaXpYvjfPsywvHchKGgDutxl/1+ntM1bMpfWHHuLAP/lSnFYhbgFe4t64XiHnliReLO6n7aPIYRYQ5TybyySAIZ/rfVXOqoCezrfkLgpgybe67+GQFaB23jLAOZS4bApQkFe4v0aOk+sY/UZ8CPhG9xdscdtXBaLcZwY4RcpxXxVgEdX7JbwEjNy4Xqy5yiowwn2gwwwoB3gLEgGj3AeIS0orauLYCtEVYNxXtBddgRqJ6PYKHeISedVwH5u4Bcqj9SVAebuvBAX5NdewCvTaDV1bKGIrvwmIbCMV+ZRjSAV6/rX4EBBRhSj3gb3uAaYKaftEug8UKqBopWjyQKWFei03hkN1BlpFqDduDqYhtorwPIlR5TSfQj3byZPLdYxaArPue41yX5EtCdL7SOz27faYNU24FtLiPtuaP/+qwYHReAIJXrBiZFOlOAAAAABJRU5ErkJggolQTkcNChoKAAAADUlIRFIAAAEAAAABAAgGAAAAXHKoZgAACQxJREFUeJzt3GtyI7cOBlAmNevw3UsWnr3EG0l+pHSj0ciWupsPgDhnAS6FBD6Aij2tAQAAAAAAAAAAAAAAmfy2+gPQ38fHx98jfu7n56d62YwLTWhUg18lIPJxYcFFbfZ3CYXYXE4w2Rv+FYEQi8tYbPeGf0UgrOXwF6je9F8RBvM58Ek0/THCYA6HPJCm70MYjONgB6jc+H/9+dn+98fHkJ8tCPr7sfoD7KJy09/89efn0J9/f8bCoA8BcJHG/9mo6f/odu6C4BoBcJLG/9no6f8VQXCNADhI48ckCM4RAG/S+F9bNf2fEQTHCIAXNP77Zr3/3yEI3iMAvqDx3xNp+j8jCL73++oPEJHm3487fc4GcEeRHBN9+j+yDfxKADSN30Ok9/8rguA/5Z8Amv+cbNP/GXdfeANw+eft0Pw31beBkhuA5udR1ZooFwBVL7qXZ9M/0/v/OxVro8wToOLlcly1J0GJDUDz97HT2/+VKjWzfQBUuUj6q1A72645FS5vpq+m/y7v/1d2fRJsuQFofnrbtaa2C4BdL2qlSm//7+xYW1sFwI4XRCy71dg2AbDbxUTx3fSv8v5/tFOtbREAO11IJFb/r+1Sc+kDYJeLIJ8dai91AOxwAVGZ/u/JXoNpAyD7wWdX9f3/TOZaTBkAmQ88A9P/uKw1mS4Ash40+8tYm6kCIOMBZ2P6X5OtRtMEQLaD3Zn3//cy1WqKAMh0oJmZ/v1kqdnwAZDlIOFRhtoNHQAZDnAXpv8Y0Ws4bABEP7idHGl+7//jItdy2AAAxgsZAJETczdW/zmi1nS4AIh6UHBVxNoOFQARD2hnR6e/9/910Wo8VAAAc4UJgGjJuDtv/3Ui1XqIAIh0IDBDlJpfHgBRDqKSM9Pf+7+/CLW/PACAdZYGQIQErMbbP5bVPbAsAFb/h1ek+WNa2QueALzk/b+vJQFg+s9n+se2qidsAFDY9AAw/ecz/XNY0RtTA0Dz5+P9P9fsHvEE2Jzpz3emBYDpD++Z2Ss2gI1dnf7W//1NCQDTH46Z1TM2gE15+/OO4QFg+s+n+fcwo3dsADzl/V/D0AAw/ecz/fcyuodsAFDYsAAw/ecz/fc0spdsAPzC+7+OIQFg+s9n+u9tVE/ZAKAwAbAB05+zugeA9X+u3s3v/R/XiN6yAUBhXQPA9J/L6l9P7x6zAUBhAiCpEdPf+7+ebgFg/Yc5evaaDSAhb396EQBQWJcAsP7PM2r6e//n0qvnbABQmABIxNuf3i4HgPV/Ds3Pox69ZwPA+78wAZCA6c8oAgAKuxQA3v/jmf5852oP2gCK8/6vTQAEZvozmgCAwk4HgPf/WKY/77rSizaAwrz/EQABmf7MIgCC0fzMJACgsFMB4AvAMWZOf+//vZztSRsAFCYAgvD2ZwUBAIUJgABmT3/vf24EABQmABbz9mclAQCFHQ4AvwPQz4rp7/2/rzO9aQNYxOpPBAIAChMAC5j+RCEACvH+59GP1R+gmpXTP9vmIbDGswEQkuafQwBMlG0Csz8BQDim/zwCYBLTn4gEAKGY/nMJgAlM//do/vn8b8AJshW2wKrDBsBPVjV/tpDchQCAwgQAy5n+6wgA/s+/T1CPAIDCBADLmP7rCQBaa/5p8qoEABQmAJjO9I/jcAB8fn7+NuKDsI7f/NvDmd60ATCV6R+LAGAazR+PACjO+l+bAGAK0z8mAQCFCYDCZq3/pn9cAoChNH9spwLA7wJALGd70gZQ1Iz13/SPTwBAYQKAIUz/HARAQaPXf82fx+kA8EUgxHClF20AdGX65yIAihm5/mv+fAQAFHYpAHwPwI3pv8bVHrQBFOJPf3kkALjM9M9LAHCJ5s/tcgD4HiAH6/9+evSeDYDTTP/8BAAU1iUAPANiG7H+m/5r9eo5GwCHaf59CAAorFsAeAbE1Hv9N/3X69lrNgAoTADwNtN/P10DwDMglp7rv+aPoXeP2QCgsO4BYAvYj+kfw4jesgFsqtf6r/n3JgCgsCEB4BmwB9M/jlE9ZQPYkD/95V3DAsAWkJvpH8fIXrIB8AvNX8fQALAFzGf938voHrIB8BPTv5bhAWALgHNm9I4NYCNX13/Tv54pAWALiE/zxzKrZ2wAm/DlH2dMCwBbQFymfywze8UGAIVNDQBbwBhX1n/TP5bZPTJ9AxACcWj+WFb0hicAFLYkAGwB/Zxd/03/WFb1hA2gIM3PzbIAsAXAv1b2wtINQAhcc2b9N/1jWd0DngBQ2PIAWJ2AlZj+sUSo/eUB0FqMg8jm6Pqv+WOJUvMhAqC1OAcCo0Wq9TABwDimP18JFQCRkjEyf/qbV7QaDxUArcU7oOxM/zgi1na4AGgt5kFlpPnjiFrTIQOAr1n/6SlsAERNzCxM/zgi13LYAGgt9sHBO6LXcOgAaC3+Ac707vpv+seQoXbDB0BrOQ4yCs0fQ5aaTREAreU5UMhUq2kCoLVcB9vbO+u/6b9ethpNFQCt5TvgWTT/ehlrM10AtJbzoNlb1ppMGQCt5T3wM16t/6b/WplrMW0AtJb74NlD9hpMHQCt5b+Aq0z/dXaovfQB0NoeF/GV79Z/zb/OLjW3RQC0ts+FEN9OtbZNALS218W8YvqvsVuNbRUAre11Qf70N5adautmuwBobc+Lumf6z7drTf1Y/QFGuV3Yx8fH36s/S0+af65dG/9myw3gXtYLtP6vl7V2jtg+AFrb5yJN/3l2qZlXtn0CPNr1SUBfVRr/psQGcC/DBT9b/03/8TLURm/lAqC1fBet+cfLVhO9lHkCPPIkoLW6jX9TcgO4F60AHtd/03+caHe/QtkN4F7UbUDzj6Hx/yMA7kQNAvrQ+L8q/wR4ZlWh3K//pn9fmv85G8AXbAN70PjfEwAvrAgC0/86jf8eh3TQqCC4rf+a/xqNf4wN4CBPg5g0/jkC4KQRQWD6H6fxrxEAF/UIAn/6e5zG70MAdHJfkGfCwPR/TdP350AH8j1BHxp/HAc7iTA4RtPP4ZAXEAbPafr5HPhi1cNA06/l8IPZPRA0fCwuI7jsgaDhY3M5CUUNBc2ejwvb0KiA0OAAAAAAAAAAAAAAAABr/QNOEHgbCLULNQAAAABJRU5ErkJggg==">
+<!--HEAD-->
+<style>html,body{margin:0;height:100%;background:#111}#spork-console{position:fixed;inset:0;box-sizing:border-box;margin:0;padding:12px 16px;overflow:auto;background:#111;color:#e6e6e6;font:14px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<pre id="spork-console" class="sz-console"></pre>
+
+</div></div>
+<script>
+const __spkWeb = (() => {
+  const mem = new Map(), F = 'spk:file:';
+  const st = {
+    get: k => { try { return localStorage.getItem(k); } catch { return mem.has(k) ? mem.get(k) : null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch { mem.set(k, v); } },
+    del: k => { try { localStorage.removeItem(k); } catch { mem.delete(k); } },
+  };
+  const str = x => typeof x === 'string' ? x : (x !== null && typeof x === 'object'
+    ? (() => { try { return JSON.stringify(x, (_, v) => typeof v === 'bigint' ? String(v) : v); } catch { return String(x); } })() : String(x));
+  const out = () => document.getElementById('spork-console');
+  let active = null;                                   // campo de input() abierto: el texto nuevo se inserta antes
+  const show = s => { const e = out(); if (!e) return; const t = document.createTextNode(s);
+    active && active.parentNode === e ? e.insertBefore(t, active) : e.append(t); e.scrollTop = e.scrollHeight; };
+  let line = '';
+  const W = {
+    print: (...a) => { const v = a.map(x => typeof x === 'bigint' ? String(x) : x); if (line) { console.log(line + v.map(str).join(' ')); line = ''; } else console.log(...v); show(a.map(str).join(' ') + '\n'); },
+    write: s => { s = String(s); show(s); line += s; const i = line.lastIndexOf('\n'); if (i >= 0) { console.log(line.slice(0, i)); line = line.slice(i + 1); } },
+    err: s => { console.error(s); show(String(s) + '\n'); },
+    fail: e => { console.error(e); show(String((e && e.stack) || e) + '\n'); },
+    clear: () => { const e = out(); if (e) e.textContent = ''; line = ''; console.clear(); },
+    // input(): un campo de texto en la consola de la p\u00E1gina (o en una barra inferior si no hay consola); Enter lo env\u00EDa
+    input: p => new Promise(res => {
+      p = p == null ? '' : String(p);
+      const e = out(), inp = document.createElement('input'); let bar = null;
+      inp.type = 'text'; inp.autocomplete = 'off'; inp.spellcheck = false;
+      inp.style.cssText = 'background:transparent;border:0;outline:0;color:inherit;font:inherit;padding:0;margin:0;width:60%;caret-color:currentColor';
+      if (e) { show(p); e.append(inp); e.onclick = () => inp.focus(); e.scrollTop = e.scrollHeight; }
+      else { bar = document.createElement('label'); bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;padding:8px 12px;background:#111;color:#eee;font:14px ui-monospace,Consolas,monospace;z-index:99999';
+        bar.append(p + ' ', inp); document.body.append(bar); }
+      active = inp; inp.focus();
+      inp.addEventListener('keydown', ev => { if (ev.key !== 'Enter') return; ev.preventDefault();
+        const v = inp.value; active = null; inp.remove(); if (bar) bar.remove(); if (e) { e.onclick = null; show(v + '\n'); }
+        console.log(p + v); res(v); });
+    }),
+    exit: c => { throw new Error('exit(' + (c == null ? 0 : c) + ')'); },
+    nope: n => { throw new Error(n + '() no existe en el navegador'); },
+    fread: p => { const v = st.get(F + p); if (v === null) throw new Error('f_read: no existe ' + p); return v; },
+    fwrite: (p, v) => { st.set(F + p, str(v)); },
+    fappend: (p, v) => { st.set(F + p, (st.get(F + p) ?? '') + String(v)); },
+    fhas: p => st.get(F + p) !== null,
+    fdel: p => { st.del(F + p); },
+    save: (name, data) => { const b = data instanceof Blob ? data : new Blob([data]); const a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = String(name).split('/').pop(); document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
+    download: async (u, name) => { const r = await fetch(u); if (!r.ok) throw new Error('download ' + r.status + ': ' + u); W.save(name, await r.blob()); },
+    hash: async (alg, s) => Array.from(new Uint8Array(await crypto.subtle.digest(alg, new TextEncoder().encode(String(s))))).map(b => b.toString(16).padStart(2, '0')).join(''),
+    b64e: s => { let r = ''; new TextEncoder().encode(String(s)).forEach(x => { r += String.fromCharCode(x); }); return btoa(r); },
+    b64d: s => new TextDecoder().decode(Uint8Array.from(atob(String(s)), c => c.charCodeAt(0))),
+    // worker("x.htx"): Web Worker compilado a assets/x.worker.js. w.send(x) / w.on_message(fn) / w.close(). Lo que el worker imprime sale aqu\u00ED.
+    worker: p => {
+      if (/\.wasm$/i.test(String(p))) return W.wasm(p);
+      const url = /\.js$/i.test(String(p)) ? String(p) : 'assets/' + String(p).split(/[\\/]/).pop().replace(/\.(htx|htv|spk)$/i, '') + '.worker.js';
+      const w = new Worker(url), o = { _h: null, raw: w, send: x => { w.postMessage(x); return o; }, on_message: f => { o._h = f; return o; }, close: () => { w.terminate(); } };
+      w.onmessage = e => { const m = e.data;
+        if (!m || typeof m !== 'object' || !('t' in m)) { o._h && o._h(m); return; }
+        if (m.t === 'msg') { o._h && o._h(m.d); } else if (m.t === 'out') W.print(m.s); else if (m.t === 'w') W.write(m.s);
+        else if (m.t === 'err' || m.t === 'fail') W.err(m.s); else if (m.t === 'clear') W.clear(); };
+      w.onerror = e => { W.err('worker ' + url + ': ' + (e.message || 'no se pudo cargar')); };
+      return o;
+    },
+    // pool("x.htx", n): n workers del mismo archivo (n por defecto = n\u00FAcleos, m\u00E1x. 16). p.send(m) reparte por turnos, p.send_to(i, m) elige uno,
+    // p.broadcast(m) manda a todos, p.on_message(fn(r, i)) recibe de cualquiera (i = n\u00BA de worker), p.size, p.close().
+    pool: (p, n) => {
+      if (/\.wasm$/i.test(String(p))) throw new Error('pool(): solo para workers de Spork (.htx); para wasm usa worker("x.wasm")');
+      const k = Math.max(1, Math.min(16, Math.floor(Number(n) || navigator.hardwareConcurrency || 4)));
+      const ws = Array.from({ length: k }, () => W.worker(p));
+      let rr = 0;
+      const P = { size: k, workers: ws,
+        send: m => { ws[rr++ % k].send(m); return P; },
+        send_to: (i, m) => { if (!ws[i]) throw new Error('pool: no existe el worker ' + i + ' (hay ' + k + ')'); ws[i].send(m); return P; },
+        broadcast: m => { ws.forEach(w => w.send(m)); return P; },
+        on_message: f => { ws.forEach((w, i) => w.on_message(r => f(r, i))); return P; },
+        close: () => { ws.forEach(w => w.close()); } };
+      return P;
+    },
+    // worker("x.wasm"): un worker gen\u00E9rico (assets/spork.wasm.worker.js) carga x.wasm y x.wasm.json (los genera \u00ABspork compile wasmc\u00BB).
+    // await w.call("suma", 2, 3) llama a la funci\u00F3n exportada y devuelve una promesa; i64 \u2192 Number, str \u2192 string, float_array \u2192 Float64Array.
+    wasm: p => {
+      const base = new URL(String(p), location.href).href, w = new Worker('assets/spork.wasm.worker.js'), pend = new Map();
+      let seq = 0;
+      const ready = new Promise((ok, no) => { pend.set(0, { ok, no }); });
+      ready.catch(() => {});
+      w.onmessage = e => { const m = e.data, q = pend.get(m.id); if (!q) return; pend.delete(m.id); m.error ? q.no(new Error(m.error)) : q.ok(m.result); };
+      w.onerror = e => { const er = new Error('wasm ' + base + ': ' + (e.message || 'no se pudo cargar el worker')); pend.forEach(q => q.no(er)); pend.clear(); };
+      w.postMessage({ id: 0, init: { wasm: base, manifest: base + '.json' } });
+      return { __wasm: true, raw: w, ready: () => ready, close: () => { w.terminate(); },
+        call: (fn, ...args) => ready.then(() => new Promise((ok, no) => { const id = ++seq; pend.set(id, { ok, no }); w.postMessage({ id, fn: String(fn), args }); })) };
+    },
+    // call(f, args\u2026) del prelude: f(args\u2026); si f es un worker de wasm, f.call(fn, args\u2026)
+    call: (f, ...a) => (f && f.__wasm) ? f.call(...a) : f(...a),
+    send: () => W.nope('send'), onMessage: () => W.nope('on_message'),   // solo existen dentro de un #@worker
+  };
+  return W;
+})();
+window.__state = {};
+
+var granos, msg, escaque;
+(async () => {
+  __spkWeb.print("inicio");
+  granos = 1;
+  for (escaque = 1; escaque <= 65; escaque++) {
+    msg = `En el escaque ${escaque} hay ${granos}`;
+    __spkWeb.print(msg);
+    granos = (BigInt(granos) * 2n);
+  }
+})().catch(__spkWeb.fail);
+
+
+
+
+
+
+
+
+
+</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+# @title "Eventos en Spork"
+# @color "#2e0f75"
+# @windowW 680
+# @windowH 536
+
+import "web"
+import "gui"
+def suma(cuenta) {
+  return cuenta + 1
+}
+
+def resetear() {
+  return 0
+}
+
+app "Eventos en Spork" {
+  page Home "/" {
+    state {
+      cuenta = 0
+      mensaje = "Haz clic en los botones para probar las funciones"
+    }
+
+    col { 
+      # El estado inicial de la pantalla
+      h1 "🕹️ Probando Funciones y Botones" {  }
+      # Mostramos el estado actual en la pantalla
+      div { class:"sz-card sz-center" style:"background:#7dcabd;border-radius:16px;border:1px solid #e5e5ea"
+        text "El valor actual es: #{cuenta}" { style:"text-align:center" }
+        text mensaje
+      }
+      # Botones que disparan las funciones
+      div { class:"sz-card sz-center" style:"gap:150px;background:#b45f5f;border-radius:16px;border:1px solid #e5e5ea"
+        row { style:"gap:150px"
+          button "Sumar 1" { style:"background:#110f75;border-radius:11px" bgColor:"#110f75" onClick:{ cuenta = suma(cuenta)   mensaje = "Aumentando..." } }
+          button "Resetear" { style:"align-self:flex-end;background:#2e0f75;font-size:22px;border-radius:9px;border:4px solid #cccccc" bgColor:"#2e0f75" onClick:{ cuenta = resetear()    mensaje = "¡Contador reseteado!" } }
+        }
+      }
+    }
+  }
+}

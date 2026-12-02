@@ -1,0 +1,127 @@
+# @title "Escáner Cuántico de ADN"
+# @color "#ffffff"
+# @fullscreen true
+# @orientation="landscape"
+import "gui"
+import "three"
+
+atomos = []
+t = 0.0
+
+# Configuración de la estructura genética
+NUCLEOTIDOS = 180
+DISTANCIA_EJE = 0.08
+RADIO_HELICE = 2.5
+
+def setup() {
+  # Fondo ultra-limpio, estilo laboratorio o interfaz avanzada
+  renderer.setClearColor(0xffffff)
+  
+  # Cámara cinemática rotada para capturar la profundidad de la hélice
+  camera.position.set(0, 4, 18)
+  camera.lookAt(0, 0, 0)
+
+  # Niebla blanca para que la estructura se desvanezca sutilmente en el horizonte
+  scene.fog = Fog(0xffffff, 10, 25)
+
+  # Iluminación de estudio para simular materiales translúcidos
+  scene.add(AmbientLight(0xf0f2f5, 0.9))
+
+  luz_frontal = DirectionalLight(0x00aaff, 2.5) # Cian eléctrico
+  luz_frontal.position.set(5, 10, 5)
+  scene.add(luz_frontal)
+
+  luz_trasera = DirectionalLight(0xff00aa, 2.0) # Magenta ácido
+  luz_trasera.position.set(-5, -5, -5)
+  scene.add(luz_trasera)
+
+  # Material refractario de cristal puro
+  mat_cristal = MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.01,
+    metalness: 0.05
+  })
+
+  # Construcción de la doble cadena con puentes de hidrógeno
+  for i in range(NUCLEOTIDOS) {
+    # 1. Filamento A (Esfera)
+    geo_a = SphereGeometry(0.18, 16, 16)
+    atomo_a = Mesh(geo_a, mat_cristal)
+    scene.add(atomo_a)
+    atomos.push(atomo_a)
+
+    # 2. Filamento B (Cubo de datos)
+    geo_b = BoxGeometry(0.2, 0.2, 0.2)
+    atomo_b = Mesh(geo_b, mat_cristal)
+    scene.add(atomo_b)
+    atomos.push(atomo_b)
+
+    # 3. Puentes de unión (Cilindros conectores)
+    geo_conector = CylinderGeometry(0.04, 0.04, RADIO_HELICE * 2, 4)
+    conector = Mesh(geo_conector, mat_cristal)
+    scene.add(conector)
+    atomos.push(conector)
+  }
+}
+
+def draw(delta) {
+  # Flujo del tiempo que controla la velocidad de la mutación
+  t = t + delta * 1.2
+
+  index = 0
+  for i in range(NUCLEOTIDOS) {
+    # Referencias de los 3 objetos que forman cada sección del ADN
+    atomo_a = atomos[index]
+    atomo_b = atomos[index + 1]
+    conector = atomos[index + 2]
+
+    # Distribución helicoidal básica a lo largo del eje Y (profundidad vertical)
+    progresoY = (i - NUCLEOTIDOS / 2) * DISTANCIA_EJE
+    angulo_base = i * 0.12 + t
+
+    # EL TRUCO: Factor de deconstrucción cuántica
+    # Crea una anomalía en el centro de la pantalla usando el coseno de la altura
+    efecto_centro = cos(progresoY * 0.3) # 1 en el centro, 0 en los extremos
+    anomalia = sin(t * 2.0 + i * 0.05) * efecto_centro * 2.5
+
+    # --- CÁLCULO FILAMENTO A ---
+    ang_a = angulo_base
+    rad_a = RADIO_HELICE + anomalia
+    posX_a = cos(ang_a) * rad_a
+    posZ_a = sin(ang_a) * rad_a
+    posY_a = progresoY + (anomalia * 0.3)
+
+    atomo_a.position.set(posX_a, posY_a, posZ_a)
+    atomo_a.rotation.y = atomo_a.rotation.y + delta * 2.0
+
+    # --- CÁLCULO FILAMENTO B (Lado opuesto de la hélice) ---
+    ang_b = angulo_base + PI
+    rad_b = RADIO_HELICE + anomalia
+    posX_b = cos(ang_b) * rad_b
+    posZ_b = sin(ang_b) * rad_b
+    posY_b = progresoY - (anomalia * 0.3)
+
+    atomo_b.position.set(posX_b, posY_b, posZ_b)
+    atomo_b.rotation.x = atomo_b.rotation.x + delta * 3.0
+
+    # --- CÁLCULO CONECTOR (El puente se estira y tuerce mágicamente) ---
+    conector.position.set((posX_a + posX_b)/2, (posY_a + posY_b)/2, (posZ_a + posZ_b)/2)
+    conector.lookAt(posX_a, posY_a, posZ_a)
+    conector.rotation.x = conector.rotation.x + PI / 2
+
+    # Escala reactiva: si la cadena se deconstruye, los puentes se vuelven invisibles/delgados
+    escala_puente = 1.0 - (efecto_centro * 0.8)
+    if escala_puente < 0.1 { escala_puente = 0.01 }
+    conector.scale.set(1.0, escala_puente, 1.0)
+
+    index = index + 3
+  }
+
+  # 3. Movimiento de cámara orbital inteligente
+  # Simula un escáner que sube y baja analizando la muestra biológica
+  camera.position.x = cos(t * 0.4) * 14.0
+  camera.position.z = sin(t * 0.4) * 14.0
+  camera.position.y = sin(t * 0.2) * 6.0
+  
+  camera.lookAt(0, 0, 0)
+}

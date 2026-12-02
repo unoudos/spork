@@ -1,0 +1,106 @@
+import "gui"
+
+wasm {
+  rust {
+    static mut XS: Vec<f64> = Vec::new();
+    static mut YS: Vec<f64> = Vec::new();
+    static mut ZS: Vec<f64> = Vec::new();
+  }
+
+  def init_puntos(n: int): bool {
+    rust {
+      unsafe {
+        XS = vec![0.0f64; n as usize];
+        YS = vec![0.0f64; n as usize];
+        ZS = vec![0.0f64; n as usize];
+      }
+    }
+    return true
+  }
+
+  def xs_ptr(): int { rust { return unsafe { XS.as_ptr() as i32 }; } }
+  def ys_ptr(): int { rust { return unsafe { YS.as_ptr() as i32 }; } }
+  def zs_ptr(): int { rust { return unsafe { ZS.as_ptr() as i32 }; } }
+  def buf_len(): int { rust { return unsafe { XS.len() as i32 }; } }
+
+  def calcular_lorenz(pasos: int, dt: float): bool {
+    rust {
+      let (mut x, mut y, mut z) = (0.1f64, 0.0, 0.0);
+      let (s, r, b) = (10.0f64, 28.0, 8.0/3.0);
+      let n = unsafe { XS.len() };
+      for i in 0..n.min(pasos as usize) {
+        let dx = s * (y - x);
+        let dy = x * (r - z) - y;
+        let dz = x * y - b * z;
+        x += dx * dt; y += dy * dt; z += dz * dt;
+        unsafe { XS[i] = x; YS[i] = y; ZS[i] = z; }
+      }
+    }
+    return true
+  }
+}
+
+app "Lorenz" {
+  page Home "/" {
+    h1 "Atractor de Lorenz — 100 000 puntos"
+    p "Calculado en WASM, pintado en canvas sin serializar nada."
+
+    html {
+      <canvas id="lorenz-canvas" width="900" height="600"
+        style="display:block;margin:16px 0;border-radius:8px"></canvas>
+    }
+
+    on_wasm_ready {
+      const N = 100000;
+      init_puntos(N);
+      calcular_lorenz(N, 0.005);
+
+      const buf = __spkWasm.__mem.buffer;
+      const len = buf_len();
+      const xs  = new Float64Array(buf, xs_ptr(), len);
+      const zs  = new Float64Array(buf, zs_ptr(), len);
+
+      const canvas = document.getElementById('lorenz-canvas');
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width, H = canvas.height;
+
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let i = 0; i < len; i++) {
+        if (xs[i] < minX) minX = xs[i];
+        if (xs[i] > maxX) maxX = xs[i];
+        if (zs[i] < minZ) minZ = zs[i];
+        if (zs[i] > maxZ) maxZ = zs[i];
+      }
+
+      const pad    = 32;
+      const scaleX = (W - pad * 2) / (maxX - minX);
+      const scaleZ = (H - pad * 2) / (maxZ - minZ);
+
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, '#050510');
+      grad.addColorStop(1, '#0a0518');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      for (let i = 1; i < len; i++) {
+        const px0 = pad + (xs[i-1] - minX) * scaleX;
+        const pz0 = pad + (zs[i-1] - minZ) * scaleZ;
+        const px1 = pad + (xs[i]   - minX) * scaleX;
+        const pz1 = pad + (zs[i]   - minZ) * scaleZ;
+
+        const t = i / len;
+        const r = Math.round(20  + t * 200);
+        const g = Math.round(100 + t * 155);
+        const bv = 255;
+        ctx.strokeStyle = `rgba(${r},${g},${bv},0.25)`;
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(px0, pz0);
+        ctx.lineTo(px1, pz1);
+        ctx.stroke();
+      }
+
+      console.log('[lorenz] OK — proyección X/Z, ' + len + ' segmentos');
+    }
+  }
+}

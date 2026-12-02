@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>Mario Pixi</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>html,body{margin:0;height:100%;background:#f6f8fa;overflow:hidden}canvas{display:block;width:100vw;height:100vh;object-fit:contain;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none}</style>
+</head>
+<body>
+<script src="assets/pixi.min.js"></script>
+<script>Object.assign(window, PIXI);
+// Defaults baratos para móvil/WebView: WebGL, sin antialias, resolución limitada, canvas escalado por CSS.
+PIXI.AbstractRenderer.defaultOptions.preference = 'webgl';
+PIXI.AbstractRenderer.defaultOptions.antialias = false;
+PIXI.AbstractRenderer.defaultOptions.resolution = /Android/i.test(navigator.userAgent) ? 1.5 : Math.min(window.devicePixelRatio || 1, 2);
+PIXI.AbstractRenderer.defaultOptions.autoDensity = false;</script>
+<script type="module">
+function en_pantalla(ox, ow) {
+  return ox + ow + MARGEN > scroll_x && ox - MARGEN < scroll_x + WIDTH;
+}
+
+function cerca_del_jugador(ox) {
+  return Math.abs(ox - player.x) < WIDTH + MARGEN;
+}
+
+function chocan(x1, y1, w1, h1, x2, y2, w2, h2) {
+  return x1 < x2 + w2 && x1 + w1 > x2 && y1 < y2 + h2 && y1 + h1 > y2;
+}
+
+function reiniciar() {
+  let e;
+  player.x = 100.0;
+  player.y = 150.0;
+  mario_vx = 0.0;
+  mario_vy = 0.0;
+  scroll_x = 0.0;
+  puntuacion = 0;
+  juego_terminado = false;
+  for (e of enemigos) {
+    e.vivo = true;
+    e.vx = (-90.0);
+    if (e.x < 600) {
+      e.x = 480.0;
+    } else {
+      e.x = 850.0;
+    }
+  }
+}
+
+function update(dt) {
+  let b, e;
+  if (juego_terminado) {
+    if (teclas["Enter"]) {
+      reiniciar();
+    }
+    return;
+  }
+  mario_vx = 0.0;
+  if (teclas["ArrowLeft"]) {
+    mario_vx = -mario_velocidad;
+  }
+  if (teclas["ArrowRight"]) {
+    mario_vx = mario_velocidad;
+  }
+  mario_vy += gravedad * dt;
+  player.x = (player.x + mario_vx * dt);
+  for (b of mapa) {
+    if (en_pantalla(b.x, b.w)) {
+      if (chocan(player.x, player.y, player.w, player.h, b.x, b.y, b.w, b.h)) {
+        if (mario_vx > 0) {
+          player.x = (b.x - player.w);
+        }
+        if (mario_vx < 0) {
+          player.x = (b.x + b.w);
+        }
+      }
+    }
+  }
+  player.y = (player.y + mario_vy * dt);
+  en_suelo = false;
+  for (b of mapa) {
+    if (en_pantalla(b.x, b.w)) {
+      if (chocan(player.x, player.y, player.w, player.h, b.x, b.y, b.w, b.h)) {
+        if (mario_vy > 0) {
+          player.y = (b.y - player.h);
+          mario_vy = 0.0;
+          en_suelo = true;
+        } else if (mario_vy < 0) {
+          player.y = (b.y + b.h);
+          mario_vy = 0.0;
+        }
+      }
+    }
+  }
+  if (player.x < 0) {
+    player.x = 0;
+  }
+  if (player.y > HEIGHT) {
+    juego_terminado = true;
+  }
+  scroll_x = player.x - WIDTH / 3;
+  if (scroll_x < 0) {
+    scroll_x = 0;
+  }
+  for (e of enemigos) {
+    if (e.vivo) {
+      if (cerca_del_jugador(e.x)) {
+        e.x = (e.x + e.vx * dt);
+        for (b of mapa) {
+          if (b.tipo === 3 && en_pantalla(b.x, b.w)) {
+            if (chocan(e.x, e.y, e.w, e.h, b.x, b.y, b.w, b.h)) {
+              e.vx = (e.vx * (-1));
+              e.x = (e.x + e.vx * dt);
+            }
+          }
+        }
+      }
+      if (chocan(player.x, player.y, player.w, player.h, e.x, e.y, e.w, e.h)) {
+        if (mario_vy > 30 && player.y + player.h - mario_vy * dt <= e.y + 8) {
+          e.vivo = false;
+          mario_vy = -400.0;
+          puntuacion += 100;
+        } else {
+          juego_terminado = true;
+        }
+      }
+    }
+  }
+}
+
+function dibujar() {
+  let b, e;
+  (g["clear"])();
+  for (b of mapa) {
+    if (en_pantalla(b.x, b.w)) {
+      if (b.tipo === 1) {
+        g.rect(b.x, b.y, b.w, b.h).fill("#c84c0c");
+      }
+      if (b.tipo === 2) {
+        g.rect(b.x, b.y, b.w, b.h).fill("#fc9838");
+      }
+      if (b.tipo === 3) {
+        g.rect(b.x, b.y, b.w, b.h).fill("#00a800");
+      }
+    }
+  }
+  for (e of enemigos) {
+    if (e.vivo && en_pantalla(e.x, e.w)) {
+      g.rect(e.x, e.y, e.w, e.h).fill("#a42800");
+    }
+  }
+  g.rect(player.x, player.y, player.w, player.h).fill("#ff0000");
+  g.rect(player.x + 6, player.y + 6, 4, 6).fill("#ffffff");
+  g.rect(player.x + 14, player.y + 6, 4, 6).fill("#ffffff");
+  mundo.x = (-scroll_x);
+  marcador.text = ("MARIO: " + puntuacion);
+  fin1.visible = juego_terminado;
+  fin2.visible = juego_terminado;
+}
+
+const WIDTH = 840;
+const HEIGHT = 480;
+const MARGEN = 60;
+const mario_velocidad = 270.0;
+const mario_fuerza_salto = -660.0;
+const gravedad = 1800.0;
+let mario_vx = 0.0;
+let mario_vy = 0.0;
+let en_suelo = false;
+let scroll_x = 0.0;
+let puntuacion = 0;
+let juego_terminado = false;
+const teclas = {  };
+const mapa = [{ x: 0, y: 320, w: 1200, h: 40, tipo: 1 }, { x: 200, y: 220, w: 30, h: 30, tipo: 2 }, { x: 230, y: 220, w: 30, h: 30, tipo: 1 }, { x: 260, y: 220, w: 30, h: 30, tipo: 2 }, { x: 400, y: 260, w: 50, h: 60, tipo: 3 }, { x: 550, y: 140, w: 90, h: 30, tipo: 1 }, { x: 750, y: 240, w: 50, h: 80, tipo: 3 }];
+const enemigos = [{ x: 480.0, y: 296.0, w: 24, h: 24, vx: (-90.0), vivo: true }, { x: 850.0, y: 296.0, w: 24, h: 24, vx: (-90.0), vivo: true }];
+const player = { x: 100.0, y: 150.0, w: 25, h: 35 };
+const app = new Application();
+(await app.init({ width: WIDTH, height: HEIGHT, background: "#6b8cff" }));
+document.body.appendChild(app.canvas);
+const mundo = new Container();
+const g = new Graphics();
+mundo.addChild(g);
+app.stage.addChild(mundo);
+const marcador = new Text({ text: "MARIO: 0", style: { fill: "#ffffff", fontSize: 16 } });
+marcador.x = 20;
+marcador.y = 14;
+app.stage.addChild(marcador);
+const fin1 = new Text({ text: "GAME OVER", style: { fill: "#ffffff", fontSize: 32 } });
+fin1.anchor.set(0.5);
+fin1.x = (WIDTH / 2);
+fin1.y = 155;
+const fin2 = new Text({ text: "ENTER para reiniciar", style: { fill: "#ffffff", fontSize: 16 } });
+fin2.anchor.set(0.5);
+fin2.x = (WIDTH / 2);
+fin2.y = 195;
+app.stage.addChild(fin1);
+app.stage.addChild(fin2);
+
+window.addEventListener("keydown", (ev) => {
+  teclas[ev.code] = true;
+  if (ev.code === "ArrowUp" || ev.code === "Space") {
+    ev.preventDefault();
+    if (en_suelo && (!juego_terminado)) {
+      mario_vy = mario_fuerza_salto;
+      en_suelo = false;
+    }
+  }
+});
+
+window.addEventListener("keyup", (ev) => {
+  teclas[ev.code] = false;
+});
+
+app.ticker.add((t) => {
+  let dt;
+  dt = t.deltaMS / 1000;
+  if (dt > 0.05) {
+    dt = 0.05;
+  }
+  update(dt);
+  return dibujar();
+});
+
+</script>
+</body>
+</html>

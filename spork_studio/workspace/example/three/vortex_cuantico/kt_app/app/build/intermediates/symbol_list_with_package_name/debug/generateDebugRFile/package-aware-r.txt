@@ -1,0 +1,2 @@
+com.spork.vortex_cuantico
+style AppTheme

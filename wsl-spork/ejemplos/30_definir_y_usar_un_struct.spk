@@ -1,0 +1,18 @@
+struct Punto {
+  x: int            # sin prefijo = val → inmutable
+  y: int
+}
+
+struct Contador {
+  var n: int = 0    # var → mutable, con valor por defecto
+  val paso: int
+}
+
+def distancia(a: Punto, b: Punto) {
+  return sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2)
+}
+
+p = Punto(10, 20)
+q = Punto(13, 24)
+print(distancia(p, q))   # → 5
+print(p.x)               # → 10

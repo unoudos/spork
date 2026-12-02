@@ -1,0 +1,44 @@
+# Prueba limpia: ¿carga un .wasm ya compilado desde assets/ al abrirlo como .wsk?
+#   spork pack new\wasmtest.spk      → wasmtest.wsk
+#   spkui wasmtest.wsk
+# @title "Prueba wasm"
+# @windowW 420
+# @windowH 360
+
+import "gui"
+
+app "Prueba wasm" {
+  page Inicio "/" {
+    html {
+      <div style="padding:20px;font-family:Arial,sans-serif;background:#16181d;color:#e8e8e8;min-height:100vh;box-sizing:border-box;">
+        <h2 style="margin:0 0 12px;">Prueba .wasm desde assets/</h2>
+        <div id="estado" style="margin-bottom:14px;color:#8a93a0;">cargando assets/suma.wasm…</div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="a" type="number" value="2" style="width:70px;padding:8px;border-radius:6px;border:0;">
+          <span>+</span>
+          <input id="b" type="number" value="3" style="width:70px;padding:8px;border-radius:6px;border:0;">
+          <button id="go" style="padding:8px 14px;border:0;border-radius:6px;background:#22c55e;color:#fff;">=</button>
+          <b id="res" style="font-size:20px;">–</b>
+        </div>
+        <pre id="log" style="margin-top:16px;font-size:12px;color:#9aa3af;white-space:pre-wrap;"></pre>
+      </div>
+      <script>
+      (function () {
+        var log = function (s) { document.getElementById('log').textContent += s + '\n'; };
+        log('protocolo: ' + location.protocol + '  url: ' + location.href);
+        fetch('assets/suma.wasm')
+          .then(function (r) { log('fetch → HTTP ' + r.status + '  tipo: ' + r.headers.get('content-type')); if (!r.ok) throw new Error('no se pudo cargar assets/suma.wasm (' + r.status + ')'); return r.arrayBuffer(); })
+          .then(function (buf) { log('bytes: ' + buf.byteLength); return WebAssembly.instantiate(buf); })
+          .then(function (r) {
+            var suma = r.instance.exports.suma;
+            document.getElementById('estado').textContent = '✅ wasm cargado';
+            document.getElementById('estado').style.color = '#22c55e';
+            var go = function () { document.getElementById('res').textContent = suma(+document.getElementById('a').value | 0, +document.getElementById('b').value | 0); };
+            document.getElementById('go').onclick = go; go();
+          })
+          .catch(function (e) { document.getElementById('estado').textContent = '❌ ' + e; document.getElementById('estado').style.color = '#ef4444'; log(String(e)); });
+      })();
+      </script>
+    }
+  }
+}

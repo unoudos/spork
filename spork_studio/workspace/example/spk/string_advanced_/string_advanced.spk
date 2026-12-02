@@ -1,0 +1,42 @@
+#@py
+# 25_string_advanced.spk — Operaciones avanzadas de string
+
+# gsub y sub
+print(gsub("hola mundo mundo", "mundo", "spork"))
+print(sub("hola mundo mundo", "mundo", "spork"))
+
+# scan
+palabras = scan("uno dos tres", "\\w+")
+print(length(palabras))
+
+# match_q
+print(match_q("hola123", "\\d+"))
+print(match_q("holamundo", "\\d+"))
+
+# slice
+s = "hola mundo"
+print(slice(s, 5))
+print(slice(s, 0, 4))
+
+# index_of
+print(index_of("hola mundo", "mundo"))
+print(index_of("hola mundo", "xyz"))
+
+# chars y bytes
+print(length("café"))
+
+# repeat / multiply string
+print(join(map(range(3), ->(i) { "ab" }), ""))
+
+# EXPECT:
+# hola spork spork
+# hola spork mundo
+# 3
+# true
+# false
+# mundo
+# hola
+# 5
+# -1
+# 4
+# ababab

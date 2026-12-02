@@ -1,0 +1,119 @@
+title: Spork Studio
+width: 1280
+height: 800
+
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spork Studio</title>
+<style>body{background:#1c1c1e}</style>
+<script>
+// Monaco lee el portapapeles con navigator.clipboard.read*(): WebView2 lo convierte en un aviso de permiso en cada arranque.
+// Se redirige al portapapeles nativo de spkui (sin avisos); si falla, se usa el del navegador.
+(function () {
+  const c = navigator.clipboard; if (!c) return;
+  const rt = c.readText ? c.readText.bind(c) : null, rd = c.read ? c.read.bind(c) : null;
+  const nat = () => (window.__spkui && __spkui.clipboard) ? __spkui.clipboard.read() : Promise.reject(new Error('sin spkui'));
+  try {
+    c.readText = () => nat().then(t => t == null ? '' : String(t), () => rt ? rt() : Promise.resolve(''));
+    c.read = () => nat().then(t => [new ClipboardItem({ 'text/plain': new Blob([t == null ? '' : String(t)], { type: 'text/plain' }) })], () => rd ? rd() : Promise.resolve([]));
+  } catch (e) {}
+})();
+</script>
+<script>
+// El servidor entrega los archivos como text/plain: un <link rel=stylesheet> se ignora, así que el CSS se inyecta con fetch.
+const css = u => fetch(u).then(r => { if (!r.ok) throw u; return r.text() }).then(t => document.head.append(Object.assign(document.createElement('style'), { textContent: t })));
+const js = u => new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: u, onload: ok, onerror: () => no(u) })));
+// studio.js se lee con fetch sin caché (WebView2 podía servir una copia vieja tras editarlo)
+const jsFresh = u => fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw u; return r.text() }).then(t => { document.head.append(Object.assign(document.createElement('script'), { textContent: t })); });
+Promise.all([css('spork.css'), css('/libs/tabler/tabler-icons.min.css'), css('studio.css')]).then(() => js('spkui_bridge.js')).then(() => jsFresh('studio.js'))
+  .catch(u => document.body.insertAdjacentHTML('afterbegin', `<pre style="color:#ff453a;padding:20px">No se pudo cargar: ${u}</pre>`));
+onerror = (m, s, l) => document.body.insertAdjacentHTML('afterbegin', `<pre style="color:#ff453a;padding:4px 10px;font-size:11px">Error JS: ${m} (${(s || '').split('/').pop()}:${l})</pre>`);
+</script></head><body>
+<div id="menubar">
+  <div class="mb-menu"><div class="mb-btn">Archivo</div><div class="mb-dropdown">
+    <div class="mb-item" id="mb-new"><span>Nuevo…</span><span class="mb-sc">Ctrl+N</span></div>
+    <div class="mb-item" id="mb-openfile"><span>Abrir archivo…</span><span class="mb-sc">Ctrl+O</span></div>
+    <div class="mb-item" id="mb-open"><span>Abrir carpeta…</span><span class="mb-sc">Ctrl+Mayús+O</span></div>
+    <div class="mb-item" id="mb-save"><span>Guardar</span><span class="mb-sc">Ctrl+S</span></div>
+    <div class="mb-sep"></div>
+    <div class="mb-item" id="mb-home"><span>Pantalla de inicio</span></div>
+  </div></div>
+  <div class="mb-menu"><div class="mb-btn">Editar</div><div class="mb-dropdown">
+    <div class="mb-item" id="mb-undo"><span>Deshacer</span><span class="mb-sc">Ctrl+Z</span></div>
+    <div class="mb-item" id="mb-redo"><span>Rehacer</span><span class="mb-sc">Ctrl+Y</span></div>
+    <div class="mb-sep"></div>
+    <div class="mb-item" id="mb-delete"><span>Eliminar control</span><span class="mb-sc">Supr</span></div>
+  </div></div>
+  <div class="mb-menu"><div class="mb-btn">Buscar</div><div class="mb-dropdown">
+    <div class="mb-item" id="mb-find"><span>Buscar</span><span class="mb-sc">Ctrl+F</span></div>
+    <div class="mb-item" id="mb-replace"><span>Buscar y reemplazar</span><span class="mb-sc">Ctrl+H</span></div>
+    <div class="mb-item" id="mb-findall"><span>Buscar en archivos</span><span class="mb-sc">Ctrl+Mays+F</span></div>
+  </div></div>
+  <div class="mb-menu"><div class="mb-btn">Construir</div><div class="mb-dropdown">
+    <div class="mb-item" id="mb-run"><span>Ejecutar</span><span class="mb-sc">Ctrl+Enter</span></div>
+    <div class="mb-sep"></div>
+    <div class="mb-item" id="mb-kt"><span>Kotlin · Android</span><span class="mb-sc" style="color:#3ddc84">spork build -t kt</span></div>
+    <div class="mb-item" id="mb-web"><span>Web</span><span class="mb-sc">spork build -t web</span></div>
+    <div class="mb-item" id="mb-pwa"><span>PWA</span><span class="mb-sc">spork build -t pwa</span></div>
+    <div class="mb-item" id="mb-wsk"><span>Paquete .wsk</span><span class="mb-sc" style="color:#fbbf24">spork pack</span></div>
+    <div class="mb-item" id="mb-exe"><span>Ejecutable .exe</span><span class="mb-sc" style="color:#f59e0b">spork pack --exe</span></div>
+  </div></div>
+  <div class="mb-menu"><div class="mb-btn">Herramientas</div><div class="mb-dropdown">
+    <div class="mb-item" id="mb-pvdock"><span>Vista previa acoplada</span></div>
+    <div class="mb-item" id="mb-preview"><span>Vista previa (ventana)</span></div>
+    <div class="mb-sep"></div>
+    <div class="mb-item" id="mb-theme-dark"><span>Tema oscuro</span></div>
+    <div class="mb-item" id="mb-theme-light"><span>Tema claro</span></div>
+  </div></div>
+  <div class="mb-menu"><div class="mb-btn">Ayuda</div><div class="mb-dropdown">
+    <div class="mb-item" id="mb-about"><span>Acerca de Spork Studio</span></div>
+  </div></div>
+</div>
+<div id="tb">
+  <div id="logo"><i class="ti ti-brand-codesandbox" style="font-size:16px;color:var(--ac2)"></i> Spork<em>Studio</em></div><span class="sep"></span>
+  <div class="seg"><button class="b on" data-m="visual"><i class="ti ti-layout-2"></i> Visual</button><button class="b" data-m="console"><i class="ti ti-terminal-2"></i> Consola</button></div><span class="sep"></span>
+  <button class="b" id="bNew"><i class="ti ti-plus"></i> Nuevo</button><button class="b" id="bOpen" title="Abrir un archivo donde está (Ctrl+O)"><i class="ti ti-folder-open"></i> Abrir</button><button class="b" id="bImport" style="display:none"></button><button class="b" id="bSave"><i class="ti ti-device-floppy"></i> Guardar</button><span class="sep"></span>
+  <button class="b pri" data-r="run" title="spork run (Ctrl+Enter)"><i class="ti ti-player-play"></i> Ejecutar</button>
+  <button class="b t" data-r="kt" style="color:#3ddc84"><i class="ti ti-brand-kotlin"></i> Kotlin</button>
+  <button class="b t" data-r="web" style="color:#38bdf8" title="spork build -t web"><i class="ti ti-world"></i> Web</button>
+  <button class="b t" data-r="pwa" style="color:#a78bfa" title="spork build -t pwa"><i class="ti ti-device-mobile"></i> PWA</button>
+  <button class="b t" data-r="wsk" style="color:#fbbf24" title="spork pack — genera un .wsk junto al archivo"><i class="ti ti-package"></i> WSK</button>
+  <button class="b t" data-r="exe" style="color:#f59e0b" title="spork pack --exe — compila a un .exe autónomo (lleva spkui.dll y el .wsk dentro; también convierte un .wsk abierto)"><i class="ti ti-file-zip"></i> EXE</button>
+  <button class="b" id="bStop" title="Parar la ejecución / servidor" style="color:#f38ba8"><i class="ti ti-player-stop"></i> Parar</button>
+  <span class="sp"></span><button class="b bTheme" title="Claro / Oscuro"></button>
+</div>
+<div id="main">
+  <div id="left"><h6 id="lt">Controles</h6><div id="box"></div></div>
+  <div id="mid">
+    <div id="ftabs" style="display:none"></div>
+    <div id="tabs"><div class="t on" data-t="design">Diseño</div><div class="t" data-t="preview">Preview</div><div class="t" data-t="code">Código</div><span id="fn"></span><button class="b" id="pvDockBtn" title="Devolver la vista previa al IDE" style="display:none;align-self:center;margin-left:8px"><i class="ti ti-layout-sidebar-right-expand"></i> Acoplar</button></div>
+    <div id="pane">
+      <div id="design"><div id="note"></div>
+      <div id="frm"><div id="ft"></div><div id="form"></div><i class="fh" data-d="e"></i><i class="fh" data-d="s"></i><i class="fh" data-d="se"></i></div></div>
+      <div id="code"><textarea id="ta" spellcheck="false"></textarea></div>
+      <div id="view"></div>
+    </div>
+    <div id="outw" class="ad"><h6><span><span class="ot on" data-o="ad">Ajustes</span><span class="ot" data-o="out">Salida</span><span class="ot" data-o="prob" id="otProb">Problemas</span><span class="ot" data-o="srch">Buscar</span></span><span class="b" id="bClr" style="padding:0 6px" onclick="document.getElementById('out').innerHTML=''">limpiar</span></h6><div id="adj"></div><div id="out"></div><div id="prob"></div><div id="srch"></div></div>
+  </div>
+  <div id="side" class="t-files">
+    <h6 id="stabs"><span><span class="ot on" data-s="files">Archivos</span><span class="ot" data-s="props">Propiedades</span><span class="ot" data-s="tree">Componentes</span></span><span class="b" id="bRef2" style="padding:0 6px" onclick="loadList()">⟳</span></h6>
+    <section><h6>Archivos <span class="b" id="bRef" style="padding:0 6px" onclick="loadList()">⟳</span></h6><div id="tree"></div></section>
+    <section id="ct"><h6>Componentes</h6><div id="ctree"></div></section>
+    <section id="ps"><h6>Propiedades</h6><div id="props"></div></section>
+  </div>
+</div>
+<div id="sb"><span id="st">Listo</span><span id="sbpos"></span><span class="sp"></span><span>Spork Studio 3.0 · rs · kt · web · pwa</span></div>
+<div id="fly"></div>
+<div id="welcome"><div>
+  <button class="b bTheme" id="wTheme" title="Claro / Oscuro"></button>
+  <h1>⬡ Spork<em>Studio</em></h1><p>El IDE para aplicaciones Spork</p>
+  <div class="cards"><div class="wc v on" data-k="visual"><i>▦</i><b>Visual</b><small>app.spk · interfaz</small></div><div class="wc n" data-k="console"><i>›_</i><b>Consola</b><small>main.spk · scripts</small></div></div>
+  
+  <div id="tplg"><div id="tplt"></div><div id="tpll"></div></div>
+  <label>Nombre del proyecto<input id="wn" class="inp" value="mi-proyecto"></label><div id="wpre"></div>
+  <button class="b pri" id="wCreate">📁 Crear proyecto</button>
+  <button class="b pri" id="wDir" title="Elige la carpeta real de tu proyecto: se edita y guarda ahí mismo, sin copias">📂 Abrir carpeta de proyecto…</button>
+  <div class="row"><button class="b" id="wOpen" title="Abre un archivo de tu disco en su sitio (se edita y guarda ahí mismo)">📂 Abrir archivo…</button><button class="b" id="wBlank">📄 Sin proyecto</button></div>
+  <small class="f">Spork Studio 3.0 · rs · kt · web · pwa</small>
+</div></div>
+</body></html>

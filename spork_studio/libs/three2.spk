@@ -1,0 +1,226 @@
+# three.spk — Three.js wrapper for Spork (ESM)
+# Uses three.module.js — no window.THREE dependency, no globals race condition.
+#
+# Usage:
+#   import "three"
+#
+#   def setup() {
+#     camera.position.z = 5
+#     geo  = BoxGeometry(1, 1, 1)
+#     mat  = MeshStandardMaterial({ color: 0x6200ee })
+#     cube = Mesh(geo, mat)
+#     scene.add(cube)
+#     scene.add(AmbientLight(0xffffff, 0.8))
+#   }
+#
+#   def draw(delta) {
+#     cube.rotation.y += delta * 1.0
+#   }
+#
+#   def onResize() { }   # optional
+#
+#   # Carga de modelos GLTF/GLB:
+#   def setup() {
+#     loadModel("modelo.glb")
+#   }
+#   def onModelLoaded(model) {
+#     model.scale.set(1, 1, 1)
+#     scene.add(model)
+#   }
+#   def onModelError(msg) { }     # optional
+#   def onModelProgress(pct) { } # optional, pct entre 0.0 y 1.0
+#
+#   # HDRI para reflejos realistas (PBR):
+#   def setup() {
+#     loadEnvironment("studio.hdr", false)  # false = no usar como fondo visible
+#   }
+#   def onEnvironmentLoaded() { }   # optional
+#   def onEnvironmentError(msg) { } # optional
+import "gui"
+@if target == "browser" {
+html {
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+
+  // ── Expose constructors as globals (no THREE. prefix needed in Spork) ──
+  const _expose = [
+    'Mesh','Group','Points','Line','InstancedMesh',
+    'BoxGeometry','SphereGeometry','PlaneGeometry','CylinderGeometry',
+    'ConeGeometry','TorusGeometry','TorusKnotGeometry','RingGeometry',
+    'CircleGeometry','DodecahedronGeometry','IcosahedronGeometry',
+    'OctahedronGeometry','TetrahedronGeometry','CapsuleGeometry',
+    'BufferGeometry','EdgesGeometry','WireframeGeometry',
+    'MeshBasicMaterial','MeshStandardMaterial','MeshPhongMaterial',
+    'MeshLambertMaterial','MeshNormalMaterial','MeshDepthMaterial',
+    'MeshToonMaterial','LineBasicMaterial','PointsMaterial',
+    'AmbientLight','DirectionalLight','PointLight','SpotLight','HemisphereLight',
+    'PerspectiveCamera','OrthographicCamera',
+    'Vector2','Vector3','Vector4','Quaternion','Euler',
+    'Matrix3','Matrix4','Color','Fog','FogExp2',
+    'TextureLoader','CubeTextureLoader','DataTexture','CanvasTexture',
+    'Raycaster','Clock','AnimationMixer','Scene',
+    'PCFSoftShadowMap','ACESFilmicToneMapping',
+    'Object3D','BufferAttribute','Float32BufferAttribute',
+    'MathUtils','DoubleSide','FrontSide','BackSide',
+    'AdditiveBlending','NormalBlending',
+  ];
+  for (const name of _expose) {
+    if (THREE[name] !== undefined) window[name] = THREE[name];
+  }
+
+  // ── Boot — runs after all user hooks are defined ──────────────────────
+  window.__initThree = function() {
+    const app = document.getElementById('app') || document.body;
+
+    window.scene    = new THREE.Scene();
+    window.clock    = new THREE.Clock();
+    window.camera   = new THREE.PerspectiveCamera(
+      75,
+      (app.clientWidth || window.innerWidth) / (app.clientHeight || window.innerHeight),
+      0.01, 1000
+    );
+
+    window.renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(app.clientWidth || window.innerWidth, app.clientHeight || window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+    renderer.toneMapping       = THREE.ACESFilmicToneMapping;
+    renderer.outputColorSpace  = 'srgb';
+
+    app.style.overflow = 'hidden';
+    renderer.domElement.style.cssText = 'position:absolute;top:0;left:0;width:100%!important;height:100%!important;display:block;';
+    app.appendChild(renderer.domElement);
+
+    // ── HDRI environment loading (reflejos realistas en PBR) ─────────────
+    // loadEnvironment(path) → carga un .hdr y lo aplica como scene.environment
+    // (y opcionalmente scene.background). Llama a window.onEnvironmentLoaded()
+    // si existe, una vez aplicado.
+    // Nota: el PMREMGenerator se crea por llamada (no compartido) porque
+    // dispose() lo invalida — reutilizarlo tras un hot reload o una segunda
+    // llamada rompía con "Cannot read properties of undefined (reading 'image')".
+    const _rgbeLoader = new RGBELoader();
+    window.loadEnvironment = function(path, useAsBackground, onLoaded, onError) {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      pmrem.compileEquirectangularShader();
+      _rgbeLoader.load(
+        path,
+        function(hdrTexture) {
+          const envMap = pmrem.fromEquirectangular(hdrTexture).texture;
+          scene.environment = envMap;
+          if (useAsBackground) scene.background = envMap;
+          hdrTexture.dispose();
+          pmrem.dispose();
+          const done = onLoaded || window.onEnvironmentLoaded;
+          if (typeof done === 'function') done(envMap);
+        },
+        undefined,
+        function(err) {
+          const fail = onError || window.onEnvironmentError;
+          if (typeof fail === 'function') fail(String(err?.message ?? err));
+          else console.error('[Spork three] loadEnvironment error:', err);
+        }
+      );
+    };
+
+    if (typeof window.setup === 'function') window.setup();
+
+    window.addEventListener('resize', function() {
+      const a = document.getElementById('app') || document.body;
+      const w = a.clientWidth  || window.innerWidth;
+      const h = a.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      if (typeof window.onResize === 'function') window.onResize();
+    });
+
+    const hasQ5 = typeof window.Q5 !== 'undefined';
+    if (!hasQ5) {
+      // Three es el driver exclusivo del loop
+      (function animate() {
+        requestAnimationFrame(animate);
+        if (typeof window.draw === 'function') window.draw(clock.getDelta());
+        renderer.render(scene, camera);
+      })();
+    } else {
+      // Q5 es el driver — Three solo renderiza al final de cada frame de Q5.
+      // Saltamos el primer frame para que Q5 haya dibujado antes de que Three
+      // intente leer texturas de canvas, evitando el warning "no image data found".
+      let __threeFrames = 0;
+      const _origDraw = window.draw;
+      window.draw = function() {
+        if (typeof _origDraw === 'function') _origDraw();
+        if (++__threeFrames > 1) renderer.render(scene, camera);
+      };
+    }
+  };
+
+  // ── Keyboard input (Q5-compatible API) ───────────────────────────────
+  const _keys = new Set();
+  window.addEventListener('keydown', e => _keys.add(e.keyCode));
+  window.addEventListener('keyup',   e => _keys.delete(e.keyCode));
+  window.keyIsDown   = code => _keys.has(code);
+  window.LEFT_ARROW  = 37;
+  window.RIGHT_ARROW = 39;
+  window.UP_ARROW    = 38;
+  window.DOWN_ARROW  = 40;
+
+  // ── Math helpers (Q5-compatible) ──────────────────────────────────────
+  window.constrain = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  window.lerp      = (a, b, t)   => a + (b - a) * t;
+  window.dist      = (x1,y1,x2,y2) => Math.hypot(x2-x1, y2-y1);
+  window.map       = (v,a,b,c,d) => c + (v-a)/(b-a)*(d-c);
+  window.noise     = () => Math.random(); // placeholder — sin p5 noise real
+
+  // ── GLTF model loading ─────────────────────────────────────────────────
+  // loadModel(path) → carga un .glb/.gltf de forma asíncrona.
+  // Al terminar llama a window.onModelLoaded(scene) si existe, donde
+  // `scene` ya es el THREE.Group listo para añadir con scene.add(scene).
+  // En error llama a window.onModelError(message) si existe.
+  const _gltfLoader = new GLTFLoader();
+  window.loadModel = function(path, onLoaded, onProgress, onError) {
+    _gltfLoader.load(
+      path,
+      function(gltf) {
+        const done = onLoaded || window.onModelLoaded;
+        if (typeof done === 'function') done(gltf.scene, gltf);
+      },
+      function(xhr) {
+        const prog = onProgress || window.onModelProgress;
+        if (typeof prog === 'function' && xhr.total) prog(xhr.loaded / xhr.total);
+      },
+      function(err) {
+        const fail = onError || window.onModelError;
+        if (typeof fail === 'function') fail(String(err?.message ?? err));
+        else console.error('[Spork three] loadModel error:', err);
+      }
+    );
+  };
+
+  // Esperar a DOMContentLoaded para que window.setup/draw estén definidos
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => window.__initThree());
+  } else {
+    window.__initThree();
+  }
+  </script>
+}
+}
+
+@if target == "bun" {
+bun {
+  // three.js is browser-only
+}
+}
+

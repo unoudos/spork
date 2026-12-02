@@ -1,0 +1,94 @@
+# @title "Polymarket Risk-Reward Scanner"
+
+
+app "Polymarket Scanner" {
+  page Home "/" {
+    state {
+      cargando      = true
+      error         = ""
+      oportunidades = []
+      ultima_act    = ""
+    }
+
+    load_server {
+      try {
+        results = ""
+        bun {
+          const __res = await fetch(
+            "https://gamma-api.polymarket.com/markets?closed=false&limit=100&order=volume&ascending=false",
+            { headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0" } }
+          );
+          if (!__res.ok) throw new Error(`HTTP ${__res.status}`);
+          const __markets = await __res.json();
+          const __ops = [];
+          for (const m of __markets) {
+            let prices = m["outcomePrices"];
+            if (typeof prices === "string") {
+              try { prices = JSON.parse(prices); } catch { continue; }
+            }
+            if (!Array.isArray(prices) || prices.length < 2) continue;
+            const yes_price = parseFloat(prices[0]) * 100;
+            const no_price  = parseFloat(prices[1]) * 100;
+            if (isNaN(yes_price) || isNaN(no_price)) continue;
+            if (yes_price <= 1 || yes_price >= 99) continue;
+            const lado         = yes_price <= 50 ? "SI" : "NO";
+            const precio       = yes_price <= 50 ? yes_price : no_price;
+            const ganancia     = 100 - precio;
+            const ratio        = ganancia / precio;
+            const ineficiencia = 100 - (yes_price + no_price);
+            const score        = ratio * 10 + Math.abs(ineficiencia);
+            const vol          = parseFloat(m["volume"] ?? "0");
+            __ops.push({
+              ticker:       String(m["conditionId"] ?? "").slice(0, 10),
+              title:        m["question"] ?? "Sin titulo",
+              lado,
+              precio:       precio.toFixed(1),
+              ganancia:     ganancia.toFixed(1),
+              ratio:        ratio.toFixed(2),
+              ineficiencia: ineficiencia.toFixed(1),
+              score,
+              vol:          vol > 1000 ? (vol/1000).toFixed(1)+"K" : vol.toFixed(0),
+            });
+          }
+          __ops.sort((a, b) => b.score - a.score);
+          results = JSON.stringify(__ops.slice(0, 10));
+        }
+        oportunidades = from_json(results)
+        cargando      = false
+        ultima_act    = "#{len(oportunidades)} oportunidades encontradas."
+      } except e {
+        cargando = false
+        error    = "Error: #{e}"
+      }
+    }
+
+    h1 "Polymarket Scanner"
+    p "Top oportunidades por ratio ganancia/riesgo."
+
+    if cargando         { p "Cargando mercados..." }
+    if error != ""      { p "Error: #{error}" }
+    if ultima_act != "" { p "#{ultima_act}" }
+
+    for op in oportunidades {
+      surface {
+        h3 "#{op.title}"
+        p "#{op.ticker}"
+        row {
+          surface { p "Comprar #{op.lado}";         p "Precio: #{op.precio}c"   }
+          surface { p "Ganancia: +#{op.ganancia}c";  p "Ratio: #{op.ratio}x"    }
+          surface { p "Inef: #{op.ineficiencia}c";   p "Vol: $#{op.vol}"        }
+        }
+      }
+    }
+
+    button "Actualizar" {
+      onClick: {
+        cargando      = true
+        oportunidades = []
+        ultima_act    = ""
+        error         = ""
+        __runLoadServer_home()
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+#@bun
+# @title "Ajedrez — granos por escaque"
+
+import "ajedrez.wasm.js": granos_en_escaque
+
+for escaque in 1..65{
+  g = granos_en_escaque(escaque)
+  print("Escaque #{escaque}: #{g} granos")
+  }

@@ -54,7 +54,6 @@ final class Spkui
                 void spkui_set_message_callback(spkui_msg_cb cb, void *user);
                 int spkui_eval(const char *js);
                 int spkui_close(void);
-                int spkui_open(const char *path, unsigned int flags);
                 int spkui_run_html(const char *html, const char *title, unsigned int width,
                                   unsigned int height, const char *base_dir, unsigned int flags);
             ', self::find());
@@ -78,12 +77,6 @@ final class Spkui
 
     public static function eval(string $js): int  { return self::ffi()->spkui_eval($js); }
     public static function close(): int           { return self::ffi()->spkui_close(); }
-
-    /** Abre un .htv / .spk / .wsk (con cabeceras title/width/height) y NO vuelve hasta que se cierra. */
-    public static function open(string $path, int $flags = 0): int
-    {
-        return self::ffi()->spkui_open(realpath($path) ?: $path, $flags);
-    }
 
     /** Abre la ventana y NO vuelve hasta que se cierra. */
     public static function run(string $html, string $title = 'spkui', int $width = 800, int $height = 600,

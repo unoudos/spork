@@ -1,0 +1,40 @@
+import "gui"
+import "q5"
+
+def setup() {
+  createCanvas(windowWidth, windowHeight, WEBGL)
+  background(0)
+  stroke(50, 200, 80, 80)
+  strokeWeight(1)
+}
+def windowResized() {
+  resizeCanvas(windowWidth, windowHeight, WEBGL)
+  background(0)
+}
+def draw() {
+  x = 0.0
+  y = 0.0
+  i = 0
+  while i < 2000 {
+    r = random(1.0)
+    if r < 0.01 {
+      nx = 0.0
+      ny = 0.16 * y
+    } elif r < 0.86 {
+      nx = 0.85*x + 0.04*y
+      ny = -0.04*x + 0.85*y + 1.6
+    } elif r < 0.93 {
+      nx = 0.2*x - 0.26*y
+      ny = 0.23*x + 0.22*y + 1.6
+    } else {
+      nx = -0.15*x + 0.28*y
+      ny = 0.26*x + 0.24*y + 0.44
+    }
+    x = nx
+    y = ny
+    px = width/2 + x * 60
+    py = height - y * 60
+    point(px, py)
+    i = i + 1
+  }
+}

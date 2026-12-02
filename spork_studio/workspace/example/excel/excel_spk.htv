@@ -1,0 +1,2319 @@
+import "web"
+# @title "spkui Sheet (Spork)"
+# @windowW 1100
+# @windowH 680
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  spkui Sheet — versión en Spork
+#  Mismo programa que excel.htv (JS), pero la lógica y la interfaz están
+#  escritas en Spork. Solo el HTML y el CSS van en el bloque html { }.
+#  Reglas del lenguaje que conviene recordar (se comprobaron compilando):
+#   - `x == nil` es estricto (===): para "no existe" usa nil_q(x)
+#   - `??` no existe; `for k, v in algo` solo con arrays de pares
+#   - no llamar a String()/Number(): compilan a `new String`/`new Number`
+#   - `for a...b` cuenta hacia atrás si b < a: solo con b >= a
+# ═══════════════════════════════════════════════════════════════════════════
+
+html {
+<style>
+  :root { --bg:#0f0f17; --fg:#e0e0f0; --panel:#13131f; --panel2:#1a1a2e; --line:#2a2a3a; --hover:#22223a; --btnfg:#c0c0d8;
+          --cline:#1e1e2e; --muted:#888; --formula:#82aaff; --err:#f87171; --warn:#fbbf24; --thumb:#3a3a5a; --eq:#555; --sel:rgba(99,102,241,.22); color-scheme: dark; }
+  :root[data-theme="light"] { --bg:#ffffff; --fg:#1f2330; --panel:#f1f2f7; --panel2:#ffffff; --line:#d5d8e3; --hover:#e6e8f2; --btnfg:#3a3f55;
+          --cline:#e3e5ee; --muted:#6b7085; --formula:#2f4fd1; --err:#d12c2c; --warn:#a86a00; --thumb:#b9bdd0; --eq:#999; --sel:rgba(99,102,241,.18); color-scheme: light; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; }
+
+  #app-shell { display: flex; flex-direction: column; height: 100vh; }
+  .tbar { background: var(--panel); flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 5px 10px;
+          border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  #fbar { background: var(--panel); flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-bottom: 1px solid var(--line); }
+  #statusbar { background: var(--panel); flex-shrink: 0; padding: 3px 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); display: flex; gap: 16px; }
+  #st-msg { color: var(--warn); }
+  #st-msg.err { color: var(--err); }
+  #st-file { margin-left: auto; }
+  .sep { width: 1px; height: 20px; background: var(--line); margin: 0 3px; }
+
+  .tb-btn { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; color: var(--btnfg);
+            padding: 3px 9px; font-size: 12.5px; cursor: pointer; transition: background .13s; white-space: nowrap; min-width: 28px; }
+  .tb-btn:hover { background: var(--hover); color: var(--fg); }
+  .tb-btn:active { background: #6366f1; color: #fff; }
+  .tb-btn.on { background: #6366f1; color: #fff; border-color: #6366f1; }
+  .tb-btn:disabled { opacity: .4; cursor: default; }
+  select.tb-btn { padding: 3px 4px; }
+  input[type=color] { width: 28px; height: 25px; padding: 1px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel2); cursor: pointer; }
+
+  #cell-ref { font-family: monospace; font-size: 13px; color: #6366f1; min-width: 44px; font-weight: 700; }
+  #formula-bar { flex: 1; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px;
+                 color: var(--fg); font-family: monospace; font-size: 13px; outline: none; }
+  #formula-bar:focus { border-color: #6366f1; }
+
+  #grid-wrap { flex: 1; overflow: auto; position: relative; }
+  #grid { border-collapse: collapse; table-layout: fixed; }
+
+  .col-hdr, .row-hdr { background: var(--panel); border: 1px solid var(--line); padding: 3px 4px; font-size: 12px; overflow: hidden;
+                       font-weight: 600; color: var(--muted); user-select: none; cursor: pointer; }
+  .col-hdr { text-align: center; position: sticky; top: 0; z-index: 10; }
+  .col-hdr.corner { left: 0; z-index: 11; cursor: default; }
+  .row-hdr { text-align: right; position: sticky; left: 0; z-index: 9; }
+  .col-hdr.active, .row-hdr.active { color: #6366f1; background: var(--panel2); }
+  .rz { position: absolute; right: 0; top: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 12; }
+  .rz:hover { background: #6366f1; opacity: .6; }
+
+  .cell { border: 1px solid var(--cline); height: 26px; position: relative; scroll-margin-top: 32px; scroll-margin-left: 44px; }
+  .cell input { width: 100%; height: 100%; background: transparent; border: none; outline: none; color: var(--fg); user-select: none;
+                font-size: 13px; padding: 0 6px; font-family: ui-monospace, Consolas, monospace; cursor: cell; }
+  .cell input:not([readonly]) { cursor: text; background: var(--panel2); user-select: text; }
+  .cell.sel { background-image: linear-gradient(var(--sel), var(--sel)); }
+  .cell.active-cell { outline: 2px solid #6366f1; outline-offset: -2px; z-index: 5; }
+  .cell.formula-cell input { color: var(--formula); }
+  .cell.error-cell input { color: var(--err); }
+  .cell.number-cell input { text-align: right; }
+
+  #ctx { position: fixed; z-index: 100; display: none; min-width: 230px; background: var(--panel2); border: 1px solid var(--line);
+         border-radius: 8px; padding: 4px; box-shadow: 0 8px 28px rgba(0,0,0,.35); font-size: 13px; }
+  #ctx .mi { display: flex; justify-content: space-between; gap: 24px; padding: 5px 10px; border-radius: 5px; cursor: pointer; color: var(--fg); white-space: nowrap; }
+  #ctx .mi:hover { background: #6366f1; color: #fff; }
+  #ctx .mi .k { color: var(--muted); font-size: 12px; }
+  #ctx .mi:hover .k { color: #e0e0ff; }
+  #ctx .ms { height: 1px; background: var(--line); margin: 4px 2px; }
+
+  #grid-wrap::-webkit-scrollbar { width: 8px; height: 8px; }
+  #grid-wrap::-webkit-scrollbar-track { background: var(--panel); }
+  #grid-wrap::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+  #grid-wrap::-webkit-scrollbar-thumb:hover { background: var(--thumb); }
+</style>
+<div id="app-shell">
+
+  <div class="tbar" id="tb1">
+    <span style="font-weight:700;color:#6366f1;font-size:15px;margin-right:4px">⚡ Sheet</span>
+    <button class="tb-btn" id="b-new" title="Hoja nueva">🗋 Nuevo</button>
+    <button class="tb-btn" id="b-save" title="Guardar (Ctrl+S)">💾 Guardar</button>
+    <button class="tb-btn" id="b-saveas">💾 Guardar como…</button>
+    <button class="tb-btn" id="b-open" title="Abrir (Ctrl+O)">📂 Abrir</button>
+    <button class="tb-btn" id="b-csv">⬇ CSV</button>
+    <div class="sep"></div>
+    <button class="tb-btn" id="b-undo" title="Deshacer (Ctrl+Z)">↶</button>
+    <button class="tb-btn" id="b-redo" title="Rehacer (Ctrl+Y)">↷</button>
+    <div class="sep"></div>
+    <button class="tb-btn" id="b-theme" title="Cambiar claro/oscuro">☀ Claro</button>
+  </div>
+
+  <div class="tbar" id="tb2">
+    <button class="tb-btn" id="b-bold" title="Negrita (Ctrl+B)"><b>N</b></button>
+    <button class="tb-btn" id="b-ital" title="Cursiva (Ctrl+I)"><i>K</i></button>
+    <button class="tb-btn" id="b-al-l" title="Izquierda">⇤</button>
+    <button class="tb-btn" id="b-al-c" title="Centrado">↔</button>
+    <button class="tb-btn" id="b-al-r" title="Derecha">⇥</button>
+    <input type="color" id="c-fg" title="Color del texto" value="#e0e0f0">
+    <input type="color" id="c-bg" title="Color de relleno" value="#0f0f17">
+    <button class="tb-btn" id="b-nocolor" title="Quitar colores y formato de la selección">⌀</button>
+    <select class="tb-btn" id="nf" title="Formato de número">
+      <option value="">General</option>
+      <option value="0">0</option>
+      <option value="0.00">0,00</option>
+      <option value="#,##0.00">1.234,00</option>
+      <option value="0.0%">0,0 %</option>
+      <option value="€">0,00 €</option>
+    </select>
+    <div class="sep"></div>
+    <button class="tb-btn" id="b-ir" title="Insertar fila encima">＋Fila</button>
+    <button class="tb-btn" id="b-dr" title="Borrar fila(s) de la selección">−Fila</button>
+    <button class="tb-btn" id="b-ic" title="Insertar columna a la izquierda">＋Col</button>
+    <button class="tb-btn" id="b-dc" title="Borrar columna(s) de la selección">−Col</button>
+    <div class="sep"></div>
+    <button class="tb-btn" id="b-help" title="Atajos de teclado">?</button>
+  </div>
+
+  <div id="fbar">
+    <span id="cell-ref">A1</span>
+    <span style="color:var(--eq)">=</span>
+    <input id="formula-bar" type="text" spellcheck="false" autocomplete="off">
+  </div>
+
+  <div id="grid-wrap">
+    <table id="grid">
+      <colgroup id="cg"></colgroup>
+      <thead id="grid-head"></thead>
+      <tbody id="grid-body"></tbody>
+    </table>
+  </div>
+
+  <div id="statusbar">
+    <span id="st-cell">A1</span>
+    <span id="st-sum"></span>
+    <span id="st-count"></span>
+    <span id="st-msg"></span>
+    <span id="st-file">sin guardar</span>
+  </div>
+</div>
+<div id="ctx"></div>
+<input type="file" id="file-in" accept=".json,application/json" style="display:none">
+
+}
+
+# ── Constantes ─────────────────────────────────────────────────────────────
+COLS = 10
+ROWS = 30
+MAXC = 52
+MAXR = 500
+MAX_FORMULA = 2000
+MAX_RANGE = 100000
+MAX_DEPTH = 1000
+MAX_UNDO = 100
+DEF_W = 90
+MIN_W = 30
+MAX_W = 600
+NF_LIST = ["", "0", "0.00", "#,##0.00", "0.0%", "€"]
+NUM_PAT = "^[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+)?$"
+OPS1 = "+-*/^&=<>(),;:%"
+CMP_OPS = ["=", "<>", "<", ">", "<=", ">="]
+RE_WS = new RegExp("[\t\r\n]+", "g")
+RE_CRLF = new RegExp("\r\n?", "g")
+RE_NLEND = new RegExp("\n$")
+RE_DQ = new RegExp('"', "g")
+RE_CSVQ = new RegExp('[",;\r\n]')
+
+# ── Estado (todo en un solo hash para no mezclar nombres con variables locales) ─
+M = {
+  data: {},          # { "A1": "=B1+C1" }  texto escrito por el usuario
+  fmt: {},           # { "A1": { b: 1, i: 1, al: "center", c: "#ff0000", bg: "#ffff00", nf: "0.00" } }
+  colW: {},          # anchos de columna distintos del normal
+  rows: 30,
+  cols: 10,
+  active: { r: 0, c: 0 },
+  anchor: { r: 0, c: 0 },
+  file: nil,
+  dirty: false,
+  label: "sin guardar",
+  editing: false,
+  edit_id: nil,
+  edit_orig: nil,
+  pre_edit: nil,
+  inputs: {},
+  undo: [],
+  redo: [],
+  clip: nil,
+  dragging: false,
+  paste_seen: false,
+  bar_touched: false,
+  msg_t: 0,
+  rz: nil,
+}
+CALC = { cache: {}, visiting: {}, depth: 0 }
+AST = { cache: {}, count: 0 }
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  1. Utilidades de texto
+# ═══════════════════════════════════════════════════════════════════════════
+def is_digit(ch) { return ch >= "0" && ch <= "9" }
+def is_alpha(ch) { return (ch >= "A" && ch <= "Z") || (ch >= "a" && ch <= "z") }
+def is_ident_start(ch) { return is_alpha(ch) || ch == "_" || ch == "$" }
+def is_ident_char(ch) { return is_alpha(ch) || is_digit(ch) || ch == "_" || ch == "$" || ch == "." }
+def is_num_text(s) { return match_q(s, NUM_PAT) }
+def fail(code) { raise code }
+
+# El error de una fórmula viaja como una excepción cuyo mensaje es el código (#REF!, #DIV/0!…)
+def err_code(ex) {
+  m = ex.message
+  if type(m) == "string" && starts_with(m, "#") { return m }
+  return "#ERR!"
+}
+
+def col_name(c) {
+  s = ""
+  c += 1
+  while c > 0 {
+    s = unichr(65 + (c - 1) % 26) + s
+    c = (c - 1) // 26
+  }
+  return s
+}
+def cell_id(r, c) { return col_name(c) + str(r + 1) }
+
+# "$AB$12" → { r, c, aC, aR }   (nil si no es una referencia)
+def parse_abs(s) {
+  n = len(s)
+  i = 0
+  ac = false
+  if i < n && s[i] == "$" {
+    ac = true
+    i += 1
+  }
+  letters = ""
+  while i < n && is_alpha(s[i]) {
+    letters += upcase(s[i])
+    i += 1
+  }
+  if len(letters) < 1 || len(letters) > 3 { return nil }
+  ar = false
+  if i < n && s[i] == "$" {
+    ar = true
+    i += 1
+  }
+  d0 = i
+  while i < n && is_digit(s[i]) { i += 1 }
+  if i == d0 || i != n || i - d0 > 7 { return nil }
+  r = int(substring(s, d0, n)) - 1
+  if r < 0 { return nil }
+  c = 0
+  for k in 0...len(letters) { c = c * 26 + letters.charCodeAt(k) - 64 }
+  return { r: r, c: c - 1, aC: ac, aR: ar }
+}
+def parse_ref(s) {
+  p = parse_abs(s)
+  if nil_q(p) { return nil }
+  return { r: p.r, c: p.c }
+}
+def fmt_ref(a) {
+  return (a.aC ? "$" : "") + col_name(a.c) + (a.aR ? "$" : "") + str(a.r + 1)
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  2. Analizador: texto → tokens → árbol (sin eval ni new Function)
+# ═══════════════════════════════════════════════════════════════════════════
+def lex(src) {
+  toks = []
+  i = 0
+  n = len(src)
+  while i < n {
+    ch = src[i]
+    s0 = i
+    if ch == " " || ch == "\t" || ch == "\n" || ch == "\r" {
+      i += 1
+      continue
+    }
+    if ch == '"' {                                    # texto "..."  ("" = comilla)
+      s = ""
+      i += 1
+      while true {
+        if i >= n { fail("#ERR!") }
+        c2 = src[i]
+        if c2 == '"' {
+          if src[i + 1] == '"' {
+            s += '"'
+            i += 2
+            continue
+          }
+          i += 1
+          break
+        }
+        s += c2
+        i += 1
+      }
+      toks.push({ k: "str", v: s, s: s0, e: i })
+      continue
+    }
+    if ch == "#" {                                    # #REF! (queda al borrar celdas a las que apuntaba la fórmula)
+      if upcase(substring(src, i, i + 5)) == "#REF!" {
+        i += 5
+        toks.push({ k: "errlit", v: "#REF!", s: s0, e: i })
+        continue
+      }
+      fail("#ERR!")
+    }
+    if is_digit(ch) || (ch == "." && is_digit(src[i + 1])) {
+      j = i
+      while j < n && is_digit(src[j]) { j += 1 }
+      if j < n && src[j] == "." {
+        j += 1
+        while j < n && is_digit(src[j]) { j += 1 }
+      }
+      if j < n && (src[j] == "e" || src[j] == "E") {
+        k2 = j + 1
+        if k2 < n && (src[k2] == "+" || src[k2] == "-") { k2 += 1 }
+        if k2 < n && is_digit(src[k2]) {
+          while k2 < n && is_digit(src[k2]) { k2 += 1 }
+          j = k2
+        }
+      }
+      i = j
+      toks.push({ k: "num", v: parseFloat(substring(src, s0, j)), s: s0, e: i })
+      continue
+    }
+    if is_ident_start(ch) {
+      j = i + 1
+      while j < n && is_ident_char(src[j]) { j += 1 }
+      toks.push({ k: "id", v: substring(src, i, j), s: s0, e: j })
+      i = j
+      continue
+    }
+    two = substring(src, i, i + 2)
+    if two == "<>" || two == "<=" || two == ">=" {
+      i += 2
+      toks.push({ k: "op", v: two, s: s0, e: i })
+      continue
+    }
+    if contains(OPS1, ch) {
+      i += 1
+      toks.push({ k: "op", v: ch, s: s0, e: i })
+      continue
+    }
+    fail("#ERR!")
+  }
+  return toks
+}
+
+def ps_op(ps, v) {
+  x = ps.t[ps.p]
+  return !nil_q(x) && x.k == "op" && x.v == v
+}
+def ps_eat(ps, v) {
+  if !ps_op(ps, v) { fail("#ERR!") }
+  ps.p += 1
+}
+
+def p_cmp(ps) {
+  l = p_concat(ps)
+  while true {
+    x = ps.t[ps.p]
+    if nil_q(x) || x.k != "op" || !include_q(CMP_OPS, x.v) { break }
+    ps.p += 1
+    l = { k: "bin", op: x.v, a: l, b: p_concat(ps) }
+  }
+  return l
+}
+def p_concat(ps) {
+  l = p_add(ps)
+  while ps_op(ps, "&") {
+    ps.p += 1
+    l = { k: "bin", op: "&", a: l, b: p_add(ps) }
+  }
+  return l
+}
+def p_add(ps) {
+  l = p_mul(ps)
+  while ps_op(ps, "+") || ps_op(ps, "-") {
+    op = ps.t[ps.p].v
+    ps.p += 1
+    l = { k: "bin", op: op, a: l, b: p_mul(ps) }
+  }
+  return l
+}
+def p_mul(ps) {
+  l = p_pow(ps)
+  while ps_op(ps, "*") || ps_op(ps, "/") {
+    op = ps.t[ps.p].v
+    ps.p += 1
+    l = { k: "bin", op: op, a: l, b: p_pow(ps) }
+  }
+  return l
+}
+def p_pow(ps) {
+  l = p_unary(ps)
+  while ps_op(ps, "^") {
+    ps.p += 1
+    l = { k: "bin", op: "^", a: l, b: p_unary(ps) }
+  }
+  return l
+}
+def p_unary(ps) {
+  if ps_op(ps, "-") {
+    ps.p += 1
+    return { k: "neg", a: p_unary(ps) }
+  }
+  if ps_op(ps, "+") {
+    ps.p += 1
+    return p_unary(ps)
+  }
+  e = p_prim(ps)
+  while ps_op(ps, "%") {
+    ps.p += 1
+    e = { k: "pct", a: e }
+  }
+  return e
+}
+def p_prim(ps) {
+  x = ps.t[ps.p]
+  ps.p += 1
+  if nil_q(x) { fail("#ERR!") }
+  if x.k == "num" || x.k == "str" { return { k: "lit", v: x.v } }
+  if x.k == "errlit" { fail("#REF!") }
+  if x.k == "op" && x.v == "(" {
+    e = p_cmp(ps)
+    ps_eat(ps, ")")
+    return e
+  }
+  if x.k == "id" {
+    u = upcase(x.v)
+    if ps_op(ps, "(") {                               # función
+      ps.p += 1
+      args = []
+      if !ps_op(ps, ")") {
+        while true {
+          args.push(p_cmp(ps))
+          if ps_op(ps, ",") || ps_op(ps, ";") {
+            ps.p += 1
+            continue
+          }
+          break
+        }
+      }
+      ps_eat(ps, ")")
+      return { k: "fn", name: u, args: args }
+    }
+    if u == "TRUE" || u == "VERDADERO" { return { k: "lit", v: true } }
+    if u == "FALSE" || u == "FALSO" { return { k: "lit", v: false } }
+    ra = parse_ref(u)
+    if nil_q(ra) { fail("#NAME?") }
+    if ps_op(ps, ":") {                               # rango A1:B3
+      ps.p += 1
+      y = ps.t[ps.p]
+      ps.p += 1
+      rb = nil
+      if !nil_q(y) && y.k == "id" { rb = parse_ref(y.v) }
+      if nil_q(rb) { fail("#ERR!") }
+      return {
+        k: "range",
+        r1: Math.min(ra.r, rb.r), r2: Math.max(ra.r, rb.r),
+        c1: Math.min(ra.c, rb.c), c2: Math.max(ra.c, rb.c)
+      }
+    }
+    return { k: "ref", r: ra.r, c: ra.c }
+  }
+  fail("#ERR!")
+}
+def parse_formula(src) {
+  ps = { t: lex(src), p: 0 }
+  e = p_cmp(ps)
+  if ps.p < len(ps.t) { fail("#ERR!") }
+  return e
+}
+
+# ── Reescritura de referencias (copiar/pegar, rellenar, insertar/borrar filas y columnas) ──
+# mapfn(ref, rol) → nueva referencia, o nil si desaparece (→ #REF!).  rol: single | start | end
+def rewrite_formula(src, mapfn) {
+  toks = nil
+  try {
+    toks = lex(src)
+  } except ex {
+    return src
+  }
+  out = ""
+  pos = 0
+  i = 0
+  nt = len(toks)
+  while i < nt {
+    t = toks[i]
+    if t.k != "id" {
+      i += 1
+      continue
+    }
+    nx = toks[i + 1]
+    if !nil_q(nx) && nx.k == "op" && nx.v == "(" {      # nombre de función
+      i += 1
+      continue
+    }
+    a = parse_abs(t.v)
+    if nil_q(a) {
+      i += 1
+      continue
+    }
+    t2 = toks[i + 2]
+    b = nil
+    if !nil_q(nx) && nx.k == "op" && nx.v == ":" && !nil_q(t2) && t2.k == "id" { b = parse_abs(t2.v) }
+    if !nil_q(b) {
+      rev = a.r > b.r || a.c > b.c
+      ma = mapfn(a, rev ? "end" : "start")
+      mb = mapfn(b, rev ? "start" : "end")
+      bad = nil_q(ma) || nil_q(mb)
+      if !bad {
+        bad = rev ? (mb.r > ma.r || mb.c > ma.c) : (ma.r > mb.r || ma.c > mb.c)
+      }
+      out += substring(src, pos, t.s) + (bad ? "#REF!" : fmt_ref(ma) + ":" + fmt_ref(mb))
+      pos = t2.e
+      i += 3
+    } else {
+      m1 = mapfn(a, "single")
+      out += substring(src, pos, t.s) + (nil_q(m1) ? "#REF!" : fmt_ref(m1))
+      pos = t.e
+      i += 1
+    }
+  }
+  return out + substring(src, pos)
+}
+def shift_map(dr, dc) {            # desplaza las referencias relativas (las $ no se mueven)
+  return ->(a, role) {
+    r = a.aR ? a.r : a.r + dr
+    c = a.aC ? a.c : a.c + dc
+    if r < 0 || c < 0 { return nil }
+    return { r: r, c: c, aR: a.aR, aC: a.aC }
+  }
+}
+def shift_raw(raw, dr, dc) {
+  if raw[0] == "=" && (dr != 0 || dc != 0) { return "=" + rewrite_formula(substring(raw, 1), shift_map(dr, dc)) }
+  return raw
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  3. Valores y conversiones
+# ═══════════════════════════════════════════════════════════════════════════
+def to_literal(raw) {
+  s = strip(raw)
+  if s != "" && is_num_text(s) { return float(s) }
+  return raw
+}
+def is_range(v) { return !nil_q(v) && type(v) == "object" && v.rng == true }
+def scalar(v) {
+  if is_range(v) { fail("#VALUE!") }
+  return v
+}
+def to_num(v) {
+  v = scalar(v)
+  tv = type(v)
+  if tv == "number" { return v }
+  if tv == "boolean" { return v ? 1 : 0 }
+  if nil_q(v) || v == "" { return 0 }
+  if tv == "string" && is_num_text(strip(v)) { return float(strip(v)) }
+  fail("#VALUE!")
+}
+def chk(n) {
+  if !isFinite(n) { fail("#NUM!") }
+  return n
+}
+def fmt_num(n) { return str(float(n.toFixed(10))) }
+def to_str(v) {
+  v = scalar(v)
+  tv = type(v)
+  if tv == "number" { return fmt_num(v) }
+  if tv == "boolean" { return v ? "VERDADERO" : "FALSO" }
+  if nil_q(v) { return "" }
+  return str(v)
+}
+def to_bool(v) {
+  v = scalar(v)
+  tv = type(v)
+  if tv == "boolean" { return v }
+  if tv == "number" { return v != 0 }
+  if v == "" { return false }
+  u = upcase(str(v))
+  if u == "TRUE" || u == "VERDADERO" { return true }
+  if u == "FALSE" || u == "FALSO" { return false }
+  fail("#VALUE!")
+}
+def cmp_vals(a, b) {
+  a = scalar(a)
+  b = scalar(b)
+  if a == "" && type(b) == "number" { a = 0 }
+  if b == "" && type(a) == "number" { b = 0 }
+  ta = type(a)
+  tb = type(b)
+  if ta != tb {
+    rank = { number: 0, string: 1, boolean: 2 }
+    return rank[ta] - rank[tb]
+  }
+  if ta == "string" {
+    a = a.toLowerCase()
+    b = b.toLowerCase()
+  }
+  if a < b { return -1 }
+  if a > b { return 1 }
+  return 0
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  4. Cálculo con caché y detección de ciclos (#REF!)
+# ═══════════════════════════════════════════════════════════════════════════
+def reset_calc() {
+  CALC.cache = {}
+  CALC.visiting = {}
+  CALC.depth = 0
+}
+def get_ast(src) {
+  key = "@" + src
+  a = AST.cache[key]
+  if !nil_q(a) {
+    if !nil_q(a.e) { fail(a.e) }
+    return a.t
+  }
+  if len(src) > MAX_FORMULA { fail("#ERR!") }
+  if AST.count > 5000 {
+    AST.cache = {}
+    AST.count = 0
+  }
+  AST.count += 1
+  try {
+    t = parse_formula(src)
+    AST.cache[key] = { t: t, e: nil }
+    return t
+  } except ex {
+    code = err_code(ex)
+    AST.cache[key] = { t: nil, e: code }
+    fail(code)
+  }
+}
+
+# Valor de una celda; lanza el error si lo es.  Un ciclo A1 → B1 → A1 da #REF!
+def cell_value(id) {
+  c = CALC.cache[id]
+  if !nil_q(c) {
+    if !nil_q(c.e) { fail(c.e) }
+    return c.v
+  }
+  if CALC.visiting[id] == true { fail("#REF!") }
+  if CALC.depth > MAX_DEPTH { fail("#REF!") }
+  raw = M.data[id]
+  out = nil
+  if nil_q(raw) || raw == "" {
+    out = { v: "", e: nil }
+  } elif raw[0] != "=" {
+    out = { v: to_literal(raw), e: nil }
+  } else {
+    CALC.visiting[id] = true
+    CALC.depth += 1
+    try {
+      v = eval_ast(get_ast(substring(raw, 1)))
+      if is_range(v) { fail("#VALUE!") }
+      out = { v: v, e: nil }
+    } except ex {
+      out = { v: nil, e: err_code(ex) }          # también el desbordamiento de pila → #ERR!
+    } finally {
+      delete(CALC.visiting, id)
+      CALC.depth -= 1
+    }
+  }
+  CALC.cache[id] = out
+  if !nil_q(out.e) { fail(out.e) }
+  return out.v
+}
+def cell_value_safe(id) {
+  try {
+    return cell_value(id)
+  } except ex {
+    return nil
+  }
+}
+
+def eval_ast(n) {
+  kd = n.k
+  case kd {
+    when "lit" { return n.v }
+    when "ref" { return cell_value(cell_id(n.r, n.c)) }
+    when "range" {
+      r1 = n.r1
+      r2 = n.r2
+      c1 = n.c1
+      c2 = n.c2
+      if (r2 - r1 + 1) * (c2 - c1 + 1) > MAX_RANGE { fail("#VALUE!") }
+      vals = []
+      for r in r1..r2 {
+        for c in c1..c2 { vals.push(cell_value(cell_id(r, c))) }
+      }
+      return { rng: true, vals: vals }
+    }
+    when "neg" { return -to_num(eval_ast(n.a)) }
+    when "pct" { return to_num(eval_ast(n.a)) / 100 }
+    when "bin" {
+      a = eval_ast(n.a)
+      b = eval_ast(n.b)
+      op = n.op
+      if op == "+" { return chk(to_num(a) + to_num(b)) }
+      if op == "-" { return chk(to_num(a) - to_num(b)) }
+      if op == "*" { return chk(to_num(a) * to_num(b)) }
+      if op == "/" {
+        d = to_num(b)
+        if d == 0 { fail("#DIV/0!") }
+        return chk(to_num(a) / d)
+      }
+      if op == "^" { return chk(Math.pow(to_num(a), to_num(b))) }
+      if op == "&" { return to_str(a) + to_str(b) }
+      if op == "=" { return cmp_vals(a, b) == 0 }
+      if op == "<>" { return cmp_vals(a, b) != 0 }
+      if op == "<" { return cmp_vals(a, b) < 0 }
+      if op == ">" { return cmp_vals(a, b) > 0 }
+      if op == "<=" { return cmp_vals(a, b) <= 0 }
+      if op == ">=" { return cmp_vals(a, b) >= 0 }
+      fail("#ERR!")
+    }
+    when "fn" { return call_fn(n) }
+  }
+  fail("#ERR!")
+}
+
+# ── Funciones (español / inglés) ─────────────────────────────────────────────
+def nums(args) {                   # en los rangos se ignoran el texto y los vacíos
+  out = []
+  for a in args {
+    if is_range(a) {
+      for v in a.vals {
+        if type(v) == "number" { out.push(v) }
+      }
+    } else {
+      out.push(to_num(a))
+    }
+  }
+  return out
+}
+def flat_args(args) {
+  out = []
+  for a in args {
+    if is_range(a) {
+      for v in a.vals { out.push(v) }
+    } else {
+      out.push(a)
+    }
+  }
+  return out
+}
+def need(args, lo, hi) {
+  if len(args) < lo || len(args) > hi { fail("#ERR!") }
+}
+def rnd(x, d) {
+  f = Math.pow(10, d)
+  sg = x < 0 ? -1 : 1
+  return chk(sg * Math.round(Math.abs(x) * f) / f)
+}
+def crit_fn(c) {                   # criterio de SUMAR.SI / CONTAR.SI: 5, ">5", "<>x", "texto"
+  c = scalar(c)
+  op = "="
+  rhs = c
+  if type(c) == "string" {
+    body = c
+    two = substring(c, 0, 2)
+    if two == "<=" || two == ">=" || two == "<>" {
+      op = two
+      body = c.slice(2)
+    } elif c != "" && contains("=<>", c[0]) {
+      op = c[0]
+      body = c.slice(1)
+    }
+    tb = strip(body)
+    rhs = (tb != "" && is_num_text(tb)) ? float(tb) : body
+  }
+  return ->(v) {
+    k = 0
+    if type(rhs) == "number" {
+      if type(v) != "number" { return op == "<>" }
+      k = v < rhs ? -1 : (v > rhs ? 1 : 0)
+    } else {
+      sa = type(v) == "number" ? fmt_num(v) : (nil_q(v) ? "" : str(v))
+      sa = sa.toLowerCase()
+      sb = str(rhs).toLowerCase()
+      k = sa < sb ? -1 : (sa > sb ? 1 : 0)
+    }
+    if op == "=" { return k == 0 }
+    if op == "<>" { return k != 0 }
+    if op == "<" { return k < 0 }
+    if op == ">" { return k > 0 }
+    if op == "<=" { return k <= 0 }
+    if op == ">=" { return k >= 0 }
+    return false
+  }
+}
+
+def fn_suma(a) {
+  s = 0
+  for v in nums(a) { s += v }
+  return chk(s)
+}
+def fn_promedio(a) {
+  v = nums(a)
+  if len(v) == 0 { fail("#DIV/0!") }
+  s = 0
+  for x in v { s += x }
+  return chk(s / len(v))
+}
+def fn_max(a) {
+  v = nums(a)
+  return len(v) > 0 ? Math.max.apply(nil, v) : 0
+}
+def fn_min(a) {
+  v = nums(a)
+  return len(v) > 0 ? Math.min.apply(nil, v) : 0
+}
+def fn_contar(a) { return len(nums(a)) }
+def fn_contara(a) {
+  n = 0
+  for v in flat_args(a) {
+    if v != "" { n += 1 }
+  }
+  return n
+}
+def fn_sumar_si(a) {
+  need(a, 2, 3)
+  if !is_range(a[0]) || (len(a) > 2 && !is_range(a[2])) { fail("#VALUE!") }
+  f = crit_fn(a[1])
+  sv = len(a) > 2 ? a[2].vals : a[0].vals
+  tot = 0
+  vals = a[0].vals
+  for i in 0...len(vals) {
+    if f(vals[i]) && type(sv[i]) == "number" { tot += sv[i] }
+  }
+  return chk(tot)
+}
+def fn_contar_si(a) {
+  need(a, 2, 2)
+  if !is_range(a[0]) { fail("#VALUE!") }
+  f = crit_fn(a[1])
+  n = 0
+  for v in a[0].vals {
+    if f(v) { n += 1 }
+  }
+  return n
+}
+def fn_abs(a) {
+  need(a, 1, 1)
+  return Math.abs(to_num(a[0]))
+}
+def fn_raiz(a) {
+  need(a, 1, 1)
+  x = to_num(a[0])
+  if x < 0 { fail("#NUM!") }
+  return Math.sqrt(x)
+}
+def fn_redondear(a) {
+  need(a, 1, 2)
+  return rnd(to_num(a[0]), len(a) > 1 ? Math.trunc(to_num(a[1])) : 0)
+}
+def fn_entero(a) {
+  need(a, 1, 1)
+  return Math.floor(to_num(a[0]))
+}
+def fn_potencia(a) {
+  need(a, 2, 2)
+  return chk(Math.pow(to_num(a[0]), to_num(a[1])))
+}
+def fn_residuo(a) {
+  need(a, 2, 2)
+  x = to_num(a[0])
+  y = to_num(a[1])
+  if y == 0 { fail("#DIV/0!") }
+  return chk(x - y * Math.floor(x / y))
+}
+def fn_pi(a) {
+  need(a, 0, 0)
+  return Math.PI
+}
+def fn_hoy(a) {
+  need(a, 0, 0)
+  return new Date().toISOString().slice(0, 10)
+}
+def fn_y(a) {
+  v = flat_args(a)
+  if len(v) == 0 { fail("#ERR!") }
+  for x in v {
+    if !to_bool(x) { return false }
+  }
+  return true
+}
+def fn_o(a) {
+  v = flat_args(a)
+  if len(v) == 0 { fail("#ERR!") }
+  for x in v {
+    if to_bool(x) { return true }
+  }
+  return false
+}
+def fn_no(a) {
+  need(a, 1, 1)
+  return !to_bool(a[0])
+}
+def fn_concat(a) {
+  out = ""
+  for v in flat_args(a) { out += to_str(v) }
+  return out
+}
+def fn_largo(a) {
+  need(a, 1, 1)
+  return len(to_str(a[0]))
+}
+def fn_mayusc(a) {
+  need(a, 1, 1)
+  return to_str(a[0]).toUpperCase()
+}
+def fn_minusc(a) {
+  need(a, 1, 1)
+  return to_str(a[0]).toLowerCase()
+}
+
+FN = {
+  "SUMA": fn_suma, "SUM": fn_suma,
+  "PROMEDIO": fn_promedio, "AVERAGE": fn_promedio, "AVG": fn_promedio,
+  "MAX": fn_max, "MIN": fn_min,
+  "CONTAR": fn_contar, "COUNT": fn_contar,
+  "CONTARA": fn_contara, "COUNTA": fn_contara,
+  "SUMAR.SI": fn_sumar_si, "SUMIF": fn_sumar_si,
+  "CONTAR.SI": fn_contar_si, "COUNTIF": fn_contar_si,
+  "ABS": fn_abs,
+  "RAIZ": fn_raiz, "SQRT": fn_raiz,
+  "REDONDEAR": fn_redondear, "ROUND": fn_redondear,
+  "ENTERO": fn_entero, "INT": fn_entero,
+  "POTENCIA": fn_potencia, "POWER": fn_potencia,
+  "RESIDUO": fn_residuo, "MOD": fn_residuo,
+  "PI": fn_pi,
+  "HOY": fn_hoy, "TODAY": fn_hoy,
+  "Y": fn_y, "AND": fn_y,
+  "O": fn_o, "OR": fn_o,
+  "NO": fn_no, "NOT": fn_no,
+  "CONCATENAR": fn_concat, "CONCAT": fn_concat, "CONCATENATE": fn_concat,
+  "LARGO": fn_largo, "LEN": fn_largo,
+  "MAYUSC": fn_mayusc, "UPPER": fn_mayusc,
+  "MINUSC": fn_minusc, "LOWER": fn_minusc,
+}
+
+def call_fn(n) {
+  name = n.name
+  args = n.args
+  # evaluación perezosa: solo se calcula la rama elegida (un ciclo en la otra no molesta)
+  if name == "SI" || name == "IF" {
+    need(args, 2, 3)
+    if to_bool(eval_ast(args[0])) { return scalar(eval_ast(args[1])) }
+    return len(args) > 2 ? scalar(eval_ast(args[2])) : false
+  }
+  if name == "SI.ERROR" || name == "IFERROR" {
+    need(args, 2, 2)
+    try {
+      return scalar(eval_ast(args[0]))
+    } except ex {
+      if starts_with(str(ex.message), "#") { return scalar(eval_ast(args[1])) }
+      fail(ex.message)
+    }
+  }
+  f = FN[name]
+  if type(f) != "function" { fail("#NAME?") }
+  return f(args.map(->(x) { eval_ast(x) }))
+}
+
+# ── Mostrar valores ──────────────────────────────────────────────────────────
+def fmt_es(v, dec) {               # 1234.5 → "1.234,50"
+  s = Math.abs(v).toFixed(dec)
+  parts = s.split(".")
+  ip = parts[0]
+  out = ""
+  cnt = 0
+  i = len(ip) - 1
+  while i >= 0 {
+    out = ip[i] + out
+    cnt += 1
+    if cnt % 3 == 0 && i > 0 { out = "." + out }
+    i -= 1
+  }
+  if dec > 0 { out += "," + parts[1] }
+  return v < 0 ? "-" + out : out
+}
+def fmt_shown(v, nf) {
+  if type(v) != "number" { return to_str(v) }
+  if nil_q(nf) || nf == "" { return fmt_num(v) }
+  if nf == "0" { return v.toFixed(0) }
+  if nf == "0.00" { return v.toFixed(2) }
+  if nf == "#,##0.00" { return fmt_es(v, 2) }
+  if nf == "0.0%" { return (v * 100).toFixed(1) + "%" }
+  if nf == "€" { return fmt_es(v, 2) + " €" }
+  return fmt_num(v)
+}
+def disp(id) {                     # { text (sin formato), shown (con formato), num, error }
+  try {
+    v = cell_value(id)
+    f = M.fmt[id]
+    nf = nil_q(f) ? nil : f.nf
+    return { text: type(v) == "number" ? fmt_num(v) : to_str(v), shown: fmt_shown(v, nf), num: type(v) == "number", error: false }
+  } except ex {
+    code = err_code(ex)
+    return { text: code, shown: code, num: false, error: true }
+  }
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  5. Interfaz
+# ═══════════════════════════════════════════════════════════════════════════
+def el(id) { return document.getElementById(id) }
+def copy_obj(o) { return from_json(to_json(o)) }
+
+def sel_rect() {
+  a = M.anchor
+  b = M.active
+  return { r1: Math.min(a.r, b.r), r2: Math.max(a.r, b.r), c1: Math.min(a.c, b.c), c2: Math.max(a.c, b.c) }
+}
+def sel_each(cb) {
+  s = sel_rect()
+  for r in s.r1..s.r2 {
+    for c in s.c1..s.c2 { cb(r, c, cell_id(r, c)) }
+  }
+}
+
+# ── Deshacer / rehacer ───────────────────────────────────────────────────────
+def snapshot() { return to_json({ d: M.data, f: M.fmt, w: M.colW, nr: M.rows, nc: M.cols }) }
+def update_undo_buttons() {
+  el("b-undo").disabled = len(M.undo) == 0
+  el("b-redo").disabled = len(M.redo) == 0
+}
+def push_snap(s) {
+  M.undo.push(s)
+  if len(M.undo) > MAX_UNDO { M.undo.shift() }
+  M.redo = []
+  update_undo_buttons()
+}
+def push_undo() { push_snap(snapshot()) }
+def restore(s) {
+  o = from_json(s)
+  M.data = o.d
+  M.fmt = o.f
+  M.colW = o.w
+  M.rows = o.nr
+  M.cols = o.nc
+  M.editing = false
+  M.edit_id = nil
+  M.pre_edit = nil
+  M.active.r = Math.min(M.active.r, M.rows - 1)
+  M.active.c = Math.min(M.active.c, M.cols - 1)
+  M.anchor.r = Math.min(M.anchor.r, M.rows - 1)
+  M.anchor.c = Math.min(M.anchor.c, M.cols - 1)
+  build_grid()
+  focus_active()
+  set_dirty(true)
+  update_undo_buttons()
+}
+def undo() {
+  if M.editing { end_edit(M.inputs[M.edit_id], true) }
+  if len(M.undo) == 0 { return nil }
+  M.redo.push(snapshot())
+  restore(M.undo.pop())
+}
+def redo() {
+  if M.editing { end_edit(M.inputs[M.edit_id], true) }
+  if len(M.redo) == 0 { return nil }
+  M.undo.push(snapshot())
+  restore(M.redo.pop())
+}
+
+# ── Cuadrícula ───────────────────────────────────────────────────────────────
+def col_width(c) {
+  w = M.colW[c]
+  return nil_q(w) ? DEF_W : w
+}
+def apply_widths() {
+  h = '<col style="width:44px">'
+  tot = 44
+  for c in 0...M.cols {
+    h += '<col style="width:' + str(col_width(c)) + 'px">'
+    tot += col_width(c)
+  }
+  el("cg").innerHTML = h
+  el("grid").style.width = str(tot) + "px"
+}
+def focus_active() {
+  inp = M.inputs[cell_id(M.active.r, M.active.c)]
+  if !nil_q(inp) { inp.focus({ preventScroll: true }) }
+}
+
+def build_grid() {
+  apply_widths()
+  h = '<tr><th class="col-hdr corner"></th>'
+  for c in 0...M.cols {
+    h += '<th class="col-hdr" data-col="' + str(c) + '">' + col_name(c) + '<div class="rz" data-c="' + str(c) + '"></div></th>'
+  }
+  el("grid-head").innerHTML = h + "</tr>"
+  b = ""
+  for r in 0...M.rows {
+    b += '<tr><td class="row-hdr" data-row="' + str(r) + '">' + str(r + 1) + "</td>"
+    for c in 0...M.cols {
+      b += '<td class="cell"><input type="text" readonly spellcheck="false" autocomplete="off" data-r="' + str(r) + '" data-c="' + str(c) + '"></td>'
+    }
+    b += "</tr>"
+  }
+  el("grid-body").innerHTML = b
+  M.inputs = {}
+  list = el("grid-body").getElementsByTagName("input")
+  for i in 0...list.length {
+    inp = list[i]
+    inp.rr = int(inp.dataset.r)
+    inp.cc = int(inp.dataset.c)
+    M.inputs[cell_id(inp.rr, inp.cc)] = inp
+  }
+  refresh()
+  mark_headers()
+  sync_bar()
+}
+
+def refresh() {                    # recalcula y repinta todas las celdas (la que se edita conserva su texto)
+  reset_calc()
+  s = sel_rect()
+  multi = s.r1 != s.r2 || s.c1 != s.c2
+  for id in keys(M.inputs) {
+    inp = M.inputs[id]
+    d = disp(id)
+    raw = M.data[id]
+    f = M.fmt[id]
+    if nil_q(f) { f = {} }
+    td = inp.parentNode
+    r = inp.rr
+    c = inp.cc
+    if !(M.editing && M.edit_id == id) { inp.value = d.shown }
+    cls = "cell"
+    if r == M.active.r && c == M.active.c { cls += " active-cell" }
+    if multi && r >= s.r1 && r <= s.r2 && c >= s.c1 && c <= s.c2 { cls += " sel" }
+    if !nil_q(raw) && raw[0] == "=" && !d.error { cls += " formula-cell" }
+    if d.error { cls += " error-cell" }
+    if d.num { cls += " number-cell" }
+    td.className = cls
+    td.style.backgroundColor = f.bg || ""
+    inp.style.fontWeight = f.b ? "700" : ""
+    inp.style.fontStyle = f.i ? "italic" : ""
+    inp.style.textAlign = f.al || ""
+    inp.style.color = (f.c && !d.error) ? f.c : ""
+  }
+  total = 0
+  cnt = 0
+  if multi && (s.r2 - s.r1 + 1) * (s.c2 - s.c1 + 1) <= 50000 {
+    for r in s.r1..s.r2 {
+      for c in s.c1..s.c2 {
+        v = cell_value_safe(cell_id(r, c))
+        if type(v) == "number" {
+          total += v
+          cnt += 1
+        }
+      }
+    }
+  }
+  el("st-sum").textContent = cnt > 0 ? "Σ " + fmt_num(total) + "  ·  Prom " + fmt_num(total / cnt) : ""
+  el("st-count").textContent = multi ? str(s.r2 - s.r1 + 1) + "×" + str(s.c2 - s.c1 + 1) + " celdas" : ""
+}
+
+def mark_headers() {
+  s = sel_rect()
+  hs = document.querySelectorAll(".col-hdr[data-col]")
+  for i in 0...hs.length {
+    c = int(hs[i].dataset.col)
+    hs[i].classList.toggle("active", c >= s.c1 && c <= s.c2)
+  }
+  hs = document.querySelectorAll(".row-hdr[data-row]")
+  for i in 0...hs.length {
+    r = int(hs[i].dataset.row)
+    hs[i].classList.toggle("active", r >= s.r1 && r <= s.r2)
+  }
+}
+
+def sync_bar() {                   # barra de fórmulas, referencia y barra de formato según la celda activa
+  id = cell_id(M.active.r, M.active.c)
+  f = M.fmt[id]
+  if nil_q(f) { f = {} }
+  dark = document.documentElement.getAttribute("data-theme") != "light"
+  el("cell-ref").textContent = id
+  el("st-cell").textContent = id
+  el("formula-bar").value = M.data[id] || ""
+  el("b-bold").classList.toggle("on", !!f.b)
+  el("b-ital").classList.toggle("on", !!f.i)
+  el("b-al-l").classList.toggle("on", f.al == "left")
+  el("b-al-c").classList.toggle("on", f.al == "center")
+  el("b-al-r").classList.toggle("on", f.al == "right")
+  el("nf").value = f.nf || ""
+  el("c-fg").value = f.c || (dark ? "#e0e0f0" : "#1f2330")
+  el("c-bg").value = f.bg || (dark ? "#0f0f17" : "#ffffff")
+}
+
+def set_dirty(v) {
+  M.dirty = v
+  el("st-file").textContent = M.label + (v ? " •" : "")
+}
+def set_data(id, text) {
+  if nil_q(text) || text == "" {
+    delete(M.data, id)
+  } else {
+    M.data[id] = str(text)
+  }
+  set_dirty(true)
+}
+
+# ── Celda activa y edición ───────────────────────────────────────────────────
+def activate(r, c, extend) {
+  M.active = { r: r, c: c }
+  if !extend { M.anchor = { r: r, c: c } }
+  sync_bar()
+  refresh()
+  mark_headers()
+}
+def go(r, c, extend) {
+  if r >= M.rows && M.rows < MAXR && !extend {          # la hoja crece al llegar al final
+    M.rows = Math.min(MAXR, r + 1)
+    build_grid()
+  }
+  if c >= M.cols && M.cols < MAXC && !extend {
+    M.cols = Math.min(MAXC, c + 1)
+    build_grid()
+  }
+  r = Math.max(0, Math.min(M.rows - 1, r))
+  c = Math.max(0, Math.min(M.cols - 1, c))
+  activate(r, c, extend)
+  inp = M.inputs[cell_id(r, c)]
+  if nil_q(inp) { return nil }
+  inp.focus({ preventScroll: true })
+  if inp.scrollIntoView { inp.scrollIntoView({ block: "nearest", inline: "nearest" }) }
+}
+def select_rect(r1, c1, r2, c2) {
+  M.anchor = { r: r2, c: c2 }
+  M.active = { r: r1, c: c1 }
+  sync_bar()
+  refresh()
+  mark_headers()
+  focus_active()
+}
+
+def start_edit(inp, initial) {
+  if nil_q(inp) { return nil }
+  id = cell_id(inp.rr, inp.cc)
+  M.pre_edit = snapshot()
+  M.editing = true
+  M.edit_id = id
+  M.edit_orig = M.data[id]
+  inp.readOnly = false
+  inp.value = nil_q(initial) ? (M.data[id] || "") : initial
+  n = len(inp.value)
+  inp.setSelectionRange(n, n)
+  if !nil_q(initial) { live_edit(inp) }
+}
+def live_edit(inp) {               # cada pulsación: guarda, actualiza la barra y recalcula las demás celdas
+  set_data(M.edit_id, inp.value)
+  el("formula-bar").value = inp.value
+  refresh()
+}
+def end_edit(inp, commit) {
+  if !M.editing { return nil }
+  id = M.edit_id
+  if !commit {
+    if nil_q(M.edit_orig) {
+      delete(M.data, id)
+    } else {
+      M.data[id] = M.edit_orig
+    }
+  } elif !nil_q(M.pre_edit) && M.data[id] != M.edit_orig {
+    push_snap(M.pre_edit)
+  }
+  M.editing = false
+  M.edit_id = nil
+  M.pre_edit = nil
+  if !nil_q(inp) { inp.readOnly = true }
+  el("formula-bar").value = M.data[id] || ""
+  refresh()
+}
+
+# ── Edición de rangos: borrar, copiar, pegar, rellenar ───────────────────────
+def clear_sel() {
+  push_undo()
+  sel_each(->(r, c, id) { delete(M.data, id) })
+  set_dirty(true)
+  sync_bar()
+  refresh()
+}
+
+def copy_sel(cut) {
+  s = sel_rect()
+  cells = []
+  lines = []
+  reset_calc()
+  for r in s.r1..s.r2 {
+    row = []
+    tsv = []
+    for c in s.c1..s.c2 {
+      id = cell_id(r, c)
+      f = M.fmt[id]
+      row.push({ raw: M.data[id], f: nil_q(f) ? nil : copy_obj(f) })
+      tsv.push(disp(id).text.replace(RE_WS, " "))
+    }
+    cells.push(row)
+    lines.push(tsv.join("\t"))
+  }
+  M.clip = { cells: cells, h: s.r2 - s.r1 + 1, w: s.c2 - s.c1 + 1, r0: s.r1, c0: s.c1, tsv: lines.join("\n"), cut: cut ? s : nil }
+  try {
+    if typeof(__spkui) != "undefined" && __spkui != nil && __spkui.clipboard && typeof(__spkui.clipboard.write) == "function" {
+      __spkui.clipboard.write(M.clip.tsv)
+    } elif navigator.clipboard && navigator.clipboard.writeText {
+      navigator.clipboard.writeText(M.clip.tsv)["then"](->() { nil }, ->() { nil })
+    }
+  } except ex {
+    nil
+  }
+  msg(cut ? "Cortado (pega con Ctrl+V)" : "Copiado", false)
+}
+
+def parse_tsv(text) {
+  t = text.replace(RE_CRLF, "\n").replace(RE_NLEND, "")
+  return t.split("\n").map(->(l) { l.split("\t") })
+}
+
+def paste_internal() {
+  s = sel_rect()
+  tr = s.r1
+  tc = s.c1
+  clip = M.clip
+  fill_all = clip.h == 1 && clip.w == 1 && (s.r1 != s.r2 || s.c1 != s.c2)
+  th = fill_all ? s.r2 - s.r1 + 1 : clip.h
+  tw = fill_all ? s.c2 - s.c1 + 1 : clip.w
+  if tr + th > MAXR || tc + tw > MAXC {
+    msg("No cabe: se sale de la hoja", true)
+    return nil
+  }
+  push_undo()
+  cut = clip.cut
+  if !nil_q(cut) {                 # mover: se vacía el origen y las fórmulas no se desplazan
+    for r in cut.r1..cut.r2 {
+      for c in cut.c1..cut.c2 {
+        delete(M.data, cell_id(r, c))
+        delete(M.fmt, cell_id(r, c))
+      }
+    }
+  }
+  grow = false
+  if tr + th > M.rows {
+    M.rows = tr + th
+    grow = true
+  }
+  if tc + tw > M.cols {
+    M.cols = tc + tw
+    grow = true
+  }
+  for i in 0...th {
+    for j in 0...tw {
+      si = fill_all ? 0 : i
+      sj = fill_all ? 0 : j
+      src = clip.cells[si][sj]
+      id = cell_id(tr + i, tc + j)
+      raw = src.raw
+      if !nil_q(raw) && nil_q(cut) { raw = shift_raw(raw, tr + i - (clip.r0 + si), tc + j - (clip.c0 + sj)) }
+      if nil_q(raw) || raw == "" {
+        delete(M.data, id)
+      } else {
+        M.data[id] = raw
+      }
+      if !nil_q(src.f) {
+        M.fmt[id] = copy_obj(src.f)
+      } else {
+        delete(M.fmt, id)
+      }
+    }
+  }
+  clip.cut = nil
+  finish_paste(tr, tc, th, tw, grow)
+}
+
+def paste_text(text) {
+  rows = parse_tsv(text)
+  th = len(rows)
+  tw = 0
+  for rw in rows { tw = Math.max(tw, len(rw)) }
+  s = sel_rect()
+  tr = s.r1
+  tc = s.c1
+  if tr + th > MAXR || tc + tw > MAXC {
+    msg("No cabe: se sale de la hoja", true)
+    return nil
+  }
+  push_undo()
+  grow = false
+  if tr + th > M.rows {
+    M.rows = tr + th
+    grow = true
+  }
+  if tc + tw > M.cols {
+    M.cols = tc + tw
+    grow = true
+  }
+  for i in 0...th {
+    for j in 0...len(rows[i]) {
+      id = cell_id(tr + i, tc + j)
+      v = rows[i][j]
+      if v == "" {
+        delete(M.data, id)
+      } else {
+        M.data[id] = len(v) > MAX_FORMULA ? v.slice(0, MAX_FORMULA) : v
+      }
+    }
+  }
+  finish_paste(tr, tc, th, tw, grow)
+}
+
+def finish_paste(tr, tc, th, tw, grow) {
+  set_dirty(true)
+  M.anchor = { r: tr + th - 1, c: tc + tw - 1 }
+  M.active = { r: tr, c: tc }
+  if grow {
+    build_grid()
+  } else {
+    sync_bar()
+    refresh()
+    mark_headers()
+  }
+  focus_active()
+}
+
+# Lee el portapapeles: en spkui con la API nativa (sin ventana de permiso); si no, con el navegador
+def clip_read(done) {
+  try {
+    if typeof(__spkui) != "undefined" && __spkui != nil && __spkui.clipboard && typeof(__spkui.clipboard.read) == "function" {
+      __spkui.clipboard.read()["then"](->(t) { done(t) }, ->() { done("") })
+      return nil
+    }
+    if navigator.clipboard && navigator.clipboard.readText {
+      navigator.clipboard.readText()["then"](->(t) { done(t) }, ->() { done("") })
+      return nil
+    }
+  } except ex {
+    nil
+  }
+  done("")
+}
+
+def do_paste(text) {
+  if M.editing { return nil }
+  if !nil_q(M.clip) && (text == M.clip.tsv || text == "" || nil_q(text)) {
+    paste_internal()
+  } elif !nil_q(text) && text != "" {
+    paste_text(text)
+  }
+}
+def paste_fallback() {             # si el WebView no lanzó el evento paste, se lee el portapapeles
+  if M.paste_seen || M.editing { return nil }
+  clip_read(do_paste)
+}
+
+def copy_cell(sid, tid, dr, dc) {
+  raw = M.data[sid]
+  if nil_q(raw) {
+    delete(M.data, tid)
+  } else {
+    M.data[tid] = shift_raw(raw, dr, dc)
+  }
+  if !nil_q(M.fmt[sid]) {
+    M.fmt[tid] = copy_obj(M.fmt[sid])
+  } else {
+    delete(M.fmt, tid)
+  }
+}
+def fill_sel(dir) {                # Ctrl+D hacia abajo, Ctrl+R hacia la derecha (ajusta las referencias)
+  s = sel_rect()
+  down = dir == "down"
+  src0 = down ? s.r1 : s.c1
+  single = down ? s.r1 == s.r2 : s.c1 == s.c2
+  if single && src0 == 0 { return nil }
+  push_undo()
+  srcix = single ? src0 - 1 : src0
+  if down {
+    for c in s.c1..s.c2 {
+      sid = cell_id(srcix, c)
+      r0 = single ? s.r1 : s.r1 + 1
+      for r in r0..s.r2 { copy_cell(sid, cell_id(r, c), r - srcix, 0) }
+    }
+  } else {
+    for r in s.r1..s.r2 {
+      sid = cell_id(r, srcix)
+      c0 = single ? s.c1 : s.c1 + 1
+      for c in c0..s.c2 { copy_cell(sid, cell_id(r, c), 0, c - srcix) }
+    }
+  }
+  set_dirty(true)
+  refresh()
+}
+
+# ── Formato ──────────────────────────────────────────────────────────────────
+def apply_fmt(patch) {
+  push_undo()
+  sel_each(->(r, c, id) {
+    f = Object.assign({}, M.fmt[id] || {})
+    for k in keys(patch) {
+      pv = patch[k]
+      if nil_q(pv) || pv == "" || pv == false {
+        delete(f, k)
+      } else {
+        f[k] = pv
+      }
+    }
+    if len(keys(f)) > 0 {
+      M.fmt[id] = f
+    } else {
+      delete(M.fmt, id)
+    }
+  })
+  set_dirty(true)
+  sync_bar()
+  refresh()
+}
+def toggle_fmt(k) {
+  holder = { all: true }
+  sel_each(->(r, c, id) {
+    f = M.fmt[id]
+    if nil_q(f) || !f[k] { holder.all = false }
+  })
+  patch = {}
+  patch[k] = holder.all ? false : 1
+  apply_fmt(patch)
+}
+def align_fmt(a) {
+  f = M.fmt[cell_id(M.active.r, M.active.c)]
+  apply_fmt({ al: (!nil_q(f) && f.al == a) ? nil : a })
+}
+def clear_format() { apply_fmt({ c: nil, bg: nil, b: false, i: false, al: nil, nf: nil }) }
+def sanitize_fmt(o) {
+  f = {}
+  if !nil_q(o) && type(o) == "object" {
+    if o.b { f.b = 1 }
+    if o.i { f.i = 1 }
+    if o.al == "left" || o.al == "center" || o.al == "right" { f.al = o.al }
+    if type(o.c) == "string" && match_q(o.c, "^#[0-9a-fA-F]{6}$") { f.c = o.c }
+    if type(o.bg) == "string" && match_q(o.bg, "^#[0-9a-fA-F]{6}$") { f.bg = o.bg }
+    if type(o.nf) == "string" && o.nf != "" && include_q(NF_LIST, o.nf) { f.nf = o.nf }
+  }
+  return f
+}
+
+# ── Filas y columnas ─────────────────────────────────────────────────────────
+def restructure(mapfn, nr, nc, shiftw) {
+  push_undo()
+  nd = {}
+  nf = {}
+  for id in keys(M.data) {
+    p = parse_ref(id)
+    m = nil_q(p) ? nil : mapfn({ r: p.r, c: p.c }, "single")
+    if nil_q(m) { continue }
+    raw = M.data[id]
+    if raw[0] == "=" { raw = "=" + rewrite_formula(substring(raw, 1), mapfn) }
+    nd[cell_id(m.r, m.c)] = raw
+  }
+  for id in keys(M.fmt) {
+    p = parse_ref(id)
+    m = nil_q(p) ? nil : mapfn({ r: p.r, c: p.c }, "single")
+    if !nil_q(m) { nf[cell_id(m.r, m.c)] = M.fmt[id] }
+  }
+  M.data = nd
+  M.fmt = nf
+  M.rows = nr
+  M.cols = nc
+  if !nil_q(shiftw) {
+    w = {}
+    for k in keys(M.colW) {
+      m = shiftw(int(k))
+      if !nil_q(m) { w[m] = M.colW[k] }
+    }
+    M.colW = w
+  }
+  M.active.r = Math.min(M.active.r, M.rows - 1)
+  M.active.c = Math.min(M.active.c, M.cols - 1)
+  M.anchor = { r: M.active.r, c: M.active.c }
+  set_dirty(true)
+  build_grid()
+  focus_active()
+}
+def insert_rows(r0, n) {
+  if M.rows + n > MAXR {
+    msg("Máximo " + str(MAXR) + " filas", true)
+    return nil
+  }
+  restructure(->(a, role) { { r: a.r >= r0 ? a.r + n : a.r, c: a.c, aR: a.aR, aC: a.aC } }, M.rows + n, M.cols, nil)
+}
+def delete_rows(r0, r1) {
+  n = r1 - r0 + 1
+  if M.rows - n < 1 {
+    msg("La hoja necesita al menos una fila", true)
+    return nil
+  }
+  restructure(->(a, role) {
+    r = a.r
+    if r >= r0 && r <= r1 {
+      if role == "single" { return nil }
+      r = role == "start" ? r0 : r0 - 1
+      if r < 0 { return nil }
+    } elif r > r1 {
+      r -= n
+    }
+    return { r: r, c: a.c, aR: a.aR, aC: a.aC }
+  }, M.rows - n, M.cols, nil)
+}
+def insert_cols(c0, n) {
+  if M.cols + n > MAXC {
+    msg("Máximo " + str(MAXC) + " columnas", true)
+    return nil
+  }
+  restructure(->(a, role) { { r: a.r, c: a.c >= c0 ? a.c + n : a.c, aR: a.aR, aC: a.aC } }, M.rows, M.cols + n, ->(k) { k >= c0 ? k + n : k })
+}
+def delete_cols(c0, c1) {
+  n = c1 - c0 + 1
+  if M.cols - n < 1 {
+    msg("La hoja necesita al menos una columna", true)
+    return nil
+  }
+  restructure(->(a, role) {
+    c = a.c
+    if c >= c0 && c <= c1 {
+      if role == "single" { return nil }
+      c = role == "start" ? c0 : c0 - 1
+      if c < 0 { return nil }
+    } elif c > c1 {
+      c -= n
+    }
+    return { r: a.r, c: c, aR: a.aR, aC: a.aC }
+  }, M.rows, M.cols - n, ->(k) {
+    if k >= c0 && k <= c1 { return nil }
+    return k > c1 ? k - n : k
+  })
+}
+def duplicate_rows() {             # duplica las filas seleccionadas debajo (una sola entrada en deshacer)
+  s = sel_rect()
+  n = s.r2 - s.r1 + 1
+  if M.rows + n > MAXR {
+    msg("Máximo " + str(MAXR) + " filas", true)
+    return nil
+  }
+  insert_rows(s.r2 + 1, n)
+  for r in s.r1..s.r2 {
+    for c in 0...M.cols { copy_cell(cell_id(r, c), cell_id(r + n, c), n, 0) }
+  }
+  select_rect(s.r2 + 1, s.c1, s.r2 + n, s.c2)
+  set_dirty(true)
+  refresh()
+}
+def duplicate_cols() {
+  s = sel_rect()
+  n = s.c2 - s.c1 + 1
+  if M.cols + n > MAXC {
+    msg("Máximo " + str(MAXC) + " columnas", true)
+    return nil
+  }
+  insert_cols(s.c2 + 1, n)
+  for c in s.c1..s.c2 {
+    for r in 0...M.rows { copy_cell(cell_id(r, c), cell_id(r, c + n), 0, n) }
+  }
+  select_rect(s.r1, s.c2 + 1, s.r2, s.c2 + n)
+  set_dirty(true)
+  refresh()
+}
+
+# ── Mensajes ─────────────────────────────────────────────────────────────────
+def msg(text, is_err) {
+  e = el("st-msg")
+  e.textContent = text
+  e.className = is_err ? "err" : ""
+  clearTimeout(M.msg_t)
+  M.msg_t = setTimeout(->() { e.textContent = "" }, 5000)
+}
+def base_name(p) {
+  last = str(p).split("/").pop()
+  return last.split(unichr(92)).pop()
+}
+def set_file(t) {
+  M.label = t
+  set_dirty(M.dirty)
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  6. Archivos (.json, CSV)
+# ═══════════════════════════════════════════════════════════════════════════
+def has_host() {
+  return typeof(__spkui) != "undefined" && __spkui != nil && typeof(__spkui.dialog) == "function" && typeof(__spkui.writeFile) == "function" && typeof(__spkui.readFile) == "function"
+}
+def download(name, text, mime) {
+  a = document.createElement("a")
+  a.href = URL.createObjectURL(new Blob([text], { type: mime }))
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+async def ask_save(name, ext) {
+  p = await __spkui.dialog({ kind: "save", title: "Guardar", name: name, filter: [ext] })
+  if nil_q(p) || p == "" { return nil }
+  return p.toLowerCase().endsWith("." + ext) ? p : p + "." + ext
+}
+def model_json() {
+  return to_json({ app: "spkui-sheet", version: 2, numCols: M.cols, numRows: M.rows, data: M.data, fmt: M.fmt, colW: M.colW })
+}
+
+async def save_sheet(as_new) {
+  json = model_json()
+  if !has_host() {
+    download("hoja.json", json, "application/json")
+    set_file("⬇ hoja.json")
+    set_dirty(false)
+    return nil
+  }
+  try {
+    path = (!as_new && !nil_q(M.file)) ? M.file : await ask_save("hoja.json", "json")
+    if nil_q(path) { return nil }
+    await __spkui.writeFile(path, json)
+    M.file = path
+    set_file("💾 " + base_name(path))
+    set_dirty(false)
+    msg("Guardado", false)
+  } except ex {
+    msg("No se pudo guardar: " + str(ex.message || ex), true)
+  }
+}
+
+def ok_id(k) {
+  p = parse_ref(k)
+  if nil_q(p) || k != cell_id(p.r, p.c) || p.c >= MAXC || p.r >= MAXR { return nil }
+  return p
+}
+def load_model(text) {             # valida y carga un .json (lanza error si no es una hoja válida)
+  o = from_json(text)
+  if nil_q(o) || type(o) != "object" || nil_q(o.data) || type(o.data) != "object" { raise "archivo no válido" }
+  d = {}
+  f = {}
+  w = {}
+  mc = COLS
+  mr = ROWS
+  for k in keys(o.data) {
+    ref = ok_id(k)
+    if nil_q(ref) { continue }
+    v = o.data[k]
+    if type(v) != "string" && type(v) != "number" { continue }
+    v = str(v)
+    if v == "" || len(v) > MAX_FORMULA { continue }
+    d[k] = v
+    mc = Math.max(mc, ref.c + 1)
+    mr = Math.max(mr, ref.r + 1)
+  }
+  if !nil_q(o.fmt) && type(o.fmt) == "object" {
+    for k in keys(o.fmt) {
+      ref = ok_id(k)
+      if nil_q(ref) { continue }
+      sf = sanitize_fmt(o.fmt[k])
+      if len(keys(sf)) > 0 {
+        f[k] = sf
+        mc = Math.max(mc, ref.c + 1)
+        mr = Math.max(mr, ref.r + 1)
+      }
+    }
+  }
+  M.data = d
+  M.fmt = f
+  M.cols = Math.min(MAXC, Math.max(mc, Math.floor(float(o.numCols)) || COLS))
+  M.rows = Math.min(MAXR, Math.max(mr, Math.floor(float(o.numRows)) || ROWS))
+  if !nil_q(o.colW) && type(o.colW) == "object" {
+    for k in keys(o.colW) {
+      c = int(k)
+      v = float(o.colW[k])
+      if c >= 0 && c < M.cols && isFinite(v) { w[c] = Math.max(MIN_W, Math.min(MAX_W, Math.round(v))) }
+    }
+  }
+  M.colW = w
+  M.editing = false
+  M.edit_id = nil
+  M.pre_edit = nil
+  M.clip = nil
+  M.undo = []
+  M.redo = []
+  update_undo_buttons()
+}
+def after_load(label) {
+  M.active = { r: 0, c: 0 }
+  M.anchor = { r: 0, c: 0 }
+  build_grid()
+  go(0, 0, false)
+  set_file("📂 " + label)
+  set_dirty(false)
+  msg("Abierto", false)
+}
+def confirm_discard() {
+  return !M.dirty || len(keys(M.data)) == 0 || confirm("Hay cambios sin guardar. ¿Continuar?")
+}
+async def open_sheet() {
+  if !confirm_discard() { return nil }
+  if !has_host() {
+    el("file-in").click()
+    return nil
+  }
+  try {
+    p = await __spkui.dialog({ kind: "open", title: "Abrir hoja", filter: ["json"] })
+    if nil_q(p) || p == "" { return nil }
+    load_model(await __spkui.readFile(p))
+    M.file = p
+    after_load(base_name(p))
+  } except ex {
+    msg("No se pudo abrir: " + str(ex.message || ex), true)
+  }
+}
+
+def csv_cell(s) {
+  if RE_CSVQ.test(s) { return '"' + s.replace(RE_DQ, '""') + '"' }
+  return s
+}
+async def export_csv() {
+  max_r = 0
+  max_c = 0
+  for k in keys(M.data) {
+    p = parse_ref(k)
+    if !nil_q(p) {
+      max_r = Math.max(max_r, p.r)
+      max_c = Math.max(max_c, p.c)
+    }
+  }
+  reset_calc()
+  lines = []
+  for r in 0..max_r {
+    row = []
+    for c in 0..max_c { row.push(csv_cell(disp(cell_id(r, c)).text)) }
+    lines.push(row.join(","))
+  }
+  csv = "﻿" + lines.join("\n") + "\n"          # BOM: Excel lee bien los acentos
+  if !has_host() {
+    download("hoja.csv", csv, "text/csv")
+    msg("hoja.csv descargado", false)
+    return nil
+  }
+  try {
+    path = await ask_save("hoja.csv", "csv")
+    if nil_q(path) { return nil }
+    await __spkui.writeFile(path, csv)
+    msg("Exportado: " + base_name(path), false)
+  } except ex {
+    msg("No se pudo exportar: " + str(ex.message || ex), true)
+  }
+}
+
+def reset_sheet() {
+  M.data = {}
+  M.fmt = {}
+  M.colW = {}
+  M.file = nil
+  M.clip = nil
+  M.cols = COLS
+  M.rows = ROWS
+  M.editing = false
+  M.edit_id = nil
+  M.pre_edit = nil
+  M.undo = []
+  M.redo = []
+  M.active = { r: 0, c: 0 }
+  M.anchor = { r: 0, c: 0 }
+  update_undo_buttons()
+}
+def new_sheet() {
+  if !confirm_discard() { return nil }
+  reset_sheet()
+  M.label = "sin guardar"
+  set_dirty(false)
+  build_grid()
+  go(0, 0, false)
+}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  7. Menú contextual (clic derecho), tema y atajos
+# ═══════════════════════════════════════════════════════════════════════════
+def paste_menu() {
+  M.paste_seen = true
+  clip_read(do_paste)
+}
+def sel_insert_rows() {
+  s = sel_rect()
+  insert_rows(s.r1, s.r2 - s.r1 + 1)
+}
+def sel_delete_rows() {
+  s = sel_rect()
+  delete_rows(s.r1, s.r2)
+}
+def sel_insert_cols() {
+  s = sel_rect()
+  insert_cols(s.c1, s.c2 - s.c1 + 1)
+}
+def sel_delete_cols() {
+  s = sel_rect()
+  delete_cols(s.c1, s.c2)
+}
+MENU = [
+  ["✂  Cortar", "Ctrl+X", ->() { copy_sel(true) }],
+  ["⧉  Copiar", "Ctrl+C", ->() { copy_sel(false) }],
+  ["📋  Pegar", "Ctrl+V", paste_menu],
+  nil,
+  ["⎘  Duplicar fila", "", duplicate_rows],
+  ["⎘  Duplicar columna", "", duplicate_cols],
+  ["⤓  Rellenar hacia abajo", "Ctrl+D", ->() { fill_sel("down") }],
+  ["⤑  Rellenar a la derecha", "Ctrl+R", ->() { fill_sel("right") }],
+  nil,
+  ["＋  Insertar fila encima", "", sel_insert_rows],
+  ["＋  Insertar columna a la izquierda", "", sel_insert_cols],
+  ["−  Borrar fila", "", sel_delete_rows],
+  ["−  Borrar columna", "", sel_delete_cols],
+  nil,
+  ["⌫  Borrar contenido", "Supr", clear_sel],
+  ["⌀  Quitar formato", "", clear_format],
+]
+def hide_menu() { el("ctx").style.display = "none" }
+def show_menu(x, y) {
+  m = el("ctx")
+  h = ""
+  for i in 0...len(MENU) {
+    it = MENU[i]
+    if nil_q(it) {
+      h += '<div class="ms"></div>'
+    } else {
+      h += '<div class="mi" data-i="' + str(i) + '"><span>' + it[0] + '</span><span class="k">' + it[1] + "</span></div>"
+    }
+  }
+  m.innerHTML = h
+  m.style.display = "block"
+  w = m.offsetWidth
+  hh = m.offsetHeight
+  m.style.left = str(Math.max(4, Math.min(x, window.innerWidth - w - 4))) + "px"
+  m.style.top = str(Math.max(4, Math.min(y, window.innerHeight - hh - 4))) + "px"
+}
+
+def apply_theme(t) {
+  document.documentElement.setAttribute("data-theme", t)
+  el("b-theme").textContent = t == "light" ? "🌙 Oscuro" : "☀ Claro"
+  try {
+    localStorage.setItem("spkui-sheet-theme", t)
+  } except ex {
+    nil
+  }
+  if len(keys(M.inputs)) > 0 { sync_bar() }
+}
+def initial_theme() {
+  t = "dark"
+  try {
+    t = localStorage.getItem("spkui-sheet-theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
+  } except ex {
+    nil
+  }
+  return t == "light" ? "light" : "dark"
+}
+
+def on_cell_key(e) {
+  inp = e.target
+  if inp.tagName != "INPUT" { return nil }
+  k = e.key
+  r = M.active.r
+  c = M.active.c
+  if M.editing {
+    if k == "Enter" {
+      end_edit(inp, true)
+      go(r + (e.shiftKey ? -1 : 1), c, false)
+      e.preventDefault()
+    } elif k == "Tab" {
+      end_edit(inp, true)
+      go(r, c + (e.shiftKey ? -1 : 1), false)
+      e.preventDefault()
+    } elif k == "Escape" {
+      end_edit(inp, false)
+      e.preventDefault()
+    }
+    return nil
+  }
+  if e.ctrlKey || e.metaKey {
+    lk = k.toLowerCase()
+    handled = true
+    if lk == "c" {
+      copy_sel(false)
+    } elif lk == "x" {
+      copy_sel(true)
+    } elif lk == "a" {
+      select_rect(0, 0, M.rows - 1, M.cols - 1)
+    } elif lk == "z" {
+      if e.shiftKey { redo() } else { undo() }
+    } elif lk == "y" {
+      redo()
+    } elif lk == "b" {
+      toggle_fmt("b")
+    } elif lk == "i" {
+      toggle_fmt("i")
+    } elif lk == "d" {
+      fill_sel("down")
+    } elif lk == "r" {
+      fill_sel("right")
+    } elif lk == "v" {
+      M.paste_seen = false
+      setTimeout(paste_fallback, 150)
+      return nil                   # lo gestiona el evento paste
+    } else {
+      handled = false
+    }
+    if handled { e.preventDefault() }
+    return nil
+  }
+  if e.altKey { return nil }
+  x = e.shiftKey
+  if k == "ArrowUp" {
+    go(r - 1, c, x)
+    e.preventDefault()
+  } elif k == "ArrowDown" {
+    go(r + 1, c, x)
+    e.preventDefault()
+  } elif k == "ArrowLeft" {
+    go(r, c - 1, x)
+    e.preventDefault()
+  } elif k == "ArrowRight" {
+    go(r, c + 1, x)
+    e.preventDefault()
+  } elif k == "Tab" {
+    go(r, c + (x ? -1 : 1), false)
+    e.preventDefault()
+  } elif k == "Home" {
+    go(r, 0, x)
+    e.preventDefault()
+  } elif k == "Enter" || k == "F2" {
+    start_edit(M.inputs[cell_id(r, c)], nil)
+    e.preventDefault()
+  } elif k == "Escape" {
+    if !nil_q(M.clip) { M.clip.cut = nil }
+    select_rect(r, c, r, c)
+    e.preventDefault()
+  } elif k == "Delete" || k == "Backspace" {
+    clear_sel()
+    e.preventDefault()
+  } elif len(k) == 1 {
+    start_edit(M.inputs[cell_id(r, c)], k)
+    e.preventDefault()
+  }
+}
+
+def wire_events() {
+  body = el("grid-body")
+  body.addEventListener("focusin", ->(e) {
+    t = e.target
+    if t.tagName != "INPUT" { return nil }
+    if t.rr != M.active.r || t.cc != M.active.c { activate(t.rr, t.cc, false) }
+  })
+  body.addEventListener("focusout", ->(e) {
+    t = e.target
+    if M.editing && t.tagName == "INPUT" { end_edit(t, true) }
+  })
+  body.addEventListener("mousedown", ->(e) {
+    t = e.target
+    if t.tagName != "INPUT" || e.button != 0 { return nil }
+    if M.editing && t == M.inputs[M.edit_id] { return nil }      # clic dentro de la celda que se edita: cursor normal
+    if M.editing { end_edit(M.inputs[M.edit_id], true) }
+    activate(t.rr, t.cc, e.shiftKey)
+    M.dragging = true
+    e.preventDefault()
+    t.focus({ preventScroll: true })
+  })
+  body.addEventListener("mouseover", ->(e) {
+    if !M.dragging { return nil }
+    t = e.target
+    if t.tagName == "INPUT" { activate(t.rr, t.cc, true) }
+  })
+  document.addEventListener("mouseup", ->(e) {
+    if !M.dragging { return nil }
+    M.dragging = false
+    if !M.editing { focus_active() }
+  })
+  body.addEventListener("dblclick", ->(e) {
+    if e.target.tagName == "INPUT" && e.target.readOnly { start_edit(M.inputs[cell_id(M.active.r, M.active.c)], nil) }
+  })
+  body.addEventListener("input", ->(e) {
+    if M.editing && e.target.tagName == "INPUT" { live_edit(e.target) }
+  })
+  body.addEventListener("click", ->(e) {                          # número de fila: selecciona la fila
+    t = e.target
+    if t.classList && t.classList.contains("row-hdr") {
+      r = int(t.dataset.row)
+      select_rect(r, 0, r, M.cols - 1)
+    }
+  })
+  el("grid-head").addEventListener("click", ->(e) {               # letra de columna: selecciona la columna
+    t = e.target
+    if t.classList && t.classList.contains("col-hdr") && !nil_q(t.dataset.col) {
+      c = int(t.dataset.col)
+      select_rect(0, c, M.rows - 1, c)
+    }
+  })
+  body.addEventListener("keydown", on_cell_key)
+
+  # cambiar el ancho de una columna arrastrando el borde de su cabecera
+  el("grid-head").addEventListener("mousedown", ->(e) {
+    t = e.target
+    if !t.classList || !t.classList.contains("rz") { return nil }
+    c = int(t.dataset.c)
+    M.rz = { c: c, x0: e.clientX, w0: col_width(c), snap: snapshot() }
+    e.preventDefault()
+    e.stopPropagation()
+  })
+  document.addEventListener("mousemove", ->(e) {
+    if nil_q(M.rz) { return nil }
+    M.colW[M.rz.c] = Math.max(MIN_W, Math.min(MAX_W, M.rz.w0 + e.clientX - M.rz.x0))
+    apply_widths()
+  })
+  document.addEventListener("mouseup", ->(e) {
+    if nil_q(M.rz) { return nil }
+    if snapshot() != M.rz.snap {
+      push_snap(M.rz.snap)
+      set_dirty(true)
+    }
+    M.rz = nil
+  })
+
+  # barra de fórmulas
+  bar = el("formula-bar")
+  bar.addEventListener("input", ->(e) {
+    id = cell_id(M.active.r, M.active.c)
+    if !M.bar_touched {
+      push_undo()
+      M.bar_touched = true
+    }
+    set_data(id, bar.value)
+    if M.editing && M.edit_id == id && !nil_q(M.inputs[id]) { M.inputs[id].value = bar.value }
+    refresh()
+  })
+  bar.addEventListener("blur", ->(e) { M.bar_touched = false })
+  bar.addEventListener("keydown", ->(e) {
+    if e.key == "Enter" {
+      M.bar_touched = false
+      go(M.active.r + 1, M.active.c, false)
+      e.preventDefault()
+    } elif e.key == "Escape" {
+      M.bar_touched = false
+      go(M.active.r, M.active.c, false)
+      e.preventDefault()
+    }
+  })
+
+  # pegar
+  document.addEventListener("paste", ->(e) {
+    t = e.target
+    if t && (t.id == "formula-bar" || (t.tagName == "INPUT" && !t.readOnly)) { return nil }
+    M.paste_seen = true
+    e.preventDefault()
+    do_paste(e.clipboardData ? e.clipboardData.getData("text/plain") : "")
+  })
+
+  # menú contextual
+  el("ctx").addEventListener("mousedown", ->(e) { e.preventDefault() })
+  el("ctx").addEventListener("click", ->(e) {
+    t = e.target.closest ? e.target.closest(".mi") : nil
+    if nil_q(t) { return nil }
+    hide_menu()
+    it = MENU[int(t.dataset.i)]
+    if !nil_q(it) { it[2]() }
+    if !M.editing { focus_active() }
+  })
+  document.addEventListener("contextmenu", ->(e) {
+    t = e.target
+    if t && (t.id == "formula-bar" || (t.tagName == "INPUT" && !t.readOnly)) { return nil }   # en un cuadro de texto: menú normal
+    e.preventDefault()                                                                         # nunca el menú del navegador
+    cell = t && t.closest ? t.closest("td.cell") : nil
+    hdr = t && t.closest ? t.closest(".col-hdr, .row-hdr") : nil
+    if M.editing { end_edit(M.inputs[M.edit_id], true) }
+    if !nil_q(cell) {
+      inp = cell.querySelector("input")
+      s = sel_rect()
+      if !(inp.rr >= s.r1 && inp.rr <= s.r2 && inp.cc >= s.c1 && inp.cc <= s.c2) { activate(inp.rr, inp.cc, false) }
+      show_menu(e.clientX, e.clientY)
+    } elif !nil_q(hdr) && !nil_q(hdr.dataset.col) && hdr.dataset.col != "" {
+      cc = int(hdr.dataset.col)
+      s2 = sel_rect()
+      if !(s2.c1 <= cc && cc <= s2.c2 && s2.r1 == 0 && s2.r2 == M.rows - 1) { select_rect(0, cc, M.rows - 1, cc) }
+      show_menu(e.clientX, e.clientY)
+    } elif !nil_q(hdr) && !nil_q(hdr.dataset.row) {
+      rr = int(hdr.dataset.row)
+      s3 = sel_rect()
+      if !(s3.r1 <= rr && rr <= s3.r2 && s3.c1 == 0 && s3.c2 == M.cols - 1) { select_rect(rr, 0, rr, M.cols - 1) }
+      show_menu(e.clientX, e.clientY)
+    } else {
+      hide_menu()
+    }
+  })
+  document.addEventListener("mousedown", ->(e) {
+    if !e.target.closest || !e.target.closest("#ctx") { hide_menu() }
+  })
+  document.addEventListener("keydown", ->(e) {
+    if e.key == "Escape" { hide_menu() }
+    if !(e.ctrlKey || e.metaKey) { return nil }
+    k = e.key.toLowerCase()
+    if k == "s" {
+      save_sheet(e.shiftKey)
+      e.preventDefault()
+    } elif k == "o" {
+      open_sheet()
+      e.preventDefault()
+    } elif (k == "z" || k == "y") && e.target == document.body {
+      if k == "y" || e.shiftKey { redo() } else { undo() }
+      e.preventDefault()
+    }
+  })
+  el("grid-wrap").addEventListener("scroll", hide_menu)
+  window.addEventListener("blur", hide_menu)
+  window.addEventListener("resize", hide_menu)
+
+  # barra de herramientas
+  el("b-new").onclick = new_sheet
+  el("b-save").onclick = ->() { save_sheet(false) }
+  el("b-saveas").onclick = ->() { save_sheet(true) }
+  el("b-open").onclick = open_sheet
+  el("b-csv").onclick = export_csv
+  el("b-undo").onclick = undo
+  el("b-redo").onclick = redo
+  el("b-bold").onclick = ->() { toggle_fmt("b") }
+  el("b-ital").onclick = ->() { toggle_fmt("i") }
+  el("b-al-l").onclick = ->() { align_fmt("left") }
+  el("b-al-c").onclick = ->() { align_fmt("center") }
+  el("b-al-r").onclick = ->() { align_fmt("right") }
+  el("c-fg").addEventListener("change", ->(e) { apply_fmt({ c: e.target.value }) })
+  el("c-bg").addEventListener("change", ->(e) { apply_fmt({ bg: e.target.value }) })
+  el("b-nocolor").onclick = clear_format
+  el("nf").addEventListener("change", ->(e) { apply_fmt({ nf: e.target.value || nil }) })
+  el("b-ir").onclick = sel_insert_rows
+  el("b-dr").onclick = sel_delete_rows
+  el("b-ic").onclick = sel_insert_cols
+  el("b-dc").onclick = sel_delete_cols
+  el("b-theme").onclick = ->() {
+    apply_theme(document.documentElement.getAttribute("data-theme") == "light" ? "dark" : "light")
+  }
+  el("b-help").onclick = ->() {
+    alert("Atajos\n\nFlechas / Tab / Enter: moverse     Shift+flechas o arrastrar: seleccionar\nEscribir: editar la celda     F2 o doble clic: editar sin borrar     Esc: cancelar\nSupr: borrar el contenido     Ctrl+A: seleccionar todo\nCtrl+C / X / V: copiar, cortar, pegar (las fórmulas ajustan sus referencias)\nCtrl+D / Ctrl+R: rellenar hacia abajo / a la derecha\nCtrl+Z / Ctrl+Y: deshacer / rehacer     Ctrl+B / Ctrl+I: negrita / cursiva\nCtrl+S / Ctrl+O: guardar / abrir\n\nFórmulas: =SUMA(A1:A5)  =PROMEDIO(B1:B9)  =SI(A1>10;\"alto\";\"bajo\")  =SUMAR.SI(A1:A9;\">5\")  $A$1 = referencia fija")
+  }
+  el("file-in").addEventListener("change", ->(e) {
+    f = e.target.files && e.target.files[0]
+    if nil_q(f) { return nil }
+    rd = new FileReader()
+    rd.onload = ->() {
+      try {
+        load_model(str(rd.result))
+        M.file = nil
+        after_load(f.name)
+      } except ex {
+        msg("No se pudo abrir: " + str(ex.message || ex), true)
+      }
+    }
+    rd.readAsText(f)
+    e.target.value = ""
+  })
+}
+
+# ── API mínima para pruebas desde la consola (window.Sheet) ──────────────────
+window.Sheet = {
+  set: ->(id, t) {
+    set_data(id, t)
+    refresh()
+  },
+  get: ->(id) {
+    reset_calc()
+    return disp(id).text
+  },
+  shown: ->(id) {
+    reset_calc()
+    return disp(id).shown
+  },
+  raw: ->(id) { M.data[id] },
+  data: ->() { M.data },
+  fmt: ->() { M.fmt },
+  reset: ->() {
+    reset_sheet()
+    build_grid()
+  },
+  size: ->() { [M.rows, M.cols] },
+  sel: select_rect,
+  rewrite: ->(src, dr, dc) { rewrite_formula(src, shift_map(dr, dc)) },
+  copy: copy_sel,
+  paste: do_paste,
+  clip: ->() { nil_q(M.clip) ? nil : M.clip.tsv },
+  fill: fill_sel,
+  undo: undo,
+  redo: redo,
+  clear: clear_sel,
+  applyFmt: apply_fmt,
+  toggleFmt: toggle_fmt,
+  insertRows: insert_rows,
+  deleteRows: delete_rows,
+  insertCols: insert_cols,
+  deleteCols: delete_cols,
+  duplicateRows: duplicate_rows,
+  duplicateCols: duplicate_cols,
+  menu: ->() { MENU },
+  colW: ->() { M.colW },
+  undoDepth: ->() { len(M.undo) },
+  snapshot: snapshot,
+}
+
+# ── Arranque ─────────────────────────────────────────────────────────────────
+apply_theme(initial_theme())
+wire_events()
+build_grid()
+go(0, 0, false)
+set_dirty(false)
+update_undo_buttons()

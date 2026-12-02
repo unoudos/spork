@@ -1,0 +1,42 @@
+#@py
+# 40_fn_alias.spk — fn como alias exacto de def
+
+# fn básico
+fn suma(a, b) {
+  return a + b
+}
+
+
+# fn con valor por defecto
+fn saludar(nombre = "mundo") {
+  return "Hola, #{nombre}"
+}
+
+# fn con splat
+fn total(*nums) {
+  return nums | reduce(->(a, b) { a + b })
+}
+
+# async fn
+async fn esperar(x) {
+  return x * 2
+}
+
+# fn y def mezclados — idénticos en comportamiento
+def cuadrado(x) { return x * x }
+fn  cubo(x)     { return x * x * x }
+
+print(suma(3, 4))
+print(saludar("Victor"))
+print(saludar())
+print(total(1, 2, 3, 4, 5))
+print(cuadrado(4))
+print(cubo(3))
+
+# EXPECT:
+# 7
+# Hola, Victor
+# Hola, mundo
+# 15
+# 16
+# 27

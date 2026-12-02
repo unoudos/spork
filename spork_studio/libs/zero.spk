@@ -1,0 +1,45 @@
+# zero.spk — SporkZero runtime
+# Importa con: import "zero"
+# El compilador detecta este import y activa las transformaciones SporkZero:
+#   - preProcess:   Actor{} → Actor({})
+#   - postProcess:  function draw(){} → _SZ.on("draw", ...)
+#   - _SZ.start():  arranca el loop al final
+
+# ── Configuración por defecto (el usuario las sobreescribe) ─────────────────
+WIDTH  = 480
+HEIGHT = 320
+TITLE  = "Spork"
+BG     = "#000000"
+PI     = 3.14159265358979
+
+# ── Runtime SporkZero ────────────────────────────────────────────────────────
+html {
+<script>
+(function() {
+  function grabFocus() {
+    try { window.focus(); } catch(e) {}
+    try { document.body.focus(); } catch(e) {}
+    var c = document.querySelector('canvas');
+    if (c) { c.setAttribute('tabindex', '-1'); try { c.focus(); } catch(e) {} }
+  }
+  grabFocus();
+  [50, 150, 300, 600].forEach(function(ms) { setTimeout(grabFocus, ms); });
+  window.addEventListener('load', grabFocus);
+  document.addEventListener('mousedown', grabFocus);
+  document.addEventListener('click', grabFocus);
+  document.addEventListener('visibilitychange', function() { if (!document.hidden) grabFocus(); });
+})();
+</script>
+<script>
+(function() {
+  var _dpr = Math.min(window.devicePixelRatio || 1, /Mobi|Android/i.test(navigator.userAgent) ? 1 : 2);
+  Object.defineProperty(window, 'devicePixelRatio', { get: function() { return _dpr; }, configurable: true });
+  var _orig = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function(type, opts) {
+    if (type === '2d') opts = Object.assign({ alpha: false, desynchronized: true }, opts || {});
+    return _orig.call(this, type, opts);
+  };
+})();
+</script>
+<script src="SporkZero.runtime.min.js"></script>
+}

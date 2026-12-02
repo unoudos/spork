@@ -1,0 +1,47 @@
+#@py
+# Test de las funciones matemáticas nuevas añadidas a prelude.rs:
+# lcm, truncate, cbrt, sign, deg_to_rad, rad_to_deg, divmod, PI, E, TAU, INF, NAN
+
+def fmt(n) {
+  return round(n, 4)
+}
+
+# ── Tests ─────────────────────────────────────────────────────────────
+print("=== gcd / lcm ===")
+print("gcd(12, 18) = #{gcd(12, 18)}")        # 6 (ya existía)
+print("lcm(4, 6)   = #{lcm(4, 6)}")          # 12
+print("lcm(21, 6)  = #{lcm(21, 6)}")         # 42
+
+print("")
+print("=== truncate / sign / cbrt ===")
+print("truncate(3.9)   = #{truncate(3.9)}")    # 3
+print("truncate(-3.9)  = #{truncate(-3.9)}")   # -3
+print("sign(-42)       = #{sign(-42)}")        # -1
+print("sign(0)         = #{sign(0)}")          # 0
+print("sign(42)        = #{sign(42)}")         # 1
+print("cbrt(27)        = #{cbrt(27)}")         # 3
+print("cbrt(-8)        = #{cbrt(-8)}")         # -2
+
+print("")
+print("=== deg_to_rad / rad_to_deg ===")
+print("deg_to_rad(180) = #{fmt(deg_to_rad(180))}")   # ~3.1416 (PI)
+print("rad_to_deg(PI)  = #{fmt(rad_to_deg(PI))}")    # 180
+
+print("")
+print("=== divmod ===")
+resultado = divmod(17, 5)
+print("divmod(17, 5) = [#{resultado[0]}, #{resultado[1]}]")   # [3, 2]
+
+print("")
+print("=== Constantes ===")
+print("PI  = #{fmt(PI)}")     # 3.1416
+print("E   = #{fmt(E)}")      # 2.7183
+print("TAU = #{fmt(TAU)}")    # 6.2832
+print("INF > 1000000 ? #{INF > 1000000}")   # true
+print("NAN == NAN ?    #{NAN == NAN}")      # false (NaN nunca es igual a sí mismo)
+
+print("")
+print("=== Combinando todo (perímetro de círculo) ===")
+radio = 5
+perimetro = TAU * radio
+print("Perímetro (r=5): #{fmt(perimetro)}")   # ~31.4159

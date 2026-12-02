@@ -1,0 +1,6 @@
+# Paso 1 — comenta la mitad inferior del archivo
+# ¿Compila? → el bug está en la mitad comentada
+# ¿Sigue bloqueado? → el bug está en la mitad visible
+
+# Paso 2 — repite en la mitad problemática
+# hasta aislar la línea exacta

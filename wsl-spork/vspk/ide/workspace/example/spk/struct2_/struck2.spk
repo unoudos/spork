@@ -1,0 +1,46 @@
+#@py
+struct Producto {
+  id: int,
+  nombre: string,
+  precio: float,
+  cantidad: int
+}
+
+struct Factura {
+  numero: int,
+  fecha: string,
+  productos: array<Producto>,
+  total: float
+}
+
+fn calcular_total(factura: Factura) -> float {
+  total = 0.0
+  for p in factura.productos {
+    total += p.precio * p.cantidad
+  }
+  return total
+}
+
+fn agregar_producto(factura: Factura, prod: Producto) -> Factura {
+  factura.productos.push(prod)
+  factura.total = calcular_total(factura)
+  return factura
+}
+
+# Crear productos
+prod1 = Producto(1, "Teclado", 25.5, 3)
+prod2 = Producto(2, "Monitor", 150.0, 2)
+prod3 = Producto(3, "Mouse", 12.0, 5)
+
+# Crear factura
+factura = Factura(101, "2026-06-12", [], 0.0)
+
+# Agregar productos a la factura
+factura = agregar_producto(factura, prod1)
+factura = agregar_producto(factura, prod2)
+factura = agregar_producto(factura, prod3)
+
+print(factura.numero)              # 101
+print(factura.fecha)               # "2026-06-12"
+print(factura.productos[0].nombre) # "Teclado"
+print(factura.total)               # 25.5*3 + 150.0*2 + 12.0*5 = 446.5

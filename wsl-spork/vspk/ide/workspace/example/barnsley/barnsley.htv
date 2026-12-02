@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>Atractor de Lorenz</title>
+<link rel="icon" type="image/x-icon" href="assets/icon.ico">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6750A4;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+<script>window.__spkWasmReady=(async function(){if(location.protocol==='file:')throw new Error('abre la página por http (Ejecutar o spork web), no con doble clic: el navegador bloquea cargar wasm desde file://');var m=await import('./assets/barnsley.js');var ex=await m.default('./assets/barnsley_bg.wasm');window.buf_len=m.buf_len;window.calcular_lorenz=m.calcular_lorenz;window.init_puntos=m.init_puntos;window.spk_alloc=m.spk_alloc;window.spk_free=m.spk_free;window.xs_ptr=m.xs_ptr;window.ys_ptr=m.ys_ptr;window.__spkWasm={__mem:ex.memory,mem:ex.memory,u8:function(p,l){return new Uint8Array(ex.memory.buffer,p,l)},f64:function(p,l){return new Float64Array(ex.memory.buffer,p,l)},i32:function(p,l){return new Int32Array(ex.memory.buffer,p,l)}};})();</script>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<h1 class="sz-h1">Atractor de Lorenz — 100 000 puntos</h1><p class="sz-p">Calculado en WASM, pintado en canvas sin serializar nada.</p><script>window.__spkWasmReady.then(function(){
+
+      async function arrancar() {
+        init_puntos(100000);
+        calcular_lorenz(100000, 0.005);
+
+        const xs = __spkWasm.f64(xs_ptr(), buf_len());
+        const ys = __spkWasm.f64(ys_ptr(), buf_len());
+
+        // Insertar en #home-root (tiene items-center) en lugar de #app
+        const container = document.getElementById('home-root') || document.getElementById('app');
+        const W = Math.min(container.clientWidth || window.innerWidth - 32, 900);
+        const H = Math.round(W * 0.75);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = W; canvas.height = H;
+        canvas.style.cssText = 'max-width:100%;border-radius:12px';
+        container.appendChild(canvas);
+        const ctx = canvas.getContext('2d');
+
+        let minX = xs[0], maxX = xs[0], minY = ys[0], maxY = ys[0];
+        for (let i = 1; i < xs.length; i++) {
+          if (xs[i] < minX) minX = xs[i];
+          if (xs[i] > maxX) maxX = xs[i];
+          if (ys[i] < minY) minY = ys[i];
+          if (ys[i] > maxY) maxY = ys[i];
+        }
+        const scaleX = W / (maxX - minX);
+        const scaleY = H / (maxY - minY);
+
+        ctx.fillStyle = '#0a0a0a';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = 'rgba(100, 200, 255, 0.4)';
+
+        for (let i = 0; i < xs.length; i++) {
+          ctx.fillRect((xs[i] - minX) * scaleX, (ys[i] - minY) * scaleY, 1, 1);
+        }
+      }
+      arrancar();
+    
+});</script>
+
+
+</div></div>
+<script src="assets/spork.min.js"></script>
+<script>
+window.__state = {};
+Object.defineProperty(window, "listo", { configurable: true, enumerable: true, get: () => __state["listo"], set: v => { Spork.set("listo", v); } });
+
+
+
+
+Spork.init({ "listo": (false) });
+
+window.__spkWasmReady.then(function(){
+
+window.__spkWasmIsReady=true;window.dispatchEvent(new Event('spork-wasm-ready'));
+}).catch(function(e){console.error('wasm:',e);var d=document.createElement('pre');d.style.color='#c00';d.textContent='Error cargando wasm: '+e;document.body.prepend(d);});
+
+
+
+</script>
+</body>
+</html>

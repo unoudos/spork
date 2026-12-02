@@ -13,7 +13,6 @@ const lib = dlopen(findLib(), {
   spkui_set_message_callback: { args: [FFIType.function, FFIType.ptr], returns: FFIType.void },
   spkui_eval:                 { args: [FFIType.ptr], returns: FFIType.i32 },
   spkui_close:                { args: [], returns: FFIType.i32 },
-  spkui_open:                 { args: [FFIType.ptr, FFIType.u32], returns: FFIType.i32 },
   spkui_run_html:             { args: [FFIType.ptr, FFIType.ptr, FFIType.u32, FFIType.u32, FFIType.ptr, FFIType.u32],
                                returns: FFIType.i32 },
 });
@@ -52,9 +51,5 @@ function run(html: string, o: RunOptions = {}): number {
   );
 }
 
-function open(path: string, flags = 0): number {
-  return lib.symbols.spkui_open(cstr(path), flags);
-}
-
-const backend: Backend = { version, onMessage, evalJs, close, run, open };
+const backend: Backend = { version, onMessage, evalJs, close, run };
 export default backend;

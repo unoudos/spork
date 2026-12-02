@@ -1,0 +1,21 @@
+# @title "prueba1"
+# @color "#6200ee"
+# @windowW 752
+# @windowH 408
+#form {"title":"prueba1","w":752,"h":408,"color":"#6200ee","state":"","layout":"flow"}
+
+import "web"
+
+app "prueba1" {
+  page Home "/" {
+    col { 
+      #ctl {"id":"Row1","t":"row","x":0,"y":0,"w":200,"h":56,"p":{"wrap":"1","fh":"87","gap":"192"}}
+      row { style:"gap:192px;min-height:87px"
+        #ctl {"id":"Button2","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Button1","variant":"filled"},"par":"Row1"}
+        button "Button1" { style:"" }
+        #ctl {"id":"Button1","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Button1","variant":"filled"},"par":"Row1"}
+        button "Button1" { style:"" }
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+#@rust
+spk.write("out.txt", "hola desde spork")
+let contenido = spk.read("out.txt")
+print(contenido)
+print("FIN")
+

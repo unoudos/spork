@@ -1,0 +1,30 @@
+#import "chartjs"
+# Redes Wi-Fi cercanas (solo Android). La primera vez pide permiso de ubicación: acéptalo y vuelve a abrir.
+#html {
+  #<style>
+    ##app #spork-console{position:static!important;inset:auto!important;max-height:none!important;border-radius:8px;margin-top:12px}
+    ##app .sz-page{display:flex;flex-direction:column;padding:12px;box-sizing:border-box}
+    ##app #grafica{order:-1;width:100%!important;background:#fff;border-radius:8px;padding:8px}
+  #</style>
+  #<canvas id="grafica"></canvas>
+#}
+
+print("Buscando redes Wi-Fi…")
+redes = await __spkui.wifiScan()
+print(str(len(redes)) + " redes encontradas\n")
+
+nombres = []
+calidad = []
+for r in redes {
+  print(str(r.dbm) + " dBm · canal " + str(r.canal) + " (" + r.banda + ") · " + r.seguridad + " · " + r.ssid)
+  nombres.push(r.ssid)
+  calidad.push(r.calidad)
+}
+
+#alto = 60 + len(redes) * 22
+#document.getElementById("grafica").style.height = str(alto) + "px"
+#new Chart(document.getElementById("grafica"), {
+  #type: "bar",
+  #data: { labels: nombres, datasets: [{ label: "Calidad de señal (%)", data: calidad, backgroundColor: "#0f766e" }] },
+  #options: { indexAxis: "y", maintainAspectRatio: false, scales: { x: { min: 0, max: 100 } }, plugins: { legend: { display: false }, title: { display: true, text: "Redes Wi-Fi cercanas" } } }
+#})

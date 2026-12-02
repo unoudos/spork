@@ -1,0 +1,54 @@
+# @title "Media y Gráficos"
+# @color "#6200ee"
+# @fcolor "#FFFFFF"
+
+import "graphics"
+
+app "Demo" {
+  page Inicio "/" {
+
+    h1("📊 Gráficos")
+
+    chart {
+      type: "line"
+      label: "Ventas"
+      xs: ["Ene","Feb","Mar","Abr","May","Jun"]
+      ys: [120,190,150,220,170,260]
+      title: "Ventas 2024"
+      xlabel: "Mes"
+      ylabel: "€"
+    }
+
+    chart {
+      type: "pie"
+      label: "Cuota"
+      xs: ["A","B","C"]
+      ys: [30,50,20]
+      title: "Cuota de mercado"
+    }
+
+    h2("🖼️ Imagen")
+    img { src: "https://picsum.photos/seed/spork1/600/300" alt: "Foto de ejemplo" lightbox: true }
+
+    h2("🎬 Vídeo")
+    video {
+      src: "https://www.w3schools.com/html/mov_bbb.mp4"
+      type: "video/mp4"
+      src2: "https://www.w3schools.com/html/mov_bbb.webm"
+      type2: "video/webm"
+      poster: "https://picsum.photos/seed/spork2/600/300"
+      controls
+      width: "600"
+    }
+
+    h2("🎵 Audio")
+    audio {
+      src: "https://www.w3schools.com/html/horse.mp3"
+      type: "audio/mp3"
+      src2: "https://www.w3schools.com/html/horse.ogg"
+      type2: "audio/ogg"
+      controls
+    }
+
+  }
+}

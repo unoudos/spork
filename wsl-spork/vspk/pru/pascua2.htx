@@ -1,0 +1,63 @@
+import "web"
+# Cálculo de Pascua (Algoritmo de Gauss) en Spork
+
+print("Indique el año a calcular")
+# input devuelve string, @int lo convierte (como el to_i de Ruby)
+anio = int(input())
+
+# Tu parser.ts tiene parseCaseStatement que maneja 'case' y 'when'
+case anio {
+    when 1583...1700 {
+        M = 22
+        N = 2
+    }
+    when 1700...1800 {
+        M = 23
+        N = 3
+    }
+    when 1800...1900 {
+        M = 23
+        N = 4
+    }
+    when 1900...2100 {
+        M = 24
+        N = 5
+    }
+    when 2100...2200 {
+        M = 24
+        N = 6
+    }
+    when 2200...2300 {
+        M = 25
+        N = 0
+    }
+    otherwise {
+        print("Error: el algoritmo de Gauss solo es válido para años entre 1583 y 2299")
+        exitp(0)
+    }
+}
+
+a = anio % 19
+b = anio % 4
+c = anio % 7
+d = (19 * a + M) % 30
+e = (2 * b + 4 * c + 6 * d + N) % 7
+
+if (d + e < 10) {
+    dia = d + e + 22
+    mes = "Marzo"
+} else {
+    dia = d + e - 9
+    mes = "Abril"
+}
+
+# Excepciones especiales del algoritmo
+if ((d + e - 9 == 25) and (mes == "Abril") and (d == 28) and (e == 6) and (a > 10)) {
+    dia = 18
+}
+
+if (d + e - 9 == 26 and mes == "Abril") {
+    dia = 19
+}
+
+print("Domingo de pascuas cae #{dia} de #{mes}")

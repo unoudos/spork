@@ -1,0 +1,43 @@
+# For sobre rango .. (inclusivo) o ... (exclusivo)
+for i in 1..5  { print(i) }    # → 1 2 3 4 5
+for i in 1...5 { print(i) }    # → 1 2 3 4
+
+# Descendente — automático cuando from > to
+for i in 5..1  { print(i) }    # → 5 4 3 2 1
+for i in 5...1  { print(i) }   # → 4 3 2 1
+
+# For con range()
+for i in range(5)        { print(i) }   # → 0 1 2 3 4
+for i in range(1, 6)     { print(i) }   # → 1 2 3 4 5
+for i in range(0, 10, 2) { print(i) }   # → 0 2 4 6 8
+for i in range(5, 0, -1) { print(i) }   # → 5 4 3 2 1
+
+# For sobre array
+for item in ["a", "b", "c"] { print(item) }
+
+# While
+i = 0
+while i < 5 {
+  print(i)
+  i += 1
+}
+
+# loop — bucle infinito; se sale con break
+loop {
+  linea = input("> ")
+  break if linea == "salir"
+}
+
+# break y next (continue) con condición postfija
+for n in 1..10 {
+  next if n == 3
+  break if n == 7
+  print(n)
+}
+
+# Break y continue de la forma clásica
+for n in 1..10 {
+  if n == 3 { continue }
+  if n == 7 { break }
+  print(n)
+}

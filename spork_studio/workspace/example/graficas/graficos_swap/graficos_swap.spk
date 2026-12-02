@@ -1,0 +1,54 @@
+# @title "Gráficos con Spork"
+# @color "#6200ee"
+
+
+
+app "Gráficos" {
+  page Inicio "/" {
+    state {
+      # Forzamos una bandera booleana directa para evitar ternarios complejos
+      es_linea = true
+    }
+
+    h1 "📊 Librería Plot"
+    p "Selecciona el tipo de gráfico:"
+
+    card {
+      row {
+        button {
+          text: "Línea"
+          onClick: -> { es_linea = true }
+        }
+        
+        button {
+          text: "Tarta"
+          onClick: -> { es_linea = false }
+        }
+      }
+    }
+    
+    # Separando los dos bloques, Spork creará dos estructuras estáticas limpias
+    # que Alpine ocultará y mostrará usando su directiva nativa sin romper el render.
+    card {
+      if es_linea {
+        chart {
+          type: "line"
+          title: "Ventas 2024"
+          label: "Ventas"
+          xs: ["Ene", "Feb", "Mar", "Abr", "May", "Jun"]
+          ys: [120, 190, 150, 220, 170, 260]
+          xlabel: "Mes"
+          ylabel: "€"
+        }
+      } else {
+        chart {
+          type: "pie"
+          title: "Cuota de mercado"
+          label: "Cuota"
+          xs: ["A", "B", "C"]
+          ys: [30, 50, 20]
+        }
+      }
+    }
+  }
+}

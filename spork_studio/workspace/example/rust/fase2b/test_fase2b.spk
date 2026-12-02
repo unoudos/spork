@@ -1,0 +1,26 @@
+# ═══════════════════════════════════════════════════════════════
+# test_fase2b.spk — map / filter con lambda NATIVO
+# Sintaxis Spork real:  -> |x| { expr }
+# Deben emitir .iter().map(|&x| ...) / .iter().filter(...) nativos.
+# ═══════════════════════════════════════════════════════════════
+
+precios: num_array = [10.5, 20.0, 3.25, 8.75]
+
+# ── map: aplicar IVA (21%) ──────────────────────────────────────
+print("con IVA:")
+print(precios.map(-> |x| { x * 1.21 }))     # → .iter().map(|&x| x * 1.21_f64)
+
+# ── filter: los caros (> 10) ────────────────────────────────────
+print("caros (>10):")
+print(precios.filter(-> |x| { x > 10.0 }))  # → .iter().filter(|&&x| x > 10.0_f64)
+
+# ── map sobre int_array ─────────────────────────────────────────
+edades: int_array = [30, 25, 40, 18]
+print("dobles:")
+print(edades.map(-> |x| { x * 2 }))          # → Vec<i64>
+
+# ── filter int_array (mayores de edad) ──────────────────────────
+print("mayores:")
+print(edades.filter(-> |x| { x >= 21 }))
+
+print("fin fase2b")

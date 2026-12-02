@@ -1,0 +1,39 @@
+#@wasm-spk
+# Atractor de Lorenz (Spork -> Rust -> WASM). `spork run lorenz.spk` -> assets/lorenz.wasm
+fn calcular_xs(n: i64, dt: f64) -> float_array {
+  xs: float_array = []
+  x: f64 = 0.1
+  y: f64 = 0.0
+  z: f64 = 0.0
+  i: i64 = 0
+  while i < n {
+    dx: f64 = 10.0 * (y - x)
+    dy: f64 = x * (28.0 - z) - y
+    dz: f64 = x * y - 2.6666666666666665 * z
+    x += dx * dt
+    y += dy * dt
+    z += dz * dt
+    push(xs, x)
+    i += 1
+  }
+  return xs
+}
+
+fn calcular_zs(n: i64, dt: f64) -> float_array {
+  zs: float_array = []
+  x: f64 = 0.1
+  y: f64 = 0.0
+  z: f64 = 0.0
+  i: i64 = 0
+  while i < n {
+    dx: f64 = 10.0 * (y - x)
+    dy: f64 = x * (28.0 - z) - y
+    dz: f64 = x * y - 2.6666666666666665 * z
+    x += dx * dt
+    y += dy * dt
+    z += dz * dt
+    push(zs, z)
+    i += 1
+  }
+  return zs
+}

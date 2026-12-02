@@ -1,0 +1,107 @@
+import "gui"
+# @title "Test Kotlin"
+# @color "#3f51b5"
+
+# ── Plugin 1: simple, sin lógica real — solo confirma que el circuito
+# entero funciona (Kotlin compila, Gradle lo activa, MainActivity lo
+# registra, el JS le llega).
+kotlin {
+  // @plugin Ping
+
+  @PluginMethod
+  fun ping(call: PluginCall) {
+    val ret = JSObject()
+    ret.put("message", "pong")
+    ret.put("timestamp", System.currentTimeMillis())
+    call.resolve(ret)
+  }
+}
+
+# ── Plugin 2: recibe datos del JS, hace un cálculo de verdad en Kotlin, y
+# devuelve el resultado — confirma que el paso de argumentos call.getX()
+# y la devolución con JSObject funcionan en los dos sentidos.
+kotlin {
+  // @plugin Calc
+
+  @PluginMethod
+  fun calculate(call: PluginCall) {
+    val a = call.getDouble("a", 0.0)!!
+    val b = call.getDouble("b", 0.0)!!
+    val ret = JSObject()
+    ret.put("sum", a + b)
+    ret.put("product", a * b)
+    ret.put("sqrtA", Math.sqrt(a))
+    call.resolve(ret)
+  }
+}
+
+app "TestKotlin" {
+  page Home "/" {
+html {
+<div id="app-shell">
+  <h1>Prueba de plugins Kotlin</h1>
+
+  <div class="card">
+    <h2>1) Plugin simple — Ping</h2>
+    <p class="hint">Solo confirma que el plugin compiló, se registró y responde.</p>
+    <button id="pingBtn">Ping</button>
+    <pre id="pingResult">—</pre>
+  </div>
+
+  <div class="card">
+    <h2>2) Plugin con cálculo</h2>
+    <p class="hint">El cálculo se hace en Kotlin, no en JS — si el resultado aparece, el código nativo corrió de verdad.</p>
+    <label>a: <input id="numA" type="number" value="4" /></label>
+    <label>b: <input id="numB" type="number" value="7" /></label>
+    <button id="calcBtn">Calcular</button>
+    <pre id="calcResult">—</pre>
+  </div>
+</div>
+}
+
+js {
+(async () => {
+  style = document.createElement("style")
+  style.textContent = `
+    #app-shell { max-width: 420px; margin: 24px auto; font-family: system-ui, sans-serif; padding: 0 16px; }
+    .card { border: 1px solid #ccc; border-radius: 10px; padding: 14px; margin-bottom: 16px; }
+    .hint { color: #666; font-size: 0.85rem; margin: 4px 0 10px; }
+    label { margin-right: 10px; }
+    input { width: 70px; padding: 6px; }
+    button { padding: 8px 14px; border: 0; border-radius: 6px; background: #3f51b5; color: #fff; font-weight: 700; margin-top: 8px; }
+    pre { background: #f3f3f3; padding: 8px; border-radius: 6px; white-space: pre-wrap; margin-top: 10px; }
+  `
+  document.head.appendChild(style)
+
+  ping_btn    = document.getElementById("pingBtn")
+  ping_result = document.getElementById("pingResult")
+  calc_btn    = document.getElementById("calcBtn")
+  calc_result = document.getElementById("calcResult")
+  num_a       = document.getElementById("numA")
+  num_b       = document.getElementById("numB")
+
+  ping_btn.addEventListener("click", async () => {
+    ping_result.textContent = "Llamando..."
+    try {
+      resp = await Capacitor.Plugins.Ping.ping()
+      ping_result.textContent = JSON.stringify(resp, null, 2)
+    } catch (e) {
+      ping_result.textContent = `Error: ${e?.message || e}`
+    }
+  })
+
+  calc_btn.addEventListener("click", async () => {
+    calc_result.textContent = "Calculando..."
+    try {
+      a = parseFloat(num_a.value)
+      b = parseFloat(num_b.value)
+      resp = await Capacitor.Plugins.Calc.calculate({ a: a, b: b })
+      calc_result.textContent = JSON.stringify(resp, null, 2)
+    } catch (e) {
+      calc_result.textContent = `Error: ${e?.message || e}`
+    }
+  })
+})()
+}
+}
+}

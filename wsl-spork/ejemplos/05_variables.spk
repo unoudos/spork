@@ -1,0 +1,20 @@
+nombre = "Victor"
+edad   = 30
+precio = 9.99
+activo = true
+vacio  = nil
+
+# Tipado opcional
+contador: int = 0
+
+# val = constante (inmutable), var = mutable explícito
+val PI2 = 6.28318
+var total = 0
+
+# Variable de módulo — para reasignarla dentro de una función, decláralo allí con global
+config = { debug: false }
+
+def activar_debug() {
+  global config
+  config = { debug: true }
+}

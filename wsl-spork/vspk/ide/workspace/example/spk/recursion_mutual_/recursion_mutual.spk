@@ -1,0 +1,45 @@
+#@py
+# 38_recursion_mutual.spk — Recursión y casos límite
+
+# Fibonacci iterativo (evita el cuelgue del recursivo exponencial)
+def fib(n) {
+  if n <= 1 { return n }
+  a = 0
+  b = 1
+  for i in 2..n {
+    c = a + b
+    a = b
+    b = c
+  }
+  return b
+}
+
+for i in 0..8 {
+  print(fib(i))
+}
+
+# Recursión con acumulador
+def fact_acc(n, acc) {
+  if n <= 1 { return acc }
+  return fact_acc(n - 1, n * acc)
+}
+
+def factorial(n) {
+  return fact_acc(n, 1)
+}
+
+print(factorial(5))
+print(factorial(10))
+
+# EXPECT:
+# 0
+# 1
+# 1
+# 2
+# 3
+# 5
+# 8
+# 13
+# 21
+# 120
+# 3628800

@@ -1,0 +1,1029 @@
+# libs/turtle.spk — Gráficos tortuga para Spork
+#
+# API estilo Python:
+#
+#   import "turtle"
+#
+#   ventana = Screen {}
+#   ventana.bgcolor("black")
+#   ventana.title("Mi ventana")
+#   ventana.bgpic("fondo.png")       # imagen de fondo
+#   ventana.size(800, 600)           # tamaño del canvas
+#
+#   t = Turtle {}
+#   t.shape("turtle")                # "turtle" (por defecto) o ruta a .png
+#   t.color("white")
+#   t.pensize(3)
+#   t.speed(5)                       # 0=instantáneo, 1=lento, 10=rápido
+#
+#   for _ in range(4) {
+#       t.forward(100)
+#       t.left(90)
+#   }
+#
+# También disponibles como funciones globales (retrocompatible):
+#   turtle_fd(n), turtle_lt(n), turtle_rt(n), turtle_bk(n)
+#   turtle_pu(), turtle_pd(), turtle_color(c), turtle_width(n)
+#   turtle_speed(n), turtle_home(), turtle_goto(x,y)
+#   turtle_circle(r), turtle_dot(n), turtle_clear()
+#   turtle_hide(), turtle_show()
+#
+# ⚠️ COLISIÓN CON EL NÚCLEO DEL COMPILADOR (targets JS/web):
+#   El compilador de Spork reserva los nombres "input", "clear" y "write"
+#   para sus propios builtins de consola (prompt de texto, limpiar terminal,
+#   imprimir), y los reescribe SIEMPRE al emitir JS, sin comprobar si una
+#   librería importada (como esta) define una función con ese mismo nombre.
+#   Efecto observado: al llamar a write("...") o clear() en un script que
+#   usa turtle, el compilador las sustituye por su propia versión de
+#   consola — el texto/limpieza nunca llega al canvas, y si se usa input()
+#   el script se queda esperando un prompt invisible (bloqueado para siempre).
+#
+#   Mientras no se corrija en el compilador (emitter_js.ts probablemente),
+#   usar las versiones sin colisión:
+#     turtle_write(texto, opts)   en vez de  write(texto, opts)
+#     turtle_clear()              en vez de  clear()
+#   El textbox de UI se llama "textbox()" (no "input()") precisamente para
+#   evitar esta misma colisión desde el principio.
+
+html {
+<style>
+  #turtle-canvas {
+    display: block;
+    position: fixed;
+    margin: 0;
+    border: none;
+    background: #fff;
+    z-index: 1;
+  }
+
+</style>
+<script>
+(function() {
+  // ── Estado interno compartido ────────────────────────────────────────────
+  var _cv = null, _ctx = null;
+  var _offscreen = null, _offCtx = null;
+  var _linesCanvas = null, _linesCtx = null; // solo líneas, sin fondo
+  var _fillCanvas  = null, _fillCtx  = null; // solo rellenos, sin fondo
+  var _x = 0, _y = 0, _angle = 0;
+  var _angleLogic = 0; // Python turtle heading inicial = 0 (derecha) // ángulo lógico sync para cálculos
+  var _xR = 0, _yR = 0; // posición de render de la tortuga (actualizada en la cola)
+  var _down = true, _visible = true;
+  var _color = '#1a1a1a', _width = 2;
+  var _speed = 0, _delay = 0;
+  var _queue = [], _running = false, _runMode = ''; // 'raf' o 'timeout'
+  var _ready = false;
+  var _bgColor = '#ffffff';
+  // ── Auto-centrado del dibujo ──────────────────────────────────────────────
+  var _bbMinX = 0, _bbMinY = 0, _bbMaxX = 0, _bbMaxY = 0, _bbHasContent = false;
+  var _settleTimer = null;
+  var _autoCenterEnabled = true; // deshabilitado con tracer(0)
+  var _bgImage = null;      // HTMLImageElement de fondo
+  var _spriteImage = null;  // HTMLImageElement como sprite de tortuga
+  var _spriteShape = 'turtle'; // 'turtle' o ruta a imagen
+
+  // _delay solo indica si hay animación (speed 1..10) o no (speed 0 = instantáneo). La espera de cada operación depende de lo que mide,
+  // como en Python: a velocidad s se avanzan ~3·s px (o grados) por fotograma de 10 ms. Una línea de 100 px a speed(1) tarda ~0,3 s;
+  // un círculo de miles de pasos diminutos no tarda horas.
+  function _speedToDelay(s) { return (!s || s === 0) ? 0 : 1; }
+  function _opDelay(op) {
+    var c = op && op._cost;
+    if (!c || !_speed) return 0;
+    return Math.round(Math.abs(c) / (3 * _speed) * 10);
+  }
+
+  // ── Canvas ───────────────────────────────────────────────────────────────
+  function _viewportSize() {
+    return {
+      w: Math.max(1, window.innerWidth  || document.documentElement.clientWidth  || 800),
+      h: Math.max(1, window.innerHeight || document.documentElement.clientHeight || 600)
+    };
+  }
+
+  function _styleFullPage() {
+    var vp = _viewportSize();
+    var isFullVp = (_cv.width === vp.w && _cv.height === vp.h);
+    _cv.style.cssText = 'position:fixed;margin:0;border:none;display:block;z-index:1;';
+    // Siempre usar px — nunca % ni vw/vh que causan blur en HiDPI.
+    // Si el canvas es mayor que la ventana (p. ej. screensize(720,360) en un móvil) se reduce, con la misma proporción, para que quepa entero;
+    // la resolución interna no cambia y las coordenadas (goto, clicks, widgets) ya se escalan con getBoundingClientRect.
+    var _fit = Math.min(1, vp.w / _cv.width, vp.h / _cv.height);
+    _cv.style.width  = Math.max(1, Math.floor(_cv.width  * _fit)) + 'px';
+    _cv.style.height = Math.max(1, Math.floor(_cv.height * _fit)) + 'px';
+    if (isFullVp) {
+      _cv.style.top = '0'; _cv.style.left = '0';
+    } else {
+      _cv.style.top  = '50%'; _cv.style.left = '50%';
+      _cv.style.transform = 'translate(-50%,-50%)';
+    }
+  }
+
+  function _ensureCanvas(w, h) {
+    _cv = document.getElementById('turtle-canvas');
+    if (!_cv) {
+      _cv = document.createElement('canvas');
+      _cv.id = 'turtle-canvas';
+      (document.getElementById('app') || document.body).appendChild(_cv);
+    }
+    var vp = _viewportSize();
+    _cv.width  = w || vp.w;
+    _cv.height = h || vp.h;
+    _styleFullPage();
+  }
+
+  function _init(w, h) {
+    if (_ready) return;
+    _cv = document.getElementById('turtle-canvas');
+    if (!_cv) {
+      _cv = document.createElement('canvas');
+      _cv.id = 'turtle-canvas';
+      (document.getElementById('app') || document.body).appendChild(_cv);
+    }
+    var vp = _viewportSize();
+    // El canvas siempre ocupa toda la página; w/h (si se piden) solo definen
+    // la resolución interna de dibujo cuando son mayores que el viewport.
+    _cv.width  = w || vp.w;
+    _cv.height = h || vp.h;
+    _styleFullPage();
+    _ctx = _cv.getContext('2d');
+    _offscreen = document.createElement('canvas');
+    _offscreen.width  = _cv.width;
+    _offscreen.height = _cv.height;
+    _offCtx = _offscreen.getContext('2d');
+    _linesCanvas = document.createElement('canvas');
+    _linesCanvas.width  = _cv.width;
+    _linesCanvas.height = _cv.height;
+    _linesCtx = _linesCanvas.getContext('2d');
+    _fillCanvas = document.createElement('canvas');
+    _fillCanvas.width  = _cv.width;
+    _fillCanvas.height = _cv.height;
+    _fillCtx = _fillCanvas.getContext('2d');
+    _fillBg();
+    _x = _cv.width  / 2;
+    _y = _cv.height / 2;
+    _xR = _x; _yR = _y;
+    _angle = _angleLogic = 0; // Python turtle: heading inicial = 0 (derecha)
+    _ready = true;
+    _flushQueue();
+    // Solo renderizar si no hay ops pendientes — si hay cola (ej. hideturtle()
+    // ya encolado), _exec la renderizará tras procesarla, evitando el triángulo fantasma.
+    _render(); // mostrar tortuga inicial siempre
+  }
+
+  function _fillBg() {
+    if (!_offCtx) return;
+    _offCtx.fillStyle = _bgColor;
+    _offCtx.fillRect(0, 0, _offscreen.width, _offscreen.height);
+    if (_bgImage) {
+      _offCtx.drawImage(_bgImage, 0, 0, _offscreen.width, _offscreen.height);
+    }
+  }
+
+  // ── Render ───────────────────────────────────────────────────────────────
+  var _batching = false;
+  function _render() {
+    if (!_ctx || _batching) return;
+    // Componer: offscreen (fondo+lineas en progreso) + fillCanvas + linesCanvas
+    _ctx.drawImage(_offscreen, 0, 0);
+    if (_fillCanvas) _ctx.drawImage(_fillCanvas, 0, 0);
+    if (_linesCanvas) _ctx.drawImage(_linesCanvas, 0, 0);
+    if (!_visible) return;
+    var size = 12;
+    var rad  = (_angle * Math.PI) / 180;
+    _ctx.save();
+    _ctx.translate(_xR, _yR);
+    _ctx.rotate(rad + Math.PI / 2);
+    if (_spriteImage) {
+      // Imagen personalizada como sprite
+      _ctx.drawImage(_spriteImage, -size, -size, size * 2, size * 2);
+    } else {
+      // Tortuga por defecto (triángulo)
+      _ctx.beginPath();
+      _ctx.moveTo(0, -size);
+      _ctx.lineTo(size * 0.6,  size * 0.8);
+      _ctx.lineTo(0,           size * 0.4);
+      _ctx.lineTo(-size * 0.6, size * 0.8);
+      _ctx.closePath();
+      _ctx.fillStyle   = '#0f766e';
+      _ctx.strokeStyle = '#fff';
+      _ctx.lineWidth   = 1.5;
+      _ctx.fill();
+      _ctx.stroke();
+    }
+    _ctx.restore();
+  }
+
+  // ── Cola de operaciones ──────────────────────────────────────────────────
+  function _trackBB(x, y) {
+    if (!_bbHasContent) {
+      _bbMinX = _bbMaxX = x;
+      _bbMinY = _bbMaxY = y;
+      _bbHasContent = true;
+    } else {
+      if (x < _bbMinX) _bbMinX = x;
+      if (x > _bbMaxX) _bbMaxX = x;
+      if (y < _bbMinY) _bbMinY = y;
+      if (y > _bbMaxY) _bbMaxY = y;
+    }
+  }
+
+  function _autoCenter() {
+    if (!_bbHasContent || !_cv || _fillOpActive) return;
+    var w = _bbMaxX - _bbMinX, h = _bbMaxY - _bbMinY;
+    if (w < 2 && h < 2) return; // contenido trivial, no vale la pena recentrar
+    var cx = (_bbMinX + _bbMaxX) / 2;
+    var cy = (_bbMinY + _bbMaxY) / 2;
+    var dx = Math.round(_cv.width  / 2 - cx);
+    var dy = Math.round(_cv.height / 2 - cy);
+    if (dx === 0 && dy === 0) return;
+    var tmp = document.createElement('canvas');
+    tmp.width = _offscreen.width; tmp.height = _offscreen.height;
+    tmp.getContext('2d').drawImage(_offscreen, 0, 0);
+    _fillBg();
+    _offCtx.drawImage(tmp, dx, dy);
+    // Desplazar también el canvas de líneas
+    if (_linesCanvas) {
+      var ltmp = document.createElement('canvas');
+      ltmp.width = _linesCanvas.width; ltmp.height = _linesCanvas.height;
+      ltmp.getContext('2d').drawImage(_linesCanvas, 0, 0);
+      _linesCtx.clearRect(0, 0, _linesCanvas.width, _linesCanvas.height);
+      _linesCtx.drawImage(ltmp, dx, dy);
+    }
+    if (_fillCanvas) {
+      var ftmp = document.createElement('canvas');
+      ftmp.width = _fillCanvas.width; ftmp.height = _fillCanvas.height;
+      ftmp.getContext('2d').drawImage(_fillCanvas, 0, 0);
+      _fillCtx.clearRect(0, 0, _fillCanvas.width, _fillCanvas.height);
+      _fillCtx.drawImage(ftmp, dx, dy);
+    }
+    _x += dx; _y += dy; _xR += dx; _yR += dy;
+    _bbMinX += dx; _bbMaxX += dx; _bbMinY += dy; _bbMaxY += dy;
+    _render();
+  }
+
+  function _scheduleAutoCenter() {
+    // No autocentrar si hay animación (delay > 0) — el autocenter
+    // entre pasos animados corrompe las coords ya capturadas en closures.
+    if (!_autoCenterEnabled || _delay > 0) return;
+    if (_settleTimer) clearTimeout(_settleTimer);
+    _settleTimer = setTimeout(function() {
+      _settleTimer = null;
+      if (_queue.length === 0 && !_running) _autoCenter();
+    }, 80);
+  }
+
+  function _exec(op) { op(); _render(); _scheduleAutoCenter(); }
+
+  var _raf_pending = false;
+  var _runToken = 0;
+
+  function _enqueue(op, cost) {
+    if (cost) op._cost = cost;       // px o grados que mide la operación: fija cuánto se espera tras ejecutarla
+    _queue.push(op);
+    if (!_ready) {
+      _init();
+      return;
+    }
+    _flushQueue();
+  }
+
+  function _flushQueue() {
+    if (_running || _queue.length === 0) return;
+    if (_delay === 0) {
+      // Modo rápido: batches por RAF.
+      // _runMode invalida runners RAF pendientes cuando turtle_speed cambia.
+      _running = true; _runMode = 'raf'; _runToken++;
+      function _rafStep() {
+        if (!_running || _runMode !== 'raf') return;
+        // Lote por tiempo: ejecuta sin componer, y compone una sola vez por frame
+        var t0 = performance.now();
+        _batching = true;
+        try {
+          while (_queue.length > 0 && performance.now() - t0 < 12) { _queue.shift()(); }
+        } finally { _batching = false; }
+        _render();
+        _scheduleAutoCenter();
+        if (_queue.length > 0) {
+          requestAnimationFrame(_rafStep);
+        } else {
+          _running = false; _runMode = '';
+        }
+      }
+      if (!_raf_pending) {
+        _raf_pending = true;
+        requestAnimationFrame(function() { _raf_pending = false; _rafStep(); });
+      }
+      return;
+    }
+    // Modo animado: reloj virtual por frame. En cada frame se dispone del tiempo
+    // transcurrido y se ejecutan todas las operaciones cuyo coste (_opDelay) cabe en él;
+    // así no dependemos del mínimo de 1-4 ms de setTimeout y se compone una vez por frame.
+    _running = true; _runMode = 'timeout';
+    var _last = performance.now(), _budget = 0, _tok = ++_runToken;
+    function _step() {
+      if (_runMode !== 'timeout' || _tok !== _runToken) return;
+      var now = performance.now();
+      _budget += Math.min(now - _last, 100);   // tope: no saltar tras pestaña en segundo plano
+      _last = now;
+      _batching = true;
+      try {
+        while (_queue.length > 0) {
+          var op = _queue[0];
+          var d = _opDelay(op);
+          if (d > _budget && d > 0) break;
+          _queue.shift();
+          _budget -= d;
+          op();
+          if (performance.now() - now > 12) break;   // no bloquear el frame
+        }
+      } finally { _batching = false; }
+      _render();
+      if (_queue.length === 0) { _running = false; _runMode = ''; _budget = 0; return; }
+      requestAnimationFrame(_step);
+    }
+    requestAnimationFrame(_step);
+  }
+
+  // ── Movimiento ───────────────────────────────────────────────────────────
+  // _move: dibuja Y actualiza _xR/_yR (posición de render de la tortuga).
+  // _x/_y (posición lógica) los gestiona _advance síncronamente para pos().
+  function _move(fromX, fromY, toX, toY, c, w) {
+    _xR = toX; _yR = toY;
+    var sc = c || _color, sw = w || _width;
+    if (_down && _linesCtx) {
+      // Dibujar solo en _linesCanvas (acumula todas las líneas)
+      // _offscreen solo tiene el fondo — _render compone las capas
+      var _ctxs = _fillOpActive && _fillLinesCtx ? [_linesCtx, _fillLinesCtx] : [_linesCtx];
+      for (var _k = 0; _k < _ctxs.length; _k++) {
+        var _c2 = _ctxs[_k];
+        _c2.beginPath();
+        _c2.moveTo(fromX, fromY);
+        _c2.lineTo(toX, toY);
+        _c2.strokeStyle = sc;
+        _c2.lineWidth   = sw;
+        _c2.lineCap     = 'round';
+        _c2.stroke();
+      }
+      _trackBB(fromX, fromY);
+      _trackBB(toX, toY);
+    }
+  }
+
+  // _advance: actualiza _x/_y síncronamente (para pos() en loops) Y
+  // encola _move con las coords capturadas en closure (para dibujo y render).
+  // Doble propósito: pos() funciona en while síncrono (ej2), y _render()
+  // en cada step de animación ve _x/_y del _move recién ejecutado (ej1).
+  // El único conflicto es cuando _advance se llama varias veces antes de
+  // que _move ejecute: _move restaura _x/_y a SU toX/toY, así que tras
+  // ejecutar todos los _move en orden, _x/_y queda en el destino final. ✓
+  function _advance(dist) {
+    if (!_ready) _init(); // inicializar aunque readyState sea loading
+    var rad = (_angleLogic * Math.PI) / 180;
+    if (_ready) {
+      var fromX = _x, fromY = _y;
+      var toX = _x + dist * Math.cos(rad);
+      var toY = _y + dist * Math.sin(rad);
+      _x = toX; _y = toY;
+      if (_filling) _fillPath.push([toX, toY]);
+      var _c = _color, _w = _width;
+      _enqueue(function() { _move(fromX, fromY, toX, toY, _c, _w); }, Math.abs(dist));
+    } else {
+      var _dist = dist, _rad = rad, _c = _color, _w = _width;
+      _enqueue(function() {
+        var fromX = _x, fromY = _y;
+        var toX = _x + _dist * Math.cos(_rad);
+        var toY = _y + _dist * Math.sin(_rad);
+        if (_filling) _fillPath.push([toX, toY]);
+        _move(fromX, fromY, toX, toY, _c, _w);
+      });
+    }
+  }
+
+  // ── Carga de imagen (local o URL) ────────────────────────────────────────
+  function _loadImage(src, cb) {
+    var img = new Image();
+    img.onload  = function() { cb(img); };
+    img.onerror = function() { console.warn('turtle: no se pudo cargar imagen:', src); cb(null); };
+    img.src = src;
+  }
+
+  // ── API pública global (retrocompatible) ─────────────────────────────────
+  window.turtle_speed  = function(n) {
+    n = Number(n) || 0;
+    if (n > 10.5 || n < 0.5) n = 0;      // como Python: fuera de 1..10 → 0 (instantáneo); speed(100) no es "más lento"
+    var newDelay = _speedToDelay(n);
+    _speed = n;
+    if (newDelay === _delay) return; // sin cambio — no interrumpir runner
+    _delay = newDelay;
+    // Invalidar runner activo para relanzar en el modo correcto
+    _running = false; _runMode = '';
+    if (_ready && _queue.length > 0) _flushQueue();
+  };
+  window.turtle_fd     = function(n) { _advance(n); };
+  window.turtle_bk     = function(n) { _advance(-n); };
+  window.turtle_rt     = function(n) {
+    _angleLogic += n;
+    var _a = _angleLogic;
+    _enqueue(function() { _angle = _a; _render(); }, Math.abs(n));
+  };
+  window.turtle_lt     = function(n) {
+    _angleLogic -= n;
+    var _a = _angleLogic;
+    _enqueue(function() { _angle = _a; _render(); }, Math.abs(n));
+  };
+  window.turtle_pu     = function()  { _enqueue(function(){ _down = false; }); };
+  window.turtle_pd     = function()  { _enqueue(function(){ _down = true; }); };
+  window.turtle_color  = function(c) { _color = c; if (_ready && !_running) _render(); };
+  window.turtle_width  = function(n) { _width = n; if (_ready && !_running) _render(); };
+  window.turtle_hide   = function()  { _visible = false; _enqueue(function(){ _visible = false; }); };
+  window.turtle_show   = function()  { _visible = true;  _enqueue(function(){ _visible = true; }); };
+  window.turtle_home   = function()  { _enqueue(function(){
+    _x = _cv.width/2; _y = _cv.height/2; _xR = _x; _yR = _y; _angle = _angleLogic = 0;
+  }); };
+  window.turtle_goto   = function(x, y) {
+    if (_cv) { _x = _cv.width/2 + x; _y = _cv.height/2 - y; }
+    _enqueue(function(){ _x = _cv.width/2 + x; _y = _cv.height/2 - y; _xR = _x; _yR = _y; _render(); });
+  };
+  window.turtle_dot    = function(n) {
+    var _dc = _color, _dx = _x, _dy = _y;
+    _enqueue(function() {
+      var r = (n||10)/2;
+      var ctx = _linesCtx || _offCtx;
+      ctx.beginPath();
+      ctx.arc(_dx, _dy, r, 0, Math.PI*2);
+      ctx.fillStyle = _dc; ctx.fill();
+      _trackBB(_dx - r, _dy - r); _trackBB(_dx + r, _dy + r);
+    });
+  };
+  window.turtle_circle = function(r, extent) {
+    // Implementación fiel a Python turtle:
+    // El centro está a |r| unidades perpendicular a la izquierda (r>0) o derecha (r<0)
+    // La tortuga recorre el arco sin desplazamiento inicial.
+    var deg = (extent === undefined || extent === null) ? 360 : extent;
+    var steps = Math.max(4, Math.round(Math.abs(deg) * Math.abs(r) / 200));
+    steps = Math.max(steps, Math.round(Math.abs(deg) / 3));
+    var stepAngle = deg / steps;
+    // Cada paso: girar stepAngle/2, avanzar la cuerda, girar stepAngle/2
+    // Esto centra el polígono en el mismo centro que el círculo real
+    var chord = 2 * Math.abs(r) * Math.sin(Math.abs(stepAngle) / 2 * Math.PI / 180);
+    for (var i = 0; i < steps; i++) {
+      if (r >= 0) { window.turtle_lt(stepAngle / 2); }
+      else        { window.turtle_rt(stepAngle / 2); }
+      window.turtle_fd(chord);
+      if (r >= 0) { window.turtle_lt(stepAngle / 2); }
+      else        { window.turtle_rt(stepAngle / 2); }
+    }
+  };
+  window.turtle_clear  = function() { _enqueue(function(){
+    _fillBg();
+    if (_linesCtx) _linesCtx.clearRect(0, 0, _linesCanvas.width, _linesCanvas.height);
+    if (_fillCtx)  _fillCtx.clearRect(0, 0, _fillCanvas.width, _fillCanvas.height);
+    _x = _cv.width/2; _y = _cv.height/2; _xR = _x; _yR = _y; _angle = _angleLogic = 0;
+    _down = true; _color = '#1a1a1a'; _width = 2;
+    _bbHasContent = false;
+    _autoCenterEnabled = true;
+  }); };
+  // pos() devuelve {x,y}; usado como número (abs(pos()) → Math.abs(pos())) vale su distancia al origen, como en Python.
+  function _posObj(x, y) { return { x: x, y: y, valueOf: function() { return Math.hypot(this.x, this.y); } }; }
+  window.turtle_pos     = function() { var cv = _cv || document.getElementById('turtle-canvas'); return cv ? _posObj(_x-cv.width/2, cv.height/2-_y) : _posObj(_x, _y); };
+  window.turtle_heading = function() { return (-_angleLogic % 360 + 360) % 360; };
+  window.turtle_is_down = function() { return _down; };
+
+  // ── Relleno ───────────────────────────────────────────────────────────────
+  var _filling = false;
+  var _fillPath = [];
+  var _fillLinesSnapshot = null;
+  var _fillColor = '#1a1a1a';
+  // Orden de capas como en Python (Tk): lo dibujado ANTES de begin_fill queda bajo el relleno; las líneas trazadas DURANTE el relleno, encima.
+  var _fillOpActive = false, _preLinesCanvas = null, _fillLinesCanvas = null, _fillLinesCtx = null;
+
+  window.turtle_begin_fill = function() {
+    if (!_ready) _init(); // necesario para tener _x/_y correctos (centro del canvas)
+    _filling = true;
+    _fillPath = [[_x, _y]];
+    _enqueue(function() {
+      if (!_linesCanvas) return;
+      _preLinesCanvas = document.createElement('canvas');
+      _preLinesCanvas.width = _linesCanvas.width; _preLinesCanvas.height = _linesCanvas.height;
+      _preLinesCanvas.getContext('2d').drawImage(_linesCanvas, 0, 0);
+      _fillLinesCanvas = document.createElement('canvas');
+      _fillLinesCanvas.width = _linesCanvas.width; _fillLinesCanvas.height = _linesCanvas.height;
+      _fillLinesCtx = _fillLinesCanvas.getContext('2d');
+      _fillOpActive = true;
+    });
+  };
+  window.turtle_end_fill = function() {
+    if (!_filling || _fillPath.length < 2) { _filling = false; _enqueue(function() { _fillOpActive = false; _preLinesCanvas = _fillLinesCanvas = _fillLinesCtx = null; }); return; }
+    // Capturar path y color ahora (sync) — la op encolada los usa
+    var path = _fillPath.slice();
+    var fc   = _fillColor;
+    _filling  = false;
+    _fillPath = [];
+    _enqueue(function() {
+      if (_fillCtx) {
+        // Dibujar relleno en _fillCanvas
+        _fillCtx.beginPath();
+        _fillCtx.moveTo(path[path.length-1][0], path[path.length-1][1]);
+        for (var i = path.length-2; i >= 0; i--) _fillCtx.lineTo(path[i][0], path[i][1]);
+        _fillCtx.closePath();
+        _fillCtx.fillStyle = fc;
+        _fillCtx.fill('evenodd');                 // Tk rellena con la regla par/impar (un polígono que se cruza deja huecos)
+        // El relleno tapa las líneas dibujadas antes de begin_fill; las trazadas durante el relleno quedan encima.
+        if (_linesCtx) {
+          if (_fillOpActive && _preLinesCanvas) {
+            _linesCtx.clearRect(0, 0, _linesCanvas.width, _linesCanvas.height);
+            _linesCtx.drawImage(_preLinesCanvas, 0, 0);
+          }
+          _linesCtx.save();
+          _linesCtx.globalCompositeOperation = 'destination-out';
+          _linesCtx.beginPath();
+          _linesCtx.moveTo(path[path.length-1][0], path[path.length-1][1]);
+          for (var i = path.length-2; i >= 0; i--) _linesCtx.lineTo(path[i][0], path[i][1]);
+          _linesCtx.closePath();
+          _linesCtx.fill('evenodd');
+          _linesCtx.restore();
+          if (_fillOpActive && _fillLinesCanvas) _linesCtx.drawImage(_fillLinesCanvas, 0, 0);
+        }
+      }
+      _fillOpActive = false; _preLinesCanvas = _fillLinesCanvas = _fillLinesCtx = null;
+    });
+  };
+
+  // _filling: los puntos de relleno se acumulan en _advance (sync),
+  // no hace falta parchear _move.
+
+  // color(pen) o color(pen, fill) — setea inmediatamente para que
+  // begin_fill() capture el color correcto al encolarse tras él
+  window.turtle_color2 = function(pen, fill) {
+    _color = pen;
+    _fillColor = (fill !== undefined) ? fill : pen;
+  };
+
+  // tracer(n, delay) — controla animación; en webview deshabilita autocentrado cuando n===0
+  window.turtle_tracer = function(n) {
+    if (n === 0 || n === false) _autoCenterEnabled = false;
+    else _autoCenterEnabled = true;
+  };
+
+  // done() / mainloop() — no-op en webview
+  window.turtle_done = window.turtle_mainloop = function() {};
+
+  // pos() devuelve objeto {x,y}; abs(pos()) en Python = distancia al origen
+  // Se sobreescribe abs global para que acepte tanto números como {x,y}
+  var _absOrig = Math.abs;
+  window.abs = function(v) {
+    if (v !== null && typeof v === 'object' && 'x' in v && 'y' in v)
+      return Math.hypot(v.x, v.y);
+    return Math.abs(v);
+  };
+
+  // ── Alias globales ────────────────────────────────────────────────────────
+  window.forward      = window.turtle_fd;
+  window.backward     = window.turtle_bk;
+  window.right        = window.turtle_rt;
+  window.left         = window.turtle_lt;
+  window.fd           = window.turtle_fd;
+  window.bk           = window.turtle_bk;
+  window.rt           = window.turtle_rt;
+  window.lt           = window.turtle_lt;
+  window.penup        = window.turtle_pu;
+  window.pendown      = window.turtle_pd;
+  window.pu           = window.turtle_pu;
+  window.pd           = window.turtle_pd;
+  window.up           = window.turtle_pu;
+  window.down         = window.turtle_pd;
+  window.back         = window.turtle_bk;
+  window.home         = window.turtle_home;
+  window.goto         = window.turtle_goto;
+  window.setpos       = window.turtle_goto;
+  window.setposition  = window.turtle_goto;
+  window.position     = window.turtle_pos;
+  window.xcor         = function() { return window.turtle_pos().x; };
+  window.ycor         = function() { return window.turtle_pos().y; };
+  window.isvisible    = function() { return _visible; };
+  window.dot          = window.turtle_dot;
+  window.circle       = window.turtle_circle;
+  window.speed        = window.turtle_speed;
+  window.hideturtle   = window.turtle_hide;
+  window.showturtle   = window.turtle_show;
+  window.ht           = window.turtle_hide;
+  window.st           = window.turtle_show;
+  window.pensize      = window.turtle_width;
+  window.width        = window.turtle_width;
+  window.begin_fill   = window.turtle_begin_fill;
+  window.end_fill     = window.turtle_end_fill;
+  window.filling      = function() { return _filling; };
+  window.tracer       = window.turtle_tracer;
+  window.done         = window.turtle_done;
+  window.mainloop     = window.turtle_mainloop;
+
+  // NOTA: en el target web, "clear" colisiona con un builtin del compilador
+  // (ver aviso al inicio del archivo). Se define igualmente por completitud
+  // de la API y para otros targets (Nim, Rust, C#, etc.) que no tienen esa colisión.
+  window.clear     = window.turtle_clear;
+  window.pencolor  = function(c) { window.turtle_color(c); };
+  window.stamp     = function() { (new window.Turtle()).stamp(); };
+  window.setx      = function(x) { window.turtle_goto(x, window.turtle_pos().y); };
+  window.sety      = function(y) { window.turtle_goto(window.turtle_pos().x, y); };
+  window.towards   = function(x, y) {
+    var p = window.turtle_pos();
+    return (Math.atan2(y - p.y, x - p.x) * 180 / Math.PI + 360) % 360;
+  };
+  window.distance  = function(x, y) {
+    var p = window.turtle_pos();
+    return Math.hypot(x - p.x, y - p.y);
+  };
+  window.update    = function() { _render(); };
+  window.degrees   = function() { /* no-op: los ángulos ya están en grados */ };
+  window.radians   = function() { /* no-op: no soportado, se usan grados */ };
+  window.reset     = function() { window.turtle_clear(); window.turtle_home(); };
+  window.bgcolor   = function(c) { _bgColor = c; if (_offCtx) _fillBg(); if (_ready && !_running) _render(); };
+  window.bgpic     = function(src) {
+    var img = new Image();
+    img.onload = function() { _bgImage = img; _enqueue(function(){ _fillBg(); }); };
+    img.src = src;
+  };
+  window.title     = function(t) { document.title = t; };
+
+  // fillcolor — setea inmediatamente (no encolar) para que begin_fill lo capture
+  window.fillcolor = function(c) { _fillColor = c; };
+
+  // seth / setheading — fijar ángulo absoluto (0=derecha, 90=arriba, etc.)
+  // Python turtle usa 90=arriba (norte), canvas usa -90 para arriba
+  // → seth(90) en Python = ángulo -90 en canvas
+  window.turtle_seth = function(deg) {
+    // Python heading: 0=derecha, 90=arriba, 180=izquierda
+    // Canvas angle:   0=derecha, -90=arriba, 180=izquierda
+    // Conversión: canvas_angle = -deg (con ajuste para que cos/sin funcione)
+    _angleLogic = -deg; _enqueue(function() { _angle = _angleLogic; });
+  };
+  window.seth        = window.turtle_seth;
+  window.setheading  = window.turtle_seth;
+
+  // screensize(w, h, bg) — redimensiona el canvas y opcionalmente pone fondo.
+  // Funciona tanto si el canvas ya fue inicializado como si no.
+  window.screensize = function(w, h, bg) {
+    if (bg) { _bgColor = bg; }
+    _autoCenterEnabled = false;
+    // Añadir 10% de margen para que los dibujos no queden cortados en los bordes
+    if (w) w = Math.round(w * 1.1);
+    if (h) h = Math.round(h * 1.1);
+    if (!_ready) {
+      _init(w, h);
+      return;
+    }
+    // Ya inicializado: redimensionar preservando el contenido
+    var tmp = document.createElement('canvas');
+    tmp.width = _offscreen.width; tmp.height = _offscreen.height;
+    tmp.getContext('2d').drawImage(_offscreen, 0, 0);
+    _cv.width = w || _cv.width;
+    _cv.height = h || _cv.height;
+    _offscreen.width  = _cv.width;
+    _offscreen.height = _cv.height;
+    _styleFullPage();
+    _fillBg();
+    _offCtx.drawImage(tmp, 0, 0);
+    _x = _cv.width  / 2;
+    _y = _cv.height / 2;
+    _render(); // mostrar tortuga inicial siempre
+  };
+  window.pos          = window.turtle_pos;
+  window.heading      = window.turtle_heading;
+  window.isdown       = window.turtle_is_down;
+  // color(pen) o color(pen, fill) — setea inmediatamente
+  window.color = function(pen, fill) {
+    _color = pen;
+    _fillColor = (fill !== undefined) ? fill : pen;
+  };
+
+  // ── Clase Screen ─────────────────────────────────────────────────────────
+  // Uso: ventana = Screen {}
+  window.Screen = function(opts) {
+    if (!(this instanceof window.Screen)) return new window.Screen(opts);
+    var w = (opts && opts.width)  || 600;
+    var h = (opts && opts.height) || 600;
+    if (!_ready) _init(w, h);
+  };
+  window.Screen.prototype.bgcolor = function(c) {
+    _bgColor = c;
+    if (_offCtx) _fillBg();
+    if (_ready && !_running) _render();
+  };
+  window.Screen.prototype.title = function(t) {
+    document.title = t;
+  };
+  window.Screen.prototype.size = function(w, h) {
+    if (!_ready) { _init(w, h); return; }
+    // Redimensionar canvas preservando el contenido
+    _enqueue(function() {
+      var tmp = document.createElement('canvas');
+      tmp.width = _offscreen.width; tmp.height = _offscreen.height;
+      tmp.getContext('2d').drawImage(_offscreen, 0, 0);
+      _cv.width = w; _cv.height = h;
+      _offscreen.width = w; _offscreen.height = h;
+      _styleFullPage();
+      _fillBg();
+      _offCtx.drawImage(tmp, 0, 0);
+    });
+  };
+  window.Screen.prototype.bgpic = function(src) {
+    _loadImage(src, function(img) {
+      _bgImage = img;
+      _enqueue(function() { _fillBg(); });
+    });
+  };
+  window.Screen.prototype.exitonclick = function() {
+    // No-op en webview — la ventana ya permanece abierta
+  };
+
+  // ── Clase Turtle ─────────────────────────────────────────────────────────
+  // Uso: t = Turtle {}
+  window.Turtle = function(opts) {
+    if (!(this instanceof window.Turtle)) return new window.Turtle(opts);
+    // Si el canvas todavía no fue inicializado (el usuario no creó Screen),
+    // lo iniciamos ahora ocupando toda la página.
+    if (!_ready) _init();
+  };
+  window.Turtle.prototype.forward  = function(n) { window.turtle_fd(n); };
+  window.Turtle.prototype.backward = function(n) { window.turtle_bk(n); };
+  window.Turtle.prototype.fd       = function(n) { window.turtle_fd(n); };
+  window.Turtle.prototype.bk       = function(n) { window.turtle_bk(n); };
+  window.Turtle.prototype.right    = function(n) { window.turtle_rt(n); };
+  window.Turtle.prototype.left     = function(n) { window.turtle_lt(n); };
+  window.Turtle.prototype.rt       = function(n) { window.turtle_rt(n); };
+  window.Turtle.prototype.lt       = function(n) { window.turtle_lt(n); };
+  window.Turtle.prototype.penup    = function()  { window.turtle_pu(); };
+  window.Turtle.prototype.pendown  = function()  { window.turtle_pd(); };
+  window.Turtle.prototype.pu       = function()  { window.turtle_pu(); };
+  window.Turtle.prototype.pd       = function()  { window.turtle_pd(); };
+  window.Turtle.prototype.color    = function(c) { window.turtle_color(c); };
+  window.Turtle.prototype.pencolor = function(c) { window.turtle_color(c); };
+  window.Turtle.prototype.pensize  = function(n) { window.turtle_width(n); };
+  window.Turtle.prototype.width    = function(n) { window.turtle_width(n); };
+  window.Turtle.prototype.speed    = function(n) { window.turtle_speed(n); };
+  window.Turtle.prototype.home     = function()  { window.turtle_home(); };
+  window.Turtle.prototype.goto     = function(x, y) { window.turtle_goto(x, y); };
+  window.Turtle.prototype.setpos   = function(x, y) { window.turtle_goto(x, y); };
+  window.Turtle.prototype.dot      = function(n) { window.turtle_dot(n); };
+  window.Turtle.prototype.circle   = function(r, extent) { window.turtle_circle(r, extent); };
+  window.Turtle.prototype.clear    = function()  { window.turtle_clear(); };
+  window.Turtle.prototype.hideturtle = function() { window.turtle_hide(); };
+  window.Turtle.prototype.showturtle = function() { window.turtle_show(); };
+  window.Turtle.prototype.ht       = function()  { window.turtle_hide(); };
+  window.Turtle.prototype.st       = function()  { window.turtle_show(); };
+  window.Turtle.prototype.pos      = function()  { return window.turtle_pos(); };
+  window.Turtle.prototype.heading  = function()  { return window.turtle_heading(); };
+  window.Turtle.prototype.isdown   = function()  { return window.turtle_is_down(); };
+  window.Turtle.prototype.shape    = function(src) {
+    if (src === 'turtle' || src === 'arrow' || src === 'classic') {
+      _spriteImage = null; _spriteShape = src;
+    } else {
+      // Cargar imagen como sprite
+      _loadImage(src, function(img) { _spriteImage = img; _render(); });
+    }
+  };
+  window.Turtle.prototype.stamp = function() {
+    _enqueue(function() {
+      if (_spriteImage) {
+        var sz = 24;
+        _offCtx.drawImage(_spriteImage, _x - sz/2, _y - sz/2, sz, sz);
+        _trackBB(_x - sz/2, _y - sz/2); _trackBB(_x + sz/2, _y + sz/2);
+      } else {
+        _offCtx.beginPath();
+        _offCtx.arc(_x, _y, 8, 0, Math.PI*2);
+        _offCtx.fillStyle = _wc || _color; _offCtx.fill();
+        _trackBB(_x - 8, _y - 8); _trackBB(_x + 8, _y + 8);
+      }
+    });
+  };
+  window.turtle_write = function(txt, opts) {
+    var _wc = _color;
+    var font  = (opts && opts.font) ? opts.font[1] + 'px ' + opts.font[0] : '14px sans-serif';
+    var align = (opts && opts.align) || 'left';
+    _enqueue(function() {
+      _offCtx.font      = font;
+      _offCtx.fillStyle = _wc || _color;
+      _offCtx.textAlign = align;
+      _offCtx.fillText(String(txt), _x, _y);
+      _trackBB(_x, _y);
+    });
+  };
+  window.write = window.turtle_write;
+  window.Turtle.prototype.write = function(txt, opts) { window.turtle_write(txt, opts); };
+
+  // Resto de la API como métodos (delegan en las funciones globales; una sola tortuga)
+  (function() {
+    var P = window.Turtle.prototype;
+    function d(name, fn) { if (!P[name]) P[name] = fn; }
+    P.color = function(pen, fill) { return arguments.length ? window.color(pen, fill) : undefined; };
+    d('fillcolor',   function(c) { window.fillcolor(c); });
+    d('begin_fill',  function()  { window.turtle_begin_fill(); });
+    d('end_fill',    function()  { window.turtle_end_fill(); });
+    d('filling',     function()  { return window.filling(); });
+    d('setheading',  function(a) { window.turtle_seth(a); });
+    d('seth',        function(a) { window.turtle_seth(a); });
+    d('setx',        function(x) { window.setx(x); });
+    d('sety',        function(y) { window.sety(y); });
+    d('xcor',        function()  { return window.xcor(); });
+    d('ycor',        function()  { return window.ycor(); });
+    d('position',    function()  { return window.turtle_pos(); });
+    d('setposition', function(x, y) { window.turtle_goto(x, y); });
+    d('towards',     function(x, y) { return window.towards(x, y); });
+    d('distance',    function(x, y) { return window.distance(x, y); });
+    d('up',          function()  { window.turtle_pu(); });
+    d('down',        function()  { window.turtle_pd(); });
+    d('back',        function(n) { window.turtle_bk(n); });
+    d('tracer',      function(n) { window.turtle_tracer(n); });
+    d('update',      function()  { window.update(); });
+    d('reset',       function()  { window.reset(); });
+    d('isvisible',   function()  { return window.isvisible(); });
+  })();
+
+  // ── UI interactiva: botones, inputs y labels sobre el canvas ─────────────
+  // Coordenadas (x,y) en el mismo sistema que el resto de la tortuga:
+  // origen en el centro de la pantalla, eje Y hacia arriba.
+  var _uiLayer = null;
+  var _uiWidgets = []; // { el, tx, ty }
+
+  function _ensureUiLayer() {
+    if (!_ready) _init();
+    if (_uiLayer) return _uiLayer;
+    _uiLayer = document.createElement('div');
+    _uiLayer.id = 'turtle-ui';
+    _uiLayer.style.position = 'fixed';
+    _uiLayer.style.left = '0';
+    _uiLayer.style.top = '0';
+    _uiLayer.style.width = '100vw';
+    _uiLayer.style.height = '100vh';
+    _uiLayer.style.pointerEvents = 'none';
+    _uiLayer.style.zIndex = '10';
+    _uiLayer.style.fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    document.body.appendChild(_uiLayer);
+    return _uiLayer;
+  }
+
+  function _toScreen(tx, ty) {
+    var rect = _cv.getBoundingClientRect();
+    var scaleX = rect.width  / _cv.width;
+    var scaleY = rect.height / _cv.height;
+    return {
+      x: rect.left + (_cv.width  / 2 + tx) * scaleX,
+      y: rect.top  + (_cv.height / 2 - ty) * scaleY
+    };
+  }
+
+  function _positionWidget(w) {
+    var p = _toScreen(w.tx, w.ty);
+    w.el.style.left = p.x + 'px';
+    w.el.style.top  = p.y + 'px';
+  }
+
+  function _repositionAllWidgets() {
+    for (var i = 0; i < _uiWidgets.length; i++) _positionWidget(_uiWidgets[i]);
+  }
+
+  window.addEventListener('resize', function() { if (_cv) _styleFullPage(); _repositionAllWidgets(); });
+
+  // button(texto, x, y, onclick, opts?) — opts: {bg,color,radius,padding,fontSize,width}
+  window.button = function(text, x, y, onclick, opts) {
+    _ensureUiLayer();
+    var btn = document.createElement('button');
+    btn.textContent = text;
+    btn.type = 'button';
+    btn.style.position = 'absolute';
+    btn.style.transform = 'translate(-50%, -50%)';
+    btn.style.pointerEvents = 'auto';
+    btn.style.padding = (opts && opts.padding) || '10px 18px';
+    btn.style.borderRadius = (opts && opts.radius) || '10px';
+    btn.style.border = '1px solid #cac4d0';
+    btn.style.background = (opts && opts.bg) || '#ffffff';
+    btn.style.color = (opts && opts.color) || '#1a1a1a';
+    btn.style.fontSize = (opts && opts.fontSize) || '14px';
+    btn.style.fontWeight = '600';
+    btn.style.cursor = 'pointer';
+    btn.style.boxShadow = '0 1px 4px rgba(0,0,0,0.15)';
+    btn.style.whiteSpace = 'nowrap';
+    if (opts && opts.width) btn.style.width = opts.width;
+    btn.addEventListener('click', function(e) { if (onclick) onclick(e); });
+    _uiLayer.appendChild(btn);
+    var w = { el: btn, tx: x, ty: y };
+    _uiWidgets.push(w);
+    _positionWidget(w);
+    return btn; // permite p.ej. btn.disabled = true, btn.textContent = '...'
+  };
+
+  // textbox(x, y, placeholder, onEnter?, opts?) — onEnter(valor, event) al pulsar Enter
+  // NOTA: se llama "textbox" (no "input") porque el compilador de Spork reserva
+  // el nombre "input" para su propio prompt de consola y lo reescribe siempre,
+  // ignorando cualquier función que las librerías definan con ese nombre.
+  // textbox(placeholder, x, y, onEnter, opts)  — igual que label/button.
+  // Se mantiene la forma antigua textbox(x, y, placeholder, onEnter, opts).
+  window.textbox = function(x, y, placeholder, onEnter, opts) {
+    if (typeof x === 'string') { var _ph = x; x = y; y = placeholder; placeholder = _ph; }
+    _ensureUiLayer();
+    var inp = document.createElement('input');
+    inp.type = 'text';
+    inp.placeholder = placeholder || '';
+    inp.style.position = 'absolute';
+    inp.style.transform = 'translate(-50%, -50%)';
+    inp.style.pointerEvents = 'auto';
+    inp.style.padding = (opts && opts.padding) || '8px 12px';
+    inp.style.borderRadius = (opts && opts.radius) || '8px';
+    inp.style.border = '1px solid #cac4d0';
+    inp.style.fontSize = (opts && opts.fontSize) || '14px';
+    inp.style.width = (opts && opts.width) || '180px';
+    inp.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' && onEnter) onEnter(inp.value, e);
+    });
+    _uiLayer.appendChild(inp);
+    var w = { el: inp, tx: x, ty: y };
+    _uiWidgets.push(w);
+    _positionWidget(w);
+    return inp; // permite leer inp.value en cualquier momento
+  };
+
+  // label(texto, x, y, opts?) — texto flotante que NO se borra con clear()
+  window.label = function(text, x, y, opts) {
+    _ensureUiLayer();
+    var el = document.createElement('div');
+    el.textContent = text;
+    el.style.position = 'absolute';
+    el.style.transform = 'translate(-50%, -50%)';
+    el.style.pointerEvents = 'none';
+    el.style.fontSize = (opts && opts.fontSize) || '14px';
+    el.style.color = (opts && opts.color) || '#1a1a1a';
+    el.style.background = (opts && opts.bg) || 'transparent';
+    el.style.padding = (opts && opts.padding) || '0';
+    _uiLayer.appendChild(el);
+    var w = { el: el, tx: x, ty: y };
+    _uiWidgets.push(w);
+    _positionWidget(w);
+    el.setText = function(t) { el.textContent = t; };
+    return el; // permite p.ej. lbl.setText('Puntos: ' + score)
+  };
+
+  // Elimina todos los widgets de UI (botones/inputs/labels), no toca el dibujo del canvas.
+  window.ui_clear = function() {
+    if (_uiLayer) _uiLayer.innerHTML = '';
+    _uiWidgets = [];
+  };
+
+  // ── Eventos de ratón y teclado ────────────────────────────────────────────
+  // _registerCanvasClick(fn) — fn(x, y) recibe la posición del click en coords de tortuga.
+  // NOTA: NO se asigna a window.onclick porque es una propiedad reservada del DOM:
+  // el navegador la trata como setter del handler global de click (con firma MouseEvent),
+  // lo que hace que la función reciba el evento en vez del callback, rompiendo el registro.
+  function _registerCanvasClick(fn) {
+    if (!_ready) _init();
+    _cv.style.pointerEvents = 'auto';
+    _cv.addEventListener('click', function(e) {
+      var rect = _cv.getBoundingClientRect();
+      var scaleX = _cv.width  / rect.width;
+      var scaleY = _cv.height / rect.height;
+      var px = (e.clientX - rect.left) * scaleX;
+      var py = (e.clientY - rect.top)  * scaleY;
+      fn(px - _cv.width / 2, _cv.height / 2 - py);
+    });
+  }
+  window.turtle_onclick = _registerCanvasClick;
+  window.onscreenclick  = _registerCanvasClick;
+  // Alias "onclick" como función normal (distinto de la propiedad DOM window.onclick).
+  // El emitter Spork emite `onclick(fn)` como llamada de función, que resuelve
+  // window.onclick — pero solo si NO está en el scope global como propiedad setter.
+  // Definirla en el objeto window directamente la convierte en setter; en cambio,
+  // exponerla como propiedad configurable mediante defineProperty evita la trampa.
+  Object.defineProperty(window, 'onclick', {
+    configurable: true,
+    writable: true,
+    value: _registerCanvasClick
+  });
+
+  // onkey(fn, 'a') / onkey(fn, 'ArrowUp') — como Python turtle. listen() es no-op
+  // en web (el teclado ya escucha globalmente), se deja por compatibilidad de API.
+  var _keyHandlers = {};
+  var _keyListenerAttached = false;
+  window.onkey = function(fn, key) {
+    if (!_keyListenerAttached) {
+      document.addEventListener('keydown', function(e) {
+        var hs = _keyHandlers[e.key] || _keyHandlers[e.key.toLowerCase()];
+        if (hs) hs.forEach(function(h) { h(e); });
+      });
+      _keyListenerAttached = true;
+    }
+    if (!_keyHandlers[key]) _keyHandlers[key] = [];
+    _keyHandlers[key].push(fn);
+  };
+  window.listen = function() { /* no-op: compatibilidad con la API de Python turtle */ };
+  window.onkeypress  = window.onkey;
+  window.onkeyrelease = function(fn, key) {
+    document.addEventListener('keyup', function(e) {
+      if (e.key === key || e.key.toLowerCase() === key) fn(e);
+    });
+  };
+
+  // ── Auto-inicializar si hay un canvas en el DOM ──────────────────────────
+  document.addEventListener('DOMContentLoaded', function() {
+    if (!_ready) _init();
+  });
+})();
+</script>
+}

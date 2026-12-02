@@ -1,0 +1,11 @@
+ahora = now()
+hoy   = today()
+year()    month()   day()
+time()    date()    timestamp()
+
+fecha = date_parse("2025-01-15")
+date_format(fecha, "iso")      # 2025-01-15 (también "short", "medium", "long")
+date_add(ahora, 7)        # +7 días
+date_diff(fecha_a, fecha_b)
+date_before_q(a, b)
+date_after_q(a, b)

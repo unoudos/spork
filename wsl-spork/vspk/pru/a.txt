@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ajedrez</title>
+  <style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f6f8fa;color:#1a1a1a;min-height:100vh;display:flex;align-items:center;justify-content:center;}
+#app{text-align:center;line-height:2;font-size:1.1rem;width:100%;max-width:800px;padding:24px;}
+.spork-chart-wrap{position:relative;width:100%;margin:16px 0;background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.08);padding:16px;}
+.spork-chart-title{font-size:1rem;font-weight:600;margin-bottom:8px;color:#333;}
+  </style>
+
+</head>
+<body>
+  <div id="app"></div>
+  
+  
+  <script>
+const __state={};
+function print(...a){const d=document.getElementById('app');if(d){const l=document.createElement('div');l.textContent=a.map(String).join(' ');d.appendChild(l);}else console.log(...a);}
+function __render(){}
+function __input(p=''){return new Promise(r=>{const app=document.getElementById('app');if(p){const l=document.createElement('div');l.textContent=p;app.appendChild(l);}const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;justify-content:center;margin:8px 0';const inp=document.createElement('input');inp.type='text';inp.style.cssText='padding:6px 12px;font-size:1rem;border:1.5px solid #ccc;border-radius:6px;width:200px;text-align:center';inp.autofocus=true;const btn=document.createElement('button');btn.textContent='OK';btn.style.cssText='padding:6px 16px;font-size:1rem;cursor:pointer;border:none;background:#6750A4;color:#fff;border-radius:6px';const done=()=>{row.remove();r(inp.value);};btn.onclick=done;inp.onkeydown=e=>{if(e.key==='Enter')done();};row.appendChild(inp);row.appendChild(btn);app.appendChild(row);inp.focus();});}
+const __plot=(()=>{const C=['#6750A4','#03dac6','#ff6b6b','#ffd93d','#6bcb77','#4d96ff','#ff922b','#cc5de8','#20c997','#f06595'];let _ds=[],_t='line',_lb=null,_ti='',_xl='',_yl='';function _mk(){const w=document.createElement('div');w.className='spork-chart-wrap';if(_ti){const h=document.createElement('div');h.className='spork-chart-title';h.textContent=_ti;w.appendChild(h);}const cv=document.createElement('canvas');w.appendChild(cv);document.getElementById('app').appendChild(w);return cv;}function _r(t,l,d){const cv=_mk(),pi=t==='pie';new Chart(cv,{type:t,data:{labels:l,datasets:d.map((d,i)=>({label:d.label,data:d.data,backgroundColor:pi?C.slice(0,d.data.length):(t==='line'?C[i%10]+'22':C[i%10]),borderColor:pi?'#fff':C[i%10],borderWidth:2,pointBackgroundColor:C[i%10],fill:t==='line'?false:undefined,tension:.35}))},options:{responsive:true,plugins:{legend:{display:d.length>1||pi}},scales:pi?{}:{x:{title:{display:!!_xl,text:_xl}},y:{title:{display:!!_yl,text:_yl},beginAtZero:true}}}});}return{line(l,x,y){_t='line';if(!_lb)_lb=x.map(String);_ds.push({label:l,data:y});},bar(l,x,y){_t='bar';if(!_lb)_lb=x.map(String);_ds.push({label:l,data:y});},scatter(l,x,y){_t='scatter';_lb=x.map(String);_ds.push({label:l,data:x.map((v,i)=>({x:v,y:y[i]}))});},pie(l,x,y){_t='pie';_lb=x.map(String);_ds.push({label:l,data:y});},hist(l,d){_t='bar';const mn=Math.min(...d),mx=Math.max(...d),b=Math.max(Math.ceil(Math.sqrt(d.length)),5),w=(mx-mn)/b||1;const ct=Array(b).fill(0);d.forEach(v=>{ct[Math.min(Math.floor((v-mn)/w),b-1)]++;});_lb=ct.map((_,i)=>(mn+i*w).toFixed(1)+'–'+(mn+(i+1)*w).toFixed(1));_ds.push({label:l,data:ct});},show(){if(!_ds.length)return;_r(_t,_lb??[],_ds);_ds=[];_lb=null;_ti='';_xl='';_yl='';},clear(){_ds=[];_lb=null;_ti='';_xl='';_yl='';},setTitle(t){_ti=t;},setXLabel(t){_xl=t;},setYLabel(t){_yl=t;},};})();
+print("inicio");
+__state.granos = 1;
+let escaque;
+{ const _rf = 1, _rt = 65;
+if (_rf <= _rt) { for (escaque = _rf; escaque <= _rt; escaque++) {
+  __state.msg = `En el escaque ${escaque} hay ${__state.granos}`; __render();
+  print(__state.msg);
+  __state.granos = (BigInt(__state.granos) * 2n); __render();
+} }
+else { for (escaque = _rf; escaque >= _rt; escaque--) {
+  __state.msg = `En el escaque ${escaque} hay ${__state.granos}`; __render();
+  print(__state.msg);
+  __state.granos = (BigInt(__state.granos) * 2n); __render();
+} } }
+  ;
+  </script>
+  
+</body>
+</html>

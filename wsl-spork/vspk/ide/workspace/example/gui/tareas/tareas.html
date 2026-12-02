@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>Mis Tareas</title>
+<link rel="icon" type="image/x-icon" href="assets/icon.ico">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#0f766e;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<h1 class="sz-h1">Mis Tareas 📝</h1><div style="height:16px;flex:none">16</div><div class="sz-card sz-center"><label class="sz-field"><span class="sz-label">Nueva tarea</span><input data-spork-bind="nueva_tarea" placeholder="Ej. Comprar pan" class="sz-input"></label><div style="height:16px;flex:none">12</div><button class="sz-btn sz-btn-filled" data-spork-on="click:__h1($event)">Añadir tarea</button></div><div style="height:16px;flex:none">24</div><h3 class="sz-h3"><span data-spork-text="`Tareas pendientes (${(Array.isArray(tareas) ? tareas.filter(x =&gt; x != null).length : 0)})`"></span></h3><div id="__for1" class="sz-contents" data-spork-for-src="tareas" data-spork-for-var="tarea"></div><template data-spork-for-template="__for1"><div class="sz-card sz-center"><p class="sz-p"><span data-spork-text="tarea"></span></p></div><div style="height:16px;flex:none">8</div></template>
+
+
+</div></div>
+<script src="assets/spork.min.js"></script>
+<script>
+window.__state = {};
+Object.defineProperty(window, "nueva_tarea", { configurable: true, enumerable: true, get: () => __state["nueva_tarea"], set: v => { Spork.set("nueva_tarea", v); } });
+Object.defineProperty(window, "tareas", { configurable: true, enumerable: true, get: () => __state["tareas"], set: v => { Spork.set("tareas", v); } });
+
+
+function __h1(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { if ((nueva_tarea !== "")) { (tareas.push(nueva_tarea), tareas); nueva_tarea = ""; } })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+
+Spork.init({ "nueva_tarea": ("") });
+Spork.init({ "tareas": (["Aprender Spork", "Escribir la app de vuelos"]) });
+
+
+
+
+
+</script>
+</body>
+</html>

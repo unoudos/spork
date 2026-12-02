@@ -1,0 +1,15 @@
+#@py
+## prueba de each y times
+
+[10, 20, 30].each {|x| print(x) }
+3.times {|i| print(i) }
+
+[10, 20, 30].each { |x|
+  print(x)
+}
+
+3.times { |i|
+  print(i)
+}
+
+[10, 20, 30] | each -> { print(_) }

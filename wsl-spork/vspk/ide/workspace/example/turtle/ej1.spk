@@ -1,0 +1,17 @@
+import turtle, web
+
+ventana = Screen()
+ventana.bgcolor("black")
+ventana.title("Ejemplo Turtle")
+
+t = Turtle()
+
+t.shape("turtle")
+t.color("white")
+t.pensize(1)
+t.speed(1)
+
+for _ in range(4) {
+    t.forward(100)
+    t.left(90)
+}

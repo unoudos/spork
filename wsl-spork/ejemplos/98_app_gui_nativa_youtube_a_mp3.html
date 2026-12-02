@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>YouTube a MP3</title>
+<link rel="icon" type="image/x-icon" href="assets/icon.ico">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6750A4;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<h1 class="sz-h1">YouTube a MP3 ⬇</h1><div class="sz-card sz-center"><label class="sz-field"><span class="sz-label">URL de YouTube</span><input data-spork-bind="url" class="sz-input"></label><label class="sz-field"><span class="sz-label">Carpeta destino (vacío = Downloads)</span><input data-spork-bind="carpeta" class="sz-input"></label><button class="sz-btn sz-btn-filled" data-spork-on="click:__h2($event)">Descargar</button><div class="sz-contents" data-spork-if="(estado !== &quot;Listo&quot;)"><span data-spork-text="estado"></span></div><div class="sz-contents" data-spork-if="(error !== &quot;&quot;)"><span data-spork-text="error"></span></div><div class="sz-contents" data-spork-if="(resultado !== &quot;&quot;)"><span data-spork-text="`✔ Guardado en: ${resultado}`"></span></div></div>
+
+
+</div></div>
+<script>window.__bunPort = 60245;
+(() => {
+  let ws, id = 0; const P = {}, Q = [];
+  const open = () => { if (ws && ws.readyState < 2) return;
+    ws = new WebSocket('ws://127.0.0.1:' + window.__bunPort);
+    ws.onopen = () => Q.splice(0).forEach(m => ws.send(m));
+    ws.onmessage = e => { const m = JSON.parse(e.data), p = P[m.id]; if (!p) return; delete P[m.id]; m.error ? p.rej(new Error(m.error)) : p.res(m.result); };
+    ws.onclose = () => { ws = null; }; };
+  window.$backend = new Proxy({}, { get: (_, fn) => (...a) => new Promise((res, rej) => {
+    const i = ++id; P[i] = { res, rej }; const m = JSON.stringify({ id: i, fn, args: a });
+    open(); ws.readyState === 1 ? ws.send(m) : Q.push(m); }) });
+})();</script>
+<script src="assets/spork.min.js"></script>
+<script>
+window.__state = {};
+Object.defineProperty(window, "url", { configurable: true, enumerable: true, get: () => __state["url"], set: v => { Spork.set("url", v); } });
+Object.defineProperty(window, "carpeta", { configurable: true, enumerable: true, get: () => __state["carpeta"], set: v => { Spork.set("carpeta", v); } });
+Object.defineProperty(window, "resultado", { configurable: true, enumerable: true, get: () => __state["resultado"], set: v => { Spork.set("resultado", v); } });
+Object.defineProperty(window, "estado", { configurable: true, enumerable: true, get: () => __state["estado"], set: v => { Spork.set("estado", v); } });
+Object.defineProperty(window, "error", { configurable: true, enumerable: true, get: () => __state["error"], set: v => { Spork.set("error", v); } });
+
+
+function __h2(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { return (async () => { if ((url === "")) { error = "Introduce una URL antes de descargar."; } else { estado = "Descargando..."; error = ""; resultado = (await $backend.descargarAudio(url, carpeta)); estado = "¡Listo!"; } })(); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+
+Spork.init({ "url": ("") });
+Spork.init({ "carpeta": ("") });
+Spork.init({ "resultado": ("") });
+Spork.init({ "estado": ("Listo") });
+Spork.init({ "error": ("") });
+
+
+
+
+
+</script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6200ee">
+<title>Crypto Dashboard</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6200ee;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<div class="sz-col"><h2 class="sz-h2">Precios en tiempo real</h2><div class="sz-row"><div class="sz-card sz-center" style="background:#ffffff;border-radius:16px;border:1px solid #e5e5ea"><h3 class="sz-h3">₿ Bitcoin</h3><p class="sz-p"><span data-spork-text="btc"></span></p></div><div class="sz-card sz-center" style="background:#ffffff;border-radius:16px;border:1px solid #e5e5ea"><h3 class="sz-h3">Ξ Ethereum</h3><p class="sz-p"><span data-spork-text="eth"></span></p></div><div class="sz-card sz-center" style="background:#ffffff;border-radius:16px;border:1px solid #e5e5ea"><h3 class="sz-h3">◎ Solana</h3><p class="sz-p"><span data-spork-text="sol"></span></p></div></div><p class="sz-p"><span data-spork-text="`Última actualización: ${ultima}`"></span></p><div class="sz-contents" data-spork-if="(alerta !== &quot;&quot;)"><p class="sz-p"><span data-spork-text="alerta"></span></p></div><div class="sz-row"><button class="sz-btn sz-btn-filled" data-spork-on="click:__h6($event)" style="">🔄 Actualizar ahora</button><button class="sz-btn sz-btn-filled" data-spork-on="click:__h7($event)" style="">🔔 Activar alertas</button></div></div>
+
+
+</div></div>
+<script>window.__bunPort = 51919;
+(() => {
+  let ws, id = 0; const P = {}, Q = [];
+  const open = () => { if (ws && ws.readyState < 2) return;
+    ws = new WebSocket('ws://127.0.0.1:' + window.__bunPort);
+    ws.onopen = () => Q.splice(0).forEach(m => ws.send(m));
+    ws.onmessage = e => { const m = JSON.parse(e.data); if (m.ev) { (window.__bkEv || []).forEach(f => f(m)); return; } const p = P[m.id]; if (!p) return; delete P[m.id]; m.error ? p.rej(new Error(m.error)) : p.res(m.result); };
+    ws.onclose = () => { ws = null; }; };
+  window.$backend = new Proxy({}, { get: (_, fn) => (...a) => new Promise((res, rej) => {
+    const i = ++id; P[i] = { res, rej }; const m = JSON.stringify({ id: i, fn, args: a });
+    open(); ws.readyState === 1 ? ws.send(m) : Q.push(m); }) });
+})();</script>
+<script src="assets/spork.min.js"></script>
+<script>
+window.__state = {};
+Object.defineProperty(window, "btc", { configurable: true, enumerable: true, get: () => __state["btc"], set: v => { Spork.set("btc", v); } });
+Object.defineProperty(window, "eth", { configurable: true, enumerable: true, get: () => __state["eth"], set: v => { Spork.set("eth", v); } });
+Object.defineProperty(window, "sol", { configurable: true, enumerable: true, get: () => __state["sol"], set: v => { Spork.set("sol", v); } });
+Object.defineProperty(window, "ultima", { configurable: true, enumerable: true, get: () => __state["ultima"], set: v => { Spork.set("ultima", v); } });
+Object.defineProperty(window, "alerta", { configurable: true, enumerable: true, get: () => __state["alerta"], set: v => { Spork.set("alerta", v); } });
+
+
+function __h6(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { reload_server(); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h7(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { alerta = "Alertas activadas"; })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+
+Spork.init({ "btc": ("cargando...") });
+Spork.init({ "eth": ("cargando...") });
+Spork.init({ "sol": ("cargando...") });
+Spork.init({ "ultima": ("") });
+Spork.init({ "alerta": ("") });
+
+
+
+
+(async () => { try { const __r = await $backend.spk_load_0(); Object.assign(globalThis, __r); } catch (e) { console.error('[load_server]', e); } finally { Spork.refresh(); } })();
+</script>
+</body>
+</html>

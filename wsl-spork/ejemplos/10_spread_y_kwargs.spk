@@ -1,0 +1,8 @@
+nums  = [1, 2, 3]
+todos = [0, *nums, 4]     # [0, 1, 2, 3, 4]
+
+def configurar(nombre, **opts) {
+  print("#{nombre}: modo #{opts["modo"]}")
+}
+
+configurar("app", **{ modo: "dev" })

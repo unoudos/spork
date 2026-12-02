@@ -1,0 +1,17 @@
+#@py
+# TEST 3 — scope de la variable PROPIA del for tras un break
+# Qué prueba: exactamente el bug original de guess.spk — "i" es el
+# nombre que itera el for, y se usa DESPUÉS de que el loop termina (con
+# break en el medio). En TS esto se arregló declarando "let i" afuera y
+# reasignando adentro; en Rust con "let mut i: SporkValue"; en Nim
+# detectando que el iterable es range(...) y declarando "var i: int"
+# afuera.
+# Resultado esperado: imprime "Terminó en i = 3" sin error de scope
+# ("cannot find value" / "undeclared identifier" / etc.).
+
+for i in range(1, 6) {
+  if i == 3 {
+    break
+  }
+}
+print("Terminó en i = #{i}")

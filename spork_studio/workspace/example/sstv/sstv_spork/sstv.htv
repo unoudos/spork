@@ -1,0 +1,320 @@
+
+# SSTV Micro en Spork puro: ni ts{}, ni JS, ni wasm. Todo el DSP está en dsp.spk (Spork) y esta página solo es DOM + eventos.
+# @title "SSTV Micro (Spork puro)"
+# @windowW 460
+# @windowH 900
+
+import "./dsp"
+
+html {
+  <style>#app #spork-console{display:none!important}html,body{background:#16181d}</style>
+  <div style="padding:18px;background:#16181d;color:#e8e8e8;font-family:Arial,sans-serif;min-height:100vh;box-sizing:border-box;">
+    <h2 id="estado" style="margin:0 0 4px;">🖼️ SSTV por micrófono</h2>
+    <div style="color:#8a93a0;font-size:13px;margin-bottom:12px;">Televisión de barrido lento: imágenes en sonido · acerca el micro al altavoz</div>
+
+    <select id="modo" style="width:100%;padding:10px;border-radius:8px;background:#262a33;color:#e8e8e8;border:0;font-size:14px;margin-bottom:10px;"></select>
+
+    <div style="display:flex;gap:10px;margin-bottom:10px;">
+      <button id="btn-escuchar" style="flex:1;padding:12px;border:0;border-radius:8px;background:#22c55e;color:#fff;font-size:15px;">Escuchar</button>
+      <button id="btn-test"     style="flex:1;padding:12px;border:0;border-radius:8px;background:#3b82f6;color:#fff;font-size:15px;">Probar sin micro</button>
+    </div>
+
+    <canvas id="img" width="320" height="256" style="width:100%;background:#0e1014;border-radius:6px;display:block;"></canvas>
+    <div id="progreso" style="font-size:12px;color:#8a93a0;margin:6px 0 6px;">Sin imagen todavía</div>
+    <button id="btn-guardar" style="width:100%;padding:10px;border:0;border-radius:8px;background:#0ea5e9;color:#fff;font-size:14px;margin-bottom:8px;">💾 Guardar imagen (PNG)</button>
+    <div id="galeria" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;"></div>
+
+    <button id="btn-emitir" style="width:100%;padding:10px;border:0;border-radius:8px;background:#6b7280;color:#fff;font-size:14px;margin-bottom:14px;">🔊 Emitir imagen de prueba por el altavoz</button>
+
+    <div style="display:flex;gap:12px;align-items:center;">
+      <div style="flex:1;">
+        <div style="font-size:12px;color:#8a93a0;">Nivel</div>
+        <div style="background:#262a33;border-radius:4px;height:10px;margin-top:3px;"><div id="b-nivel" style="height:10px;width:0%;background:#eab308;border-radius:4px;"></div></div>
+      </div>
+      <div style="flex:1;font-size:13px;line-height:1.5;">Frecuencia: <b id="fq">–</b> Hz<br>En banda SSTV: <b id="banda">–</b></div>
+    </div>
+
+    <div id="diag" style="font-size:11px;color:#8a93a0;margin-top:6px;min-height:14px;"></div>
+
+    <div style="font-size:12px;color:#8a93a0;margin-top:10px;">Espectrograma (0–3 kHz) · sync 1200 · negro 1500 · blanco 2300</div>
+    <div style="position:relative;margin-top:3px;">
+      <canvas id="espectro" width="420" height="120" style="width:100%;height:120px;background:#0e1014;border-radius:6px;display:block;"></canvas>
+      <div style="position:absolute;left:0;right:0;top:60%;border-top:1px dashed rgba(244,114,182,.55);font-size:10px;color:#f472b6;line-height:10px;">&nbsp;1200</div>
+      <div style="position:absolute;left:0;right:0;top:50%;border-top:1px dashed rgba(148,163,184,.55);font-size:10px;color:#94a3b8;line-height:10px;">&nbsp;1500</div>
+      <div style="position:absolute;left:0;right:0;top:23.3%;border-top:1px dashed rgba(250,250,250,.55);font-size:10px;color:#fafafa;line-height:10px;">&nbsp;2300</div>
+    </div>
+
+    <pre id="log" style="margin-top:12px;font-size:11px;color:#9aa3af;background:#0e1014;padding:10px;border-radius:6px;white-space:pre-wrap;word-break:break-all;"></pre>
+  </div>
+}
+
+# ── Estado de la página (a nivel de módulo, declarado con global) ───────────
+global modo_actual, filas_recibidas, sin_guardar, banda_s, probando, prueba_sig, prueba_i, prueba_fs, audio_ctx, mic_stream, mic_proc, mic_activo, mic_bloques, mic_avisos, mic_fs
+modo_actual = nil; filas_recibidas = 0; sin_guardar = false; banda_s = NAN; probando = false; prueba_sig = nil; prueba_i = 0; prueba_fs = 48000
+audio_ctx = nil; mic_stream = nil; mic_proc = nil; mic_activo = false; mic_bloques = 0; mic_avisos = 0; mic_fs = 48000
+
+def el(id) { return document.getElementById(id) }
+def poner(id, txt) { el(id).textContent = txt }
+def hora() { return Date().toISOString().slice(11, 23) }
+def ui_log(m) { e = el("log"); e.textContent = e.textContent + hora() + "  " + m + "\n" }
+
+img_cv = el("img"); img_cx = img_cv.getContext("2d")
+spec_cv = el("espectro"); spec_cx = spec_cv.getContext("2d")
+sel = el("modo")
+
+def limpiar_imagen(w, h) {
+  img_cv.width = w; img_cv.height = h
+  img_cx.fillStyle = "#0e1014"; img_cx.fillRect(0, 0, w, h)
+}
+limpiar_imagen(320, 256)
+spec_cx.fillStyle = "#0e1014"; spec_cx.fillRect(0, 0, spec_cv.width, spec_cv.height)
+
+# ── Guardar y galería ────────────────────────────────────────────────────────
+# En spkui: diálogo "guardar como" nativo + writeFile (base64). En el navegador: descarga (<a download>).
+async def guardar_png(cv, nombre) {
+  url = cv.toDataURL("image/png"); vs = window.__spkui
+  try {
+    if vs and vs.dialog and vs.writeFile {
+      ruta = await vs.dialog({ kind: "save", title: "Guardar imagen SSTV", name: nombre, filter: ["png"] })
+      return if not ruta
+      await vs.writeFile(ruta, url.split(",")[1], "base64")
+      return ui_log("💾 guardada: " + ruta)
+    }
+    a = document.createElement("a"); a.href = url; a.download = nombre
+    document.body.appendChild(a); a.click(); a.remove()
+    ui_log("💾 descarga: " + nombre)
+  } except e { ui_log("❌ guardar: #{e}") }
+}
+
+def nombre_png(extra) {
+  base = modo_actual != nil ? modo_actual.nombre.replace(/[^A-Za-z0-9]+/g, "") : "img"
+  return "sstv_" + base + extra + "_" + Date().toISOString().slice(11, 19).replace(":", "").replace(":", "") + ".png"
+}
+
+# Copia la imagen actual a la galería (miniatura; clic = guardar). Así una imagen nueva no borra la anterior.
+def a_galeria(etiqueta) {
+  return if filas_recibidas == 0
+  c = document.createElement("canvas"); c.width = img_cv.width; c.height = img_cv.height
+  c.getContext("2d").drawImage(img_cv, 0, 0)
+  c.title = etiqueta + " · clic para guardar"
+  c.style.cssText = "width:96px;border-radius:4px;background:#0e1014;cursor:pointer;"
+  nombre = nombre_png(etiqueta == "completa" ? "" : "_parcial")
+  c.addEventListener("click", ->() { guardar_png(c, nombre) })
+  g = el("galeria"); g.insertBefore(c, g.firstChild)
+  sin_guardar = false
+}
+el("btn-guardar").addEventListener("click", ->() { guardar_png(img_cv, nombre_png("")) })
+
+# ── Selector de modo: automático (por VIS) o uno concreto (sin VIS, busca los pulsos de sync) ──
+opt = document.createElement("option"); opt.value = "auto"; opt.textContent = "Modo: automático (detecta el código VIS)"
+sel.appendChild(opt)
+for m in MODOS {
+  o = document.createElement("option"); o.value = str(m.vis); o.textContent = m.nombre + " · " + m.w + "×" + m.h
+  sel.appendChild(o)
+}
+
+def modo_elegido() {
+  for m in MODOS { return m if str(m.vis) == sel.value }
+  return nil
+}
+
+def modo_de_prueba() {
+  m = modo_elegido()
+  return m if m != nil
+  for c in MODOS { return c if c.nombre == "Robot 36" }
+  return MODOS[0]
+}
+
+# ── Avisos del decodificador (dsp.spk los llama) ─────────────────────────────
+def ev_log(t) { ui_log(t) }
+
+def ev_modo(m) {
+  a_galeria("incompleta") if sin_guardar   # la imagen anterior se conserva antes de borrar el canvas
+  modo_actual = m; filas_recibidas = 0
+  limpiar_imagen(m.w, m.h)
+  poner("estado", "📡 " + m.nombre + " (" + m.w + "×" + m.h + ")"); poner("progreso", "Recibiendo…")
+  ui_log("modo " + m.nombre + " · " + m.w + "×" + m.h)
+}
+
+def ev_fila(y, px) {
+  img_cx.putImageData(ImageData(px, img_cv.width, 1), 0, y)
+  filas_recibidas += 1; sin_guardar = true
+  poner("progreso", modo_actual.nombre + " · línea " + (y + 1) + " de " + modo_actual.h) if modo_actual != nil and y % 4 == 0
+}
+
+def ev_fin() {
+  poner("estado", "✔ Imagen completa (" + (modo_actual != nil ? modo_actual.nombre : "") + ")")
+  poner("progreso", "Terminada · " + modo_actual.h + " líneas") if modo_actual != nil
+  ui_log("imagen completa"); a_galeria("completa")
+}
+
+def ev_aborta() {
+  poner("estado", "⚠ Señal perdida")
+  poner("progreso", "La imagen quedó incompleta (" + filas_recibidas + " líneas) · guardada en la galería")
+  a_galeria("incompleta")
+}
+
+# ── Espectrograma: una columna por bloque, el tiempo corre a la izquierda ───
+def color_espectro(t) {
+  c = ->(v) { Math.max(0, Math.min(1, v)) }
+  return [255 * c((t - 0.45) * 2.2), 255 * c((t - 0.2) * 1.8), 255 * c(t * 2.5 - (t > 0.7 ? (t - 0.7) * 5 : 0))]
+}
+
+# fracción de la energía (100–4000 Hz) que cae en 1100–2400 Hz: una señal SSTV da más del 85 %, la voz o la música mucho menos
+def espectro(x, fs) {
+  n = 4096; mag = fft_mag(x, n); eb = 0.0; et = 0.0
+  for k in 1...mag.length {
+    f = k * fs / n
+    break if f > 4000
+    e = mag[k] * mag[k]
+    et += e if f >= 100
+    eb += e if f >= 1100 and f <= 2400
+  }
+  r = et > 1e-12 ? eb / et : NAN
+  banda_s = (banda_s != banda_s or r != r) ? r : 0.7 * banda_s + 0.3 * r
+  hh = spec_cv.height
+  spec_cx.drawImage(spec_cv, -1, 0)
+  col = spec_cx.createImageData(1, hh); d = col.data
+  for y in 0...hh {
+    db = 20 * Math.log10(mag[Math.min(mag.length - 1, Math.round((1 - y / (hh - 1)) * 3000 * n / fs))] + 1e-9)
+    c = color_espectro(Math.max(0, Math.min(1, (db + 85) / 70)))
+    d[y * 4] = c[0]; d[y * 4 + 1] = c[1]; d[y * 4 + 2] = c[2]; d[y * 4 + 3] = 255
+  }
+  spec_cx.putImageData(col, spec_cv.width - 1, 0)
+}
+
+def actualiza_medidores() {
+  el("b-nivel").style.width = Math.min(100, st_level * 300) + "%"
+  poner("fq", st_f != st_f ? "–" : str(Math.round(st_f)))
+  poner("diag", st_diag != "" ? "Sync: " + st_diag : "")
+  b = el("banda")
+  if st_level < 0.003 or banda_s != banda_s { b.textContent = "–"; b.style.color = "#e8e8e8"; return }
+  pc = Math.round(banda_s * 100)
+  b.textContent = pc + (pc >= 80 ? " % ✔" : " % ✗ no parece SSTV")
+  b.style.color = pc >= 80 ? "#86efac" : "#fca5a5"
+}
+
+# ── Imagen de prueba dibujada en un canvas (barras, degradado, círculo y texto) ──
+def imagen_prueba(m) {
+  w = m.w; h = m.h
+  c = document.createElement("canvas"); c.width = w; c.height = h
+  g = c.getContext("2d")
+  barras = ["#ffffff", "#ffff00", "#00ffff", "#00ff00", "#ff00ff", "#ff0000", "#0000ff", "#000000"]
+  for i in 0...8 { g.fillStyle = barras[i]; g.fillRect(i * w / 8, 0, w / 8 + 1, h * 0.25) }
+  gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, "#000000"); gr.addColorStop(1, "#ffffff")
+  g.fillStyle = gr; g.fillRect(0, h * 0.25, w, h * 0.12)
+  g.fillStyle = "#1e3a8a"; g.fillRect(0, h * 0.37, w, h * 0.63)
+  g.fillStyle = "#f59e0b"; g.beginPath(); g.arc(w * 0.8, h * 0.72, h * 0.15, 0, 2 * Math.PI); g.fill()
+  g.fillStyle = "#ffffff"; g.textBaseline = "middle"
+  g.font = "bold " + Math.round(h * 0.16) + "px Arial"; g.fillText("SPORK", w * 0.05, h * 0.55)
+  g.font = Math.round(h * 0.075) + "px Arial"; g.fillText(m.nombre + " · SSTV", w * 0.05, h * 0.78)
+  return g.getImageData(0, 0, w, h).data
+}
+
+# ── Probar sin micro: la imagen codificada pasa por el decodificador a toda velocidad ──
+def prueba_tick() {
+  return if not probando
+  fin = Math.min(prueba_sig.length, prueba_i + 65536)
+  while prueba_i < fin {
+    blk = prueba_sig.subarray(prueba_i, Math.min(prueba_sig.length, prueba_i + 4096))
+    dec_process(blk); espectro(blk, prueba_fs); actualiza_medidores()
+    prueba_i += 4096
+  }
+  if prueba_i < prueba_sig.length { setTimeout(->() { prueba_tick() }, 0) } else { probando = false }
+}
+
+def probar() {
+  return if probando
+  parar() if mic_activo   # el decodificador es único: la prueba y el micro no pueden usarlo a la vez
+  m = modo_de_prueba()
+  prueba_sig = sstv_codifica(m, imagen_prueba(m), 48000); prueba_fs = 48000; prueba_i = 0
+  dec_init(48000); limpiar_imagen(m.w, m.h)
+  poner("estado", "⏳ Probando " + m.nombre + "…")
+  ui_log("prueba sin micro: " + m.nombre + ", " + (prueba_sig.length / 48000).toFixed(0) + " s de audio a 48000 Hz")
+  probando = true
+  prueba_tick()
+}
+el("btn-test").addEventListener("click", ->() { probar() })
+
+# ── Emitir por el altavoz, en tiempo real (para probar micro y altavoz, o dos móviles) ──
+def emitir() {
+  AC = window.AudioContext or window.webkitAudioContext
+  c = AC(); m = modo_de_prueba()
+  sig = sstv_codifica(m, imagen_prueba(m), c.sampleRate)
+  buf = c.createBuffer(1, sig.length, c.sampleRate); buf.copyToChannel(sig, 0)
+  s = c.createBufferSource(); s.buffer = buf; s.connect(c.destination); s.onended = ->() { c.close() }; s.start()
+  ui_log("emitiendo " + m.nombre + " (" + (sig.length / c.sampleRate).toFixed(0) + " s) a " + c.sampleRate + " Hz")
+}
+el("btn-emitir").addEventListener("click", ->() { emitir() })
+
+# ── Escuchar con el micrófono, sin cancelación de eco, supresión de ruido ni control de ganancia ──
+# cada parte por separado: si una falla se ve cuál y las demás siguen
+def seguro(nombre, f) {
+  try { f() } except er {
+    ui_log("❌ " + nombre + ": #{er}") if mic_avisos < 3
+    mic_avisos += 1
+  }
+}
+
+def bloque_audio(e) {
+  blk = e.inputBuffer.getChannelData(0); mic_bloques += 1
+  if mic_bloques == 1 {
+    r = 0.0
+    for i in 0...blk.length { r += blk[i] * blk[i] }
+    ui_log("primer bloque de audio: " + blk.length + " muestras · rms " + Math.sqrt(r / blk.length).toFixed(5))
+  }
+  seguro("decodificador", ->() { dec_process(blk) })
+  seguro("espectro/canvas", ->() { espectro(blk, mic_fs) })
+  seguro("medidores", ->() { actualiza_medidores() })
+}
+
+async def escuchar() {
+  if not navigator.mediaDevices or not navigator.mediaDevices.getUserMedia { return poner("estado", "❌ micrófono no disponible") }
+  if probando { probando = false; ui_log("prueba cancelada para abrir el micrófono") }   # decodificador único (ver probar)
+  mic_stream = nil
+  try {
+    mic_stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } })
+  } except e {
+    ui_log("getUserMedia (sin procesado): #{e}")
+    return poner("estado", "❌ permiso de micrófono denegado") if e.name == "NotAllowedError" or e.name == "SecurityError"
+    try {
+      mic_stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      ui_log("⚠ micrófono abierto con los ajustes por defecto: la decodificación puede fallar")
+    } except e2 {
+      ui_log("getUserMedia (por defecto): #{e2}")
+      return poner("estado", "❌ no se puede abrir el micrófono")
+    }
+  }
+  AC = window.AudioContext or window.webkitAudioContext
+  audio_ctx = AC()
+  # en algunos WebView resume() no responde si ya caducó el gesto del usuario: no se espera más de 1,5 s
+  await Promise.race([audio_ctx.resume(), Promise(->(ok) { setTimeout(ok, 1500) })])
+  mic_fs = audio_ctx.sampleRate
+  ui_log("AudioContext: " + audio_ctx.state + " · " + mic_fs + " Hz")
+  dec_init(mic_fs); dec_forzar(modo_elegido())
+  src = audio_ctx.createMediaStreamSource(mic_stream)
+  mic_proc = audio_ctx.createScriptProcessor(4096, 1, 1)
+  mic_bloques = 0; mic_avisos = 0
+  mic_proc.onaudioprocess = ->(e) { bloque_audio(e) }
+  setTimeout(->() {
+    ui_log("⚠ no llega audio del micrófono (AudioContext " + audio_ctx.state + "): el WebView no ejecuta onaudioprocess") if audio_ctx != nil and mic_bloques == 0
+  }, 2500)
+  src.connect(mic_proc); mic_proc.connect(audio_ctx.destination)
+  mic_activo = true
+  m = modo_elegido()
+  poner("estado", m != nil ? "👂 Escuchando (" + m.nombre + ", sin VIS)…" : "👂 Escuchando… esperando una señal SSTV")
+  poner("btn-escuchar", "Parar")
+  ui_log("micrófono a " + mic_fs + " Hz")
+}
+
+def parar() {
+  mic_proc.disconnect() if mic_proc != nil
+  mic_stream.getTracks().forEach(->(t) { t.stop() }) if mic_stream != nil
+  audio_ctx.close() if audio_ctx != nil
+  mic_proc = nil; mic_stream = nil; audio_ctx = nil; mic_activo = false
+  poner("estado", "⏸ Parado"); poner("btn-escuchar", "Escuchar")
+  el("b-nivel").style.width = "0%"
+}
+
+el("btn-escuchar").addEventListener("click", ->() { mic_activo ? parar() : escuchar() })
+sel.addEventListener("change", ->() { dec_forzar(modo_elegido()) if mic_activo })

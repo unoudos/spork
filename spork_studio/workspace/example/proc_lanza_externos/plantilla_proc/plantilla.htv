@@ -1,0 +1,33 @@
+# @title "Plantilla: página con proceso hijo"
+# @color "#6750a4"
+# @fcolor "#fff"
+# @windowW 560
+# @windowH 520
+# Plantilla: interfaz HTML con spork.css + assets/servidor.py (proc). spork run plantilla.htv
+<link rel="stylesheet" href="assets/spork.min.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/gh/unoudos/spork-ui@main/spork.css'">
+<style>.err{color:var(--sz-error)} pre{background:rgba(128,128,128,.12);padding:12px;border-radius:8px;white-space:pre-wrap;min-height:4em}</style>
+  <h1 class="sz-h1">Plantilla</h1>
+  <div class="sz-card">
+    <div class="sz-field"><label class="sz-label">Escribe algo (se envía a assets/servidor.py)</label><input class="sz-input" id="entrada" placeholder="hola mundo" autofocus></div>
+    <p><button class="sz-btn sz-btn-filled" id="enviar">Enviar</button></p>
+    <pre id="salida">…</pre>
+    <div id="info" style="opacity:.7;font-size:.9em;min-height:1.4em">Sin enviar todavía</div>
+    <div id="estado" class="err"></div>
+  </div>
+<script src="assets/spork_proc.js"></script>
+<script>
+  var $ = function (i) { return document.getElementById(i); };
+  var enviados = 0, recibidos = 0;
+  var py = SporkProc('assets/servidor', {
+    onMessage: function (m) {
+      recibidos++;
+      $('estado').textContent = m.error ? 'Python: ' + m.error : '';
+      $('salida').textContent = JSON.stringify(m, null, 2);
+      $('info').textContent = 'Respuesta ' + recibidos + ' de ' + enviados + ' enviadas · ' + new Date().toLocaleTimeString();
+    },
+    onError:   function (t) { $('estado').textContent = t; }
+  });
+  function enviar() { enviados++; $('info').textContent = 'Enviado (' + enviados + ')…'; py.send({ texto: $('entrada').value }); }
+  $('enviar').onclick = enviar;
+  $('entrada').addEventListener('input', enviar);     // en vivo; con modo 'una' solo se manda la última si Python va retrasado
+</script>

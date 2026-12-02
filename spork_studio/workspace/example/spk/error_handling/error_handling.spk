@@ -1,0 +1,34 @@
+#@py
+# 27_error_handling.spk — Manejo de errores
+
+# rescue básico con finally
+try {
+  raise("error de prueba")
+} except e {
+  print("capturado: #{e}")
+} finally {
+  print("finally 1")
+}
+
+# sin error — finally igual ejecuta
+try {
+  print("sin error")
+} except e {
+  print("no deberia aparecer")
+} finally {
+  print("finally 2")
+}
+
+# rescue sin finally
+try {
+  raise("otro error")
+} except e {
+  print("capturado 2: #{e}")
+}
+
+# EXPECT:
+# capturado: Error: error de prueba
+# finally 1
+# sin error
+# finally 2
+# capturado 2: Error: otro error

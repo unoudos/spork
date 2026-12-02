@@ -1,0 +1,8 @@
+{
+  "name": "spork-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "synaptic": "^1.1.4"
+  }
+}

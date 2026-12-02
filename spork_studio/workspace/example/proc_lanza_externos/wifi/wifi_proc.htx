@@ -1,0 +1,4 @@
+# Lista las redes Wi-Fi: la página lanza assets/wifi_proc.py con proc() y pinta lo que va imprimiendo. No se conecta a nada.
+p = proc("assets/wifi_proc")
+p.on_message(fn(m) { print(m) })
+p.on_exit(fn(c) { print("(listo)") })

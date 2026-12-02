@@ -1,0 +1,26 @@
+import "web"
+import "plot"
+
+app "Dashboard" {
+  page Inicio "/" {
+    state { tipo = "bar" }
+
+    row {
+      button { text: "Barras"  onClick: -> { tipo = "bar"   } }
+      button { text: "Línea"   onClick: -> { tipo = "line"  } }
+      button { text: "Tarta"   onClick: -> { tipo = "pie"   } }
+      button { text: "Radar"   onClick: -> { tipo = "radar" } }
+    }
+
+    chart {
+      type:    tipo
+      label:   "Ventas 2024"
+      xs:      ["Ene","Feb","Mar","Abr","May","Jun"]
+      ys:      [120, 190, 150, 220, 170, 260]
+      title:   "Ventas mensuales"
+      xlabel:  "Mes"
+      ylabel:  "€"
+      colors:  ["#0f766e","#0284c7","#7c3aed","#dc2626","#d97706","#16a34a"]
+    }
+  }
+}

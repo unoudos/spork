@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#05050a">
+<title>Tormenta de Polvo Estelar</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000000; }
+#app { position: fixed; inset: 0; overflow: hidden; }
+canvas { display: block; position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; }</style>
+<script src="https://cdn.jsdelivr.net/npm/q5@latest/q5.js"></script>
+  <script>
+  (function() {
+    if (typeof navigator !== 'undefined' && navigator.gpu) {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/q5@latest/q5-webgpu.js';
+      document.head.appendChild(s);
+    }
+    // __sketchInit protocol — usado por sketch{} en VSpork
+    window.__sketchInit = function(el, hooks) {
+      for (var k in hooks) window[k] = hooks[k];
+      new Q5(el);
+    };
+  })();
+  </script>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+function setup() {
+  let i;
+  createCanvas(windowWidth, windowHeight);
+  frameRate(60);
+  { const __t1 = Number(TOTAL_PARTICULAS);
+  for (i = Number(0); i < __t1; i++) {
+    particulasX.push(random(0, width));
+    particulasY.push(random(0, height));
+    velocidadX.push(random(-2, 2));
+    velocidadY.push(random(-2, 2));
+  } }
+}
+
+function draw() {
+  let i, distanciaX, distanciaY, rapidez, brilloCian, diametro;
+  background(5, 5, 10, 25);
+  { const __t2 = Number(TOTAL_PARTICULAS);
+  for (i = Number(0); i < __t2; i++) {
+    distanciaX = mouseX - particulasX[i];
+    distanciaY = mouseY - particulasY[i];
+    velocidadX[i] = (velocidadX[i] + distanciaX * 0.001);
+    velocidadY[i] = (velocidadY[i] + distanciaY * 0.001);
+    velocidadX[i] = (velocidadX[i] * 0.98);
+    velocidadY[i] = (velocidadY[i] * 0.98);
+    particulasX[i] = (particulasX[i] + velocidadX[i]);
+    particulasY[i] = (particulasY[i] + velocidadY[i]);
+    rapidez = Math.sqrt(velocidadX[i] * velocidadX[i] + velocidadY[i] * velocidadY[i]);
+    brilloCian = map(rapidez, 0, 15, 100, 255);
+    fill(0, brilloCian, 255, 150);
+    noStroke();
+    diametro = 4 + rapidez * 0.5;
+    circle(particulasX[i], particulasY[i], diametro);
+  } }
+}
+
+function keyPressed() {
+  let i;
+  if (key === " ") {
+    { const __t3 = Number(TOTAL_PARTICULAS);
+    for (i = Number(0); i < __t3; i++) {
+      velocidadX[i] = random(-15, 15);
+      velocidadY[i] = random(-15, 15);
+    } }
+  }
+}
+
+function windowResized() {
+  return resizeCanvas(windowWidth, windowHeight);
+}
+
+var particulasX = [];
+var particulasY = [];
+var velocidadX = [];
+var velocidadY = [];
+var TOTAL_PARTICULAS = 200;
+
+</script>
+<script>(function waitQ5(n){
+  if(typeof Q5!=='undefined'){
+    var _userSetup = window.setup;
+    window.setup = function(){
+      var el = document.documentElement;
+      Object.defineProperty(window, 'windowWidth',  {get:function(){return el.clientWidth||window.innerWidth;}, configurable:true});
+      Object.defineProperty(window, 'windowHeight', {get:function(){return el.clientHeight||window.innerHeight;}, configurable:true});
+      if(_userSetup) _userSetup();
+    };
+    new Q5('global');
+  } else if(n>0){setTimeout(function(){waitQ5(n-1);},50);}
+  else{console.warn('[spork] Q5 no cargó');}
+})(80);</script>
+</body>
+</html>

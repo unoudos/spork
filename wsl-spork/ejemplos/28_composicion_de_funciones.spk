@@ -1,0 +1,20 @@
+# partial — aplicación parcial
+def sumar(a, b) { return a + b }
+sumar5 = partial(sumar, 5)
+print(sumar5(3))             # → 8
+print(sumar5(10))            # → 15
+
+# compose — de derecha a izquierda
+def doble(x) { return x * 2 }
+def sumar1(x) { return x + 1 }
+doble_luego_mas1 = compose(sumar1, doble)
+print(doble_luego_mas1(4))   # → 9  (4*2 + 1)
+
+# pipe — de izquierda a derecha (más legible con datos)
+procesar = pipe(doble, sumar1)
+print(procesar(4))           # → 9  (igual que compose pero en orden natural)
+
+# deep_get / deep_set — acceso por ruta
+datos = { user: { address: { city: "Madrid" } } }
+ciudad = deep_get(datos, "user.address.city")         # → "Madrid"
+movido = deep_set(datos, "user.address.city", "BCN")  # copia inmutable

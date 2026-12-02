@@ -1,0 +1,81 @@
+# TARGET: rust
+# qui_tokio.spk — Misma descarga de 65 jornadas que qui.spk, pero el fetch
+# paralelo se hace dentro de un bloque rust{} usando tokio en vez de
+# fetch_all_encoding() (que usa std::thread, un hilo OS por URL).
+#
+# tokio::spawn crea tareas async ligeras sobre un pool de hilos compartido,
+# en vez de un hilo del sistema operativo por descarga — para 65 URLs la
+# diferencia es modesta, pero a cientos/miles de URLs el ahorro de memoria
+# y overhead de scheduling es real.
+#
+# NOTA IMPORTANTE: ureq (el cliente HTTP que ya usa el prelude) es SÍNCRONO/
+# BLOQUEANTE. Llamarlo directamente dentro de una tarea de tokio::spawn sin
+# protección causaría pánico en tiempo de ejecución (tokio no permite
+# bloquear el executor así). Por eso cada llamada a ureq::get() va envuelta
+# en tokio::task::spawn_blocking, que la ejecuta en el pool de hilos
+# bloqueantes de tokio, dejando el executor async libre para las demás
+# tareas — este es el patrón oficialmente recomendado para mezclar clientes
+# HTTP síncronos con tokio sin añadir una dependencia async nueva (reqwest).
+#
+# Cargo.toml: el emitter detecta automáticamente "rust {" + "tokio::" en el
+# código fuente — si tu setupRustProject no añade la dependencia tokio
+# automáticamente, añade a mano en rust_out/Cargo.toml:
+#
+#   [dependencies]
+#   tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+printn("Descargando 65 jornadas (rust{} + tokio)...")
+
+urls = map(range(1, 66), -> |i| { "http://www.quinielista.es/xml2/porcentajes.asp?jornada=#{i}&temporada=2016" })
+
+contents = []
+rust {
+    // Runtime de tokio creado a mano dentro del bloque — el resto del
+    // programa Spork sigue siendo síncrono, sin necesitar #[tokio::main]
+    // ni cambiar la firma de fn main() generada por el emitter.
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("no se pudo crear el runtime de tokio");
+
+    let url_list: Vec<String> = match &urls {
+        SporkValue::Array(a) => a.borrow().iter().map(spork_to_str).collect(),
+        _ => vec![],
+    };
+
+    let resultados: Vec<String> = rt.block_on(async {
+        let tareas: Vec<_> = url_list.into_iter().map(|u| {
+            // ureq es bloqueante — spawn_blocking lo aisla del executor
+            // async para que no lo congele mientras espera la red.
+            tokio::task::spawn_blocking(move || {
+                match ureq::get(&u).call() {
+                    Ok(resp) => {
+                        let mut bytes = Vec::new();
+                        use std::io::Read;
+                        if resp.into_reader().read_to_end(&mut bytes).is_err() {
+                            return String::new();
+                        }
+                        // ISO-8859-1: cada byte mapea directo a un char Unicode
+                        bytes.iter().map(|&b| b as char).collect()
+                    }
+                    Err(_) => String::new(),
+                }
+            })
+        }).collect();
+
+        let mut out = Vec::with_capacity(tareas.len());
+        for t in tareas {
+            out.push(t.await.unwrap_or_default());
+        }
+        out
+    });
+
+    contents = SporkValue::Array(Rc::new(RefCell::new(
+        resultados.into_iter().map(SporkValue::Str).collect()
+    )));
+}
+
+for i in 1..65 {
+  print("Jornada #{i}")
+  print(contents[i-1])
+}

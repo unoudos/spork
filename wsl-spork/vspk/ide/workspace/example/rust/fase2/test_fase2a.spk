@@ -1,0 +1,32 @@
+#@rust
+# ═══════════════════════════════════════════════════════════════
+# test_fase2a.spk — HOF nativos SIN lambda sobre arrays primitivos
+# Deben emitir iteradores Rust nativos (.iter().sum(), etc.),
+# NO spork_sum dinámico.
+# ═══════════════════════════════════════════════════════════════
+
+precios: num_array = [10.5, 20.0, 3.25, 8.75]
+
+print("suma:")
+print(precios.sum())          # → precios.iter().sum::<f64>()   → 42.5
+
+print("producto:")
+print(precios.product())      # → precios.iter().product::<f64>()
+
+print("min:")
+print(precios.min())          # → 3.25
+
+print("max:")
+print(precios.max())          # → 20.0
+
+print("longitud:")
+print(precios.len())          # → 4
+
+# int_array también
+edades: int_array = [30, 25, 40, 18]
+print("suma edades:")
+print(edades.sum())           # → 113
+print("edad max:")
+print(edades.max())           # → 40
+
+print("fin fase2a")

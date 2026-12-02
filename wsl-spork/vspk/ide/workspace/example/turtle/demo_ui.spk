@@ -1,0 +1,61 @@
+
+import turtle, web
+
+# Estado global: las funciones de abajo lo modifican directamente
+count = 0
+lbl = None
+
+def draw_dot() {
+    color('#2563eb')
+    pu()
+    goto(0, 0)
+    pd()
+    dot(20)
+}
+
+def on_increment() {
+    count = count + 1
+    lbl.setText("Clicks: " + str(count))
+}
+
+def on_reset() {
+    count = 0
+    lbl.setText("Clicks: " + str(count))
+    turtle_clear()
+    draw_dot()
+}
+
+def on_name_entered(value) {
+    lbl.setText("Hola, " + value + "!")
+}
+
+def on_canvas_click(x, y) {
+    color('#e70010')
+    pu()
+    goto(x, y)
+    pd()
+    dot(14)
+}
+
+if __main__ {
+    screensize(800, 600, "#f5f5f5")
+    tracer(0)
+    hideturtle()
+
+    draw_dot()
+
+    # Label que muestra el contador (arriba, centrado)
+    lbl = label("Clicks: 0", 0, 250, {fontSize: "20px", color: "#1a1a1a"})
+
+    # Botones (abajo, separados horizontalmente)
+    button("+1", -80, -250, on_increment, {bg: "#2563eb", color: "#ffffff"})
+    button("Reset", 80, -250, on_reset)
+
+    # Input de texto (centro-abajo)
+    textbox("Escribe tu nombre...", 0, -180, on_name_entered, {width: "220px"})
+
+    # Click en cualquier parte del canvas dibuja un punto rojo
+    onscreenclick(on_canvas_click)
+
+    mainloop()
+}

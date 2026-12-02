@@ -1,0 +1,25 @@
+#@py
+datos = { nombre: "Ana", edad: 30, ciudad: "Madrid" }
+json_str = to_json(datos)
+print(json_str)
+
+parsed = from_json(json_str)
+print(parsed["nombre"])
+
+filas = [
+  { nombre: "Ana", edad: 30 },
+  { nombre: "Bob", edad: 25 },
+]
+csv = to_csv(filas)
+print(csv)
+
+recuperado = from_csv(csv)
+print(length(recuperado))
+
+# EXPECT:
+# {"nombre":"Ana","edad":30,"ciudad":"Madrid"}
+# Ana
+# nombre,edad
+# Ana,30
+# Bob,25
+# 2

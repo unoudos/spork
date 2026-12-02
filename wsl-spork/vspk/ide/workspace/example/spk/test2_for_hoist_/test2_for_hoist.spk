@@ -1,0 +1,12 @@
+#@py
+# TEST 2 — hoisting en FOR (variable que NO es el contador del loop)
+# Qué prueba: "ultimo" se asigna por primera vez DENTRO del for. Distinto
+# del contador del loop (eso lo prueba el TEST 3) — este es el patrón que
+# arreglamos en Nim con hoistAssignedVars() para ForLoop/ForIn/ForRange.
+# Resultado esperado: imprime "Último cuadrado: 9" sin error (3*3, la
+# última vuelta con i=3 en range(1,4) exclusivo).
+
+for i in range(1, 4) {
+  ultimo = i * i
+}
+print("Último cuadrado: #{ultimo}")

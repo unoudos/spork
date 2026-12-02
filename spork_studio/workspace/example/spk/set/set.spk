@@ -1,0 +1,17 @@
+#@rs-spk
+english = ["door", "car", "lunar", "era"]
+spanish = ["era", "lunar", "hola"]
+
+print("english: #{english}")
+print("spanish: #{spanish}")
+
+both = english | intersec(spanish)
+both1 = english.intersection(spanish)
+both2 = english | intersection(spanish)
+both3 = intersection(english, spanish)
+
+print(both)
+print(both1)
+print(both2)
+print(both3)
+

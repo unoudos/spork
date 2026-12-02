@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>Mario SporkZero</title>
+<link rel="icon" type="image/x-icon" href="assets/icon.ico">
+<!--HEAD-->
+<style>html,body{margin:0;height:100%;background:#f6f8fa}#spork-console{position:fixed;inset:0;box-sizing:border-box;margin:0;padding:12px 16px;overflow:auto;background:#111;color:#e6e6e6;font:14px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}#spork-console:empty{display:none}html:has(canvas),html:has(canvas) body{background:#f6f8fa}#app:has(canvas) #spork-console{top:auto;max-height:30vh;border-top:1px solid #333}</style>
+<script>
+(function() {
+  function grabFocus() {
+    try { window.focus(); } catch(e) {}
+    try { document.body.focus(); } catch(e) {}
+    var c = document.querySelector('canvas');
+    if (c) { c.setAttribute('tabindex', '-1'); try { c.focus(); } catch(e) {} }
+  }
+  grabFocus();
+  [50, 150, 300, 600].forEach(function(ms) { setTimeout(grabFocus, ms); });
+  window.addEventListener('load', grabFocus);
+  document.addEventListener('mousedown', grabFocus);
+  document.addEventListener('click', grabFocus);
+  document.addEventListener('visibilitychange', function() { if (!document.hidden) grabFocus(); });
+})();
+</script>
+<script>
+(function() {
+  var _dpr = Math.min(window.devicePixelRatio || 1, /Mobi|Android/i.test(navigator.userAgent) ? 1 : 2);
+  Object.defineProperty(window, 'devicePixelRatio', { get: function() { return _dpr; }, configurable: true });
+  var _orig = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function(type, opts) {
+    if (type === '2d') opts = Object.assign({ alpha: false, desynchronized: true }, opts || {});
+    return _orig.call(this, type, opts);
+  };
+})();
+</script>
+<script src="SporkZero.runtime.min.js"></script>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<pre id="spork-console" class="sz-console"></pre>
+
+</div></div>
+<script>
+const __spkWeb = (() => {
+  const mem = new Map(), F = 'spk:file:';
+  const st = {
+    get: k => { try { return localStorage.getItem(k); } catch { return mem.has(k) ? mem.get(k) : null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch { mem.set(k, v); } },
+    del: k => { try { localStorage.removeItem(k); } catch { mem.delete(k); } },
+  };
+  const str = x => typeof x === 'string' ? x : (x !== null && typeof x === 'object'
+    ? (() => { try { return JSON.stringify(x, (_, v) => typeof v === 'bigint' ? String(v) : v); } catch { return String(x); } })() : String(x));
+  const out = () => document.getElementById('spork-console');
+  let active = null;                                   // campo de input() abierto: el texto nuevo se inserta antes
+  const show = s => { const e = out(); if (!e) return; const t = document.createTextNode(s);
+    active && active.parentNode === e ? e.insertBefore(t, active) : e.append(t); e.scrollTop = e.scrollHeight; };
+  let line = '';
+  const W = {
+    print: (...a) => { const v = a.map(x => typeof x === 'bigint' ? String(x) : x); if (line) { console.log(line + v.map(str).join(' ')); line = ''; } else console.log(...v); show(a.map(str).join(' ') + '\n'); },
+    write: s => { s = String(s); show(s); line += s; const i = line.lastIndexOf('\n'); if (i >= 0) { console.log(line.slice(0, i)); line = line.slice(i + 1); } },
+    err: s => { console.error(s); show(String(s) + '\n'); },
+    fail: e => { console.error(e); show(String((e && e.stack) || e) + '\n'); },
+    clear: () => { const e = out(); if (e) e.textContent = ''; line = ''; console.clear(); },
+    // input(): un campo de texto en la consola de la p\u00E1gina (o en una barra inferior si no hay consola); Enter lo env\u00EDa
+    input: p => new Promise(res => {
+      p = p == null ? '' : String(p);
+      const e = out(), inp = document.createElement('input'); let bar = null;
+      inp.type = 'text'; inp.autocomplete = 'off'; inp.spellcheck = false;
+      inp.style.cssText = 'background:transparent;border:0;outline:0;color:inherit;font:inherit;padding:0;margin:0;width:60%;caret-color:currentColor';
+      if (e) { show(p); e.append(inp); e.onclick = () => inp.focus(); e.scrollTop = e.scrollHeight; }
+      else { bar = document.createElement('label'); bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;padding:8px 12px;background:#111;color:#eee;font:14px ui-monospace,Consolas,monospace;z-index:99999';
+        bar.append(p + ' ', inp); document.body.append(bar); }
+      active = inp; inp.focus();
+      inp.addEventListener('keydown', ev => { if (ev.key !== 'Enter') return; ev.preventDefault();
+        const v = inp.value; active = null; inp.remove(); if (bar) bar.remove(); if (e) { e.onclick = null; show(v + '\n'); }
+        console.log(p + v); res(v); });
+    }),
+    exit: c => { throw new Error('exit(' + (c == null ? 0 : c) + ')'); },
+    nope: n => { throw new Error(n + '() no existe en el navegador'); },
+    fread: p => { const v = st.get(F + p); if (v === null) throw new Error('f_read: no existe ' + p); return v; },
+    fwrite: (p, v) => { st.set(F + p, str(v)); },
+    fappend: (p, v) => { st.set(F + p, (st.get(F + p) ?? '') + String(v)); },
+    fhas: p => st.get(F + p) !== null,
+    fdel: p => { st.del(F + p); },
+    save: (name, data) => { const b = data instanceof Blob ? data : new Blob([data]); const a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = String(name).split('/').pop(); document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
+    download: async (u, name) => { const r = await fetch(u); if (!r.ok) throw new Error('download ' + r.status + ': ' + u); W.save(name, await r.blob()); },
+    hash: async (alg, s) => Array.from(new Uint8Array(await crypto.subtle.digest(alg, new TextEncoder().encode(String(s))))).map(b => b.toString(16).padStart(2, '0')).join(''),
+    b64e: s => { let r = ''; new TextEncoder().encode(String(s)).forEach(x => { r += String.fromCharCode(x); }); return btoa(r); },
+    b64d: s => new TextDecoder().decode(Uint8Array.from(atob(String(s)), c => c.charCodeAt(0))),
+    // worker("x.htx"): Web Worker compilado a assets/x.worker.js. w.send(x) / w.on_message(fn) / w.close(). Lo que el worker imprime sale aqu\u00ED.
+    worker: p => {
+      if (/\.wasm$/i.test(String(p))) return W.wasm(p);
+      const url = /\.js$/i.test(String(p)) ? String(p) : 'assets/' + String(p).split(/[\\/]/).pop().replace(/\.(htx|htv|spk)$/i, '') + '.worker.js';
+      const w = new Worker(url), o = { _h: null, raw: w, send: x => { w.postMessage(x); return o; }, on_message: f => { o._h = f; return o; }, close: () => { w.terminate(); } };
+      w.onmessage = e => { const m = e.data;
+        if (!m || typeof m !== 'object' || !('t' in m)) { o._h && o._h(m); return; }
+        if (m.t === 'msg') { o._h && o._h(m.d); } else if (m.t === 'out') W.print(m.s); else if (m.t === 'w') W.write(m.s);
+        else if (m.t === 'err' || m.t === 'fail') W.err(m.s); else if (m.t === 'clear') W.clear(); };
+      w.onerror = e => { W.err('worker ' + url + ': ' + (e.message || 'no se pudo cargar')); };
+      return o;
+    },
+    // pool("x.htx", n): n workers del mismo archivo (n por defecto = n\u00FAcleos, m\u00E1x. 16). p.send(m) reparte por turnos, p.send_to(i, m) elige uno,
+    // p.broadcast(m) manda a todos, p.on_message(fn(r, i)) recibe de cualquiera (i = n\u00BA de worker), p.size, p.close().
+    pool: (p, n) => {
+      if (/\.wasm$/i.test(String(p))) throw new Error('pool(): solo para workers de Spork (.htx); para wasm usa worker("x.wasm")');
+      const k = Math.max(1, Math.min(16, Math.floor(Number(n) || navigator.hardwareConcurrency || 4)));
+      const ws = Array.from({ length: k }, () => W.worker(p));
+      let rr = 0;
+      const P = { size: k, workers: ws,
+        send: m => { ws[rr++ % k].send(m); return P; },
+        send_to: (i, m) => { if (!ws[i]) throw new Error('pool: no existe el worker ' + i + ' (hay ' + k + ')'); ws[i].send(m); return P; },
+        broadcast: m => { ws.forEach(w => w.send(m)); return P; },
+        on_message: f => { ws.forEach((w, i) => w.on_message(r => f(r, i))); return P; },
+        close: () => { ws.forEach(w => w.close()); } };
+      return P;
+    },
+    // worker("x.wasm"): un worker gen\u00E9rico (assets/spork.wasm.worker.js) carga x.wasm y x.wasm.json (los genera \u00ABspork compile wasmc\u00BB).
+    // await w.call("suma", 2, 3) llama a la funci\u00F3n exportada y devuelve una promesa; i64 \u2192 Number, str \u2192 string, float_array \u2192 Float64Array.
+    wasm: p => {
+      const base = new URL(String(p), location.href).href, w = new Worker('assets/spork.wasm.worker.js'), pend = new Map();
+      let seq = 0;
+      const ready = new Promise((ok, no) => { pend.set(0, { ok, no }); });
+      ready.catch(() => {});
+      w.onmessage = e => { const m = e.data, q = pend.get(m.id); if (!q) return; pend.delete(m.id); m.error ? q.no(new Error(m.error)) : q.ok(m.result); };
+      w.onerror = e => { const er = new Error('wasm ' + base + ': ' + (e.message || 'no se pudo cargar el worker')); pend.forEach(q => q.no(er)); pend.clear(); };
+      w.postMessage({ id: 0, init: { wasm: base, manifest: base + '.json' } });
+      return { __wasm: true, raw: w, ready: () => ready, close: () => { w.terminate(); },
+        call: (fn, ...args) => ready.then(() => new Promise((ok, no) => { const id = ++seq; pend.set(id, { ok, no }); w.postMessage({ id, fn: String(fn), args }); })) };
+    },
+    // call(f, args\u2026) del prelude: f(args\u2026); si f es un worker de wasm, f.call(fn, args\u2026)
+    call: (f, ...a) => (f && f.__wasm) ? f.call(...a) : f(...a),
+    send: () => W.nope('send'), onMessage: () => W.nope('on_message'),   // solo existen dentro de un #@worker
+  };
+  return W;
+})();
+window.__state = {};
+
+function en_pantalla(ox, ow) {
+  return ((((ox + ow) + MARGEN) > scroll_x) && ((ox - MARGEN) < (scroll_x + WIDTH)));
+}
+
+function cerca_del_jugador(ox) {
+  return (Math.abs((ox - player.x)) < (WIDTH + MARGEN));
+}
+
+function chocan(x1, y1, w1, h1, x2, y2, w2, h2) {
+  return ((((x1 < (x2 + w2)) && ((x1 + w1) > x2)) && (y1 < (y2 + h2))) && ((y1 + h1) > y2));
+}
+
+function reiniciar() {
+  let e;
+  player.x = 100.0;
+  player.y = 150.0;
+  mario_vx = 0.0;
+  mario_vy = 0.0;
+  scroll_x = 0.0;
+  puntuacion = 0;
+  juego_terminado = false;
+  for (e of enemigos) {
+    e.vivo = true;
+    e.vx = (-90.0);
+    if ((e.x < 600)) {
+      e.x = 480.0;
+    } else {
+      e.x = 850.0;
+    }
+  }
+}
+
+function update(dt) {
+  let b, e;
+  if (juego_terminado) {
+    if (keyboard.enter) {
+      reiniciar();
+    }
+    return;
+  }
+  mario_vx = 0.0;
+  if (keyboard.left) {
+    mario_vx = (-mario_velocidad);
+  }
+  if (keyboard.right) {
+    mario_vx = mario_velocidad;
+  }
+  mario_vy += (gravedad * dt);
+  player.x = (player.x + (mario_vx * dt));
+  for (b of mapa) {
+    if (en_pantalla(b.x, b.w)) {
+      if (chocan(player.x, player.y, player.w, player.h, b.x, b.y, b.w, b.h)) {
+        if ((mario_vx > 0)) {
+          player.x = (b.x - player.w);
+        }
+        if ((mario_vx < 0)) {
+          player.x = (b.x + b.w);
+        }
+      }
+    }
+  }
+  player.y = (player.y + (mario_vy * dt));
+  en_suelo = false;
+  for (b of mapa) {
+    if (en_pantalla(b.x, b.w)) {
+      if (chocan(player.x, player.y, player.w, player.h, b.x, b.y, b.w, b.h)) {
+        if ((mario_vy > 0)) {
+          player.y = (b.y - player.h);
+          mario_vy = 0.0;
+          en_suelo = true;
+        } else if ((mario_vy < 0)) {
+          player.y = (b.y + b.h);
+          mario_vy = 0.0;
+        }
+      }
+    }
+  }
+  if ((player.x < 0)) {
+    player.x = 0;
+  }
+  if ((player.y > HEIGHT)) {
+    juego_terminado = true;
+  }
+  scroll_x = (player.x - (WIDTH / 3));
+  if ((scroll_x < 0)) {
+    scroll_x = 0;
+  }
+  for (e of enemigos) {
+    if (e.vivo) {
+      if (cerca_del_jugador(e.x)) {
+        e.x = (e.x + (e.vx * dt));
+        for (b of mapa) {
+          if (((b.tipo === 3) && en_pantalla(b.x, b.w))) {
+            if (chocan(e.x, e.y, e.w, e.h, b.x, b.y, b.w, b.h)) {
+              e.vx = (e.vx * (-1));
+              e.x = (e.x + (e.vx * dt));
+            }
+          }
+        }
+      }
+      if (chocan(player.x, player.y, player.w, player.h, e.x, e.y, e.w, e.h)) {
+        if (((mario_vy > 30) && (((player.y + player.h) - (mario_vy * dt)) <= (e.y + 8)))) {
+          e.vivo = false;
+          mario_vy = (-400.0);
+          puntuacion += 100;
+        } else {
+          juego_terminado = true;
+        }
+      }
+    }
+  }
+}
+
+function dibujar_mundo() {
+  let b, e;
+  for (b of mapa) {
+    if (en_pantalla(b.x, b.w)) {
+      if ((b.tipo === 1)) {
+        fill_rect(b.x, b.y, b.w, b.h, { color: "#c84c0c" });
+      }
+      if ((b.tipo === 2)) {
+        fill_rect(b.x, b.y, b.w, b.h, { color: "#fc9838" });
+        text("?", { x: (b.x + 15), y: (b.y + 8), size: 14, color: "#fff", align: "center" });
+      }
+      if ((b.tipo === 3)) {
+        fill_rect(b.x, b.y, b.w, b.h, { color: "#00a800" });
+      }
+    }
+  }
+  for (e of enemigos) {
+    if ((e.vivo && en_pantalla(e.x, e.w))) {
+      fill_rect(e.x, e.y, e.w, e.h, { color: "#a42800" });
+    }
+  }
+  fill_rect(player.x, player.y, player.w, player.h, { color: "#ff0000" });
+  fill_rect((player.x + 6), (player.y + 6), 4, 6, { color: "#fff" });
+  return fill_rect((player.x + 14), (player.y + 6), 4, 6, { color: "#fff" });
+}
+
+function draw() {
+  if (juego_terminado) {
+    text("GAME OVER", { x: 320, y: 155, size: 32, color: "#fff", align: "center" });
+    text("ENTER para reiniciar", { x: 320, y: 195, size: 16, color: "#fff", align: "center" });
+    return;
+  }
+  camera((-scroll_x), 0, () => dibujar_mundo());
+  return text(("MARIO: " + puntuacion), { x: 20, y: 14, size: 16, color: "#fff" });
+}
+
+function on_key_down(key) {
+  if (((key === ((__a0) => Object.keys(__a0)).UP) || (key === ((__a0) => Object.keys(__a0)).SPACE))) {
+    if (en_suelo) {
+      mario_vy = mario_fuerza_salto;
+      en_suelo = false;
+    }
+  }
+}
+
+var WIDTH, HEIGHT, TITLE, BG, PI, TARGET_FPS, mario_velocidad, mario_fuerza_salto, gravedad, mario_x, mario_y, mario_vx, mario_vy, en_suelo, scroll_x, puntuacion, juego_terminado, mapa, enemigos, player, MARGEN;
+(async () => {
+  WIDTH = 480;
+  HEIGHT = 320;
+  TITLE = "Spork";
+  BG = "#000000";
+  PI = 3.14159265358979;
+  WIDTH = 840;
+  HEIGHT = 480;
+  TARGET_FPS = 30;
+  TITLE = "Mario SporkZero";
+  BG = [107, 140, 255];
+  mario_velocidad = 270.0;
+  mario_fuerza_salto = (-660.0);
+  gravedad = 1800.0;
+  mario_x = 100.0;
+  mario_y = 150.0;
+  mario_vx = 0.0;
+  mario_vy = 0.0;
+  en_suelo = false;
+  scroll_x = 0.0;
+  puntuacion = 0;
+  juego_terminado = false;
+  mapa = [{ x: 0, y: 320, w: 1200, h: 40, tipo: 1 }, { x: 200, y: 220, w: 30, h: 30, tipo: 2 }, { x: 230, y: 220, w: 30, h: 30, tipo: 1 }, { x: 260, y: 220, w: 30, h: 30, tipo: 2 }, { x: 400, y: 260, w: 50, h: 60, tipo: 3 }, { x: 550, y: 140, w: 90, h: 30, tipo: 1 }, { x: 750, y: 240, w: 50, h: 80, tipo: 3 }];
+  enemigos = [{ x: 480.0, y: 296.0, w: 24, h: 24, vx: (-90.0), vivo: true }, { x: 850.0, y: 296.0, w: 24, h: 24, vx: (-90.0), vivo: true }];
+  player = { x: mario_x, y: mario_y, w: 25, h: 35, color: "#ff0000" };
+  MARGEN = 60;
+})().catch(__spkWeb.fail);
+
+
+
+
+
+
+
+
+
+</script>
+</body>
+</html>

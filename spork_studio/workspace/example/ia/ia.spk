@@ -1,0 +1,27 @@
+# 1. Función nativa de Spork (definida en tu prelude)
+print "Comprobando entorno..."
+
+
+print("Entrenando red neuronal con Synaptic...")
+
+bun {
+    const synaptic = require('synaptic');
+    const { Layer, Network, Trainer } = synaptic;
+    
+    const input  = new Layer(2);
+    const hidden = new Layer(4);
+    const output = new Layer(1);
+    
+    input.project(hidden);
+    hidden.project(output);
+    
+    const net     = new Network({ input, hidden: [hidden], output });
+    const trainer = new Trainer(net);
+    
+    trainer.train([
+        { input: [0, 0], output: [0] },
+        { input: [1, 1], output: [1] }
+    ], { iterations: 1000, rate: 0.1 });
+    
+    console.log("IA resultado: " + net.activate([1, 1]));
+}

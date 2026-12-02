@@ -1,0 +1,153 @@
+#@rs-spk
+# test/test_prelude_pipeline.spk
+# Pruebas de las funciones de pipeline del prelude
+# Ejecutar: spork run test/test_prelude_pipeline.spk
+
+ok  = 0
+err = 0
+
+def check(nombre, obtenido, esperado) {
+  so = to_json(obtenido)
+  se = to_json(esperado)
+  if so == se {
+    print("  ✔ " + nombre)
+    ok = ok + 1
+  } else {
+    print("  ✘ " + nombre)
+    print("      esperado: " + se)
+    print("      obtenido: " + so)
+    err = err + 1
+  }
+}
+
+def check_cerca(nombre, obtenido, esperado) {
+  diff = obtenido - esperado
+  if diff < 0 { diff = diff * -1 }
+  if diff < 0.001 {
+    print("  ✔ " + nombre)
+    ok = ok + 1
+  } else {
+    print("  ✘ " + nombre)
+    print("      esperado: " + str(esperado))
+    print("      obtenido: " + str(obtenido))
+    err = err + 1
+  }
+}
+
+nums = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5]
+
+p1 = { nombre: "Ana",  edad: 30 }
+p2 = { nombre: "Luis", edad: 25 }
+p3 = { nombre: "Eva",  edad: 35 }
+personas = [p1, p2, p3]
+
+print("")
+print("── Funciones existentes ─────────────────────────────────────────")
+
+check("map",           nums | map -> { _ * 2 },             [6,2,8,2,10,18,4,12,10,6,10])
+check("filter",        nums | filter -> { _ > 4 },          [5,9,6,5,5])
+check("sort",          [3,1,2] | sort,                      [1,2,3])
+check("sort_by",       personas | sort_by -> { _.edad } | map -> { _.nombre }, ["Luis","Ana","Eva"])
+check("uniq",          [1,2,2,3,3,3] | uniq,               [1,2,3])
+check("reverse_a",     [1,2,3] | reverse_a,                [3,2,1])
+check("flatten",       [[1,2],[3,[4,5]]] | flatten,        [1,2,3,4,5])
+check("compact",       [1,null,2,null,3] | compact,        [1,2,3])
+check("take",          nums | take(3),                      [3,1,4])
+check("drop",          nums | drop(8),                      [5,3,5])
+check("first",         nums | first,                        3)
+check("last",          nums | last,                         5)
+check("sum",           [1,2,3,4,5] | sum,                  15)
+check("product",       [1,2,3,4] | product,                24)
+check("min_a",         nums | min_a,                        1)
+check("max_a",         nums | max_a,                        9)
+check("count",         nums | count,                        11)
+check("count fn",      nums | count -> { _ > 4 },          5)
+check("find",          nums | find -> { _ > 4 },           5)
+check("any_q",         nums | any_q -> { _ > 8 },          true)
+check("all_q",         [1,2,3] | all_q -> { _ > 0 },      true)
+check("flat_map",      [1,2,3] | flat_map -> { [_, _ * 10] }, [1,10,2,20,3,30])
+check("chunk",         [1,2,3,4,5,6] | chunk(2),           [[1,2],[3,4],[5,6]])
+check("join",          [1,2,3] | join(", "),               "1, 2, 3")
+check("intersection",  [1,2,3,4] | intersection([2,4,6]), [2,4])
+check("union",         [1,2,3] | union([3,4,5]),           [1,2,3,4,5])
+check("difference",    [1,2,3,4] | difference([2,4]),      [1,3])
+check("zip",           [1,2,3] | zip([4,5,6]),             [[1,4],[2,5],[3,6]])
+check("zip_hash",      ["a","b","c"] | zip_hash([1,2,3]),  { a: 1, b: 2, c: 3 })
+check("rotate",        [1,2,3,4,5] | rotate(2),           [3,4,5,1,2])
+check("fill",          fill(3, 0),                         [0,0,0])
+check("reduce",        [1,2,3,4,5] | reduce(->(a,b) { a + b }), 15)
+check("shuffle size",  ([1,2,3] | shuffle) | count,        3)
+
+tally_r = ["a","b","a"] | tally
+check("tally a",       tally_r["a"],  2)
+check("tally b",       tally_r["b"],  1)
+
+group_r = [1,2,3,4] | group_by -> { _ % 2 }
+check("group_by 0",    group_r[0],   [2,4])
+check("group_by 1",    group_r[1],   [1,3])
+
+count_r = [1,2,3,4,5] | count_by -> { _ > 3 }
+check("count_by f",    count_r["false"], 3)
+check("count_by t",    count_r["true"],  2)
+
+zh = ["a","b","c"] | zip_hash([1,2,3])
+check("zip_hash a",    zh["a"],  1)
+check("zip_hash c",    zh["c"],  3)
+
+print("")
+print("── Funciones nuevas ─────────────────────────────────────────────")
+
+part = [1,2,3,4,5,6] | partition -> { _ > 3 }
+check("partition ok",  part[0],  [4,5,6])
+check("partition ko",  part[1],  [1,2,3])
+
+check("none_q t",      [1,2,3] | none_q -> { _ > 10 },    true)
+check("none_q f",      [1,2,3] | none_q -> { _ > 2 },     false)
+
+check("min_by",        (personas | min_by -> { _.edad }).nombre, "Luis")
+check("max_by",        (personas | max_by -> { _.edad }).nombre, "Eva")
+
+check("find_index",    [10,20,30,40] | find_index -> { _ > 25 }, 2)
+check("index_of_q",    [10,20,30,40] | index_of_q -> { _ == 20 }, 1)
+
+freq = [1,2,2,3,3,3] | frequencies
+check("frequencies 1", freq[1],  1)
+check("frequencies 2", freq[2],  2)
+check("frequencies 3", freq[3],  3)
+
+check("sum_by",        personas | sum_by -> { _.edad },     90)
+check_cerca("average", [1,2,3,4,5] | average,              3.0)
+check_cerca("avg_by",  personas | average_by -> { _.edad }, 30.0)
+
+check("zip_with",      [1,2,3] | zip_with([10,20,30], ->(x,y) { x + y }), [11,22,33])
+check("sliding",       [1,2,3,4,5] | sliding(3),           [[1,2,3],[2,3,4],[3,4,5]])
+check("flat_map_deep", [[1,[2]],[3]] | flat_map_deep -> { _ }, [1,2,3])
+check("to_pairs",      [10,20,30] | to_pairs,              [[0,10],[1,20],[2,30]])
+
+fp = [["a",1],["b",2]] | from_pairs
+check("from_pairs a",  fp["a"],  1)
+check("from_pairs b",  fp["b"],  2)
+
+check("tap",           ([1,2,3] | tap -> { _ }),           [1,2,3])
+check("each orig",     ([1,2,3] | each -> { _ * 0 }),      [1,2,3]) 
+
+
+print("")
+print("── Pipelines encadenados ────────────────────────────────────────")
+
+check("pipeline base", [3,1,4,1,5,9,2,6,5,3,5] | uniq | filter -> { _ > 3 } | sort | map -> { _ * 2 }, [8,10,12,18])
+
+check("pipeline objs", personas | sort_by -> { _.edad } | map -> { _.nombre + " (" + str(_.edad) + ")" } | join(", "), "Luis (25), Ana (30), Eva (35)")
+
+check("pipeline part", range(1, 10) | partition -> { _ % 2 == 0 }, [[2,4,6,8],[1,3,5,7,9]])
+
+check("pipeline sum_by", personas | filter -> { _.edad > 25 } | sum_by -> { _.edad }, 65)
+
+check("pipeline sliding", [1,2,3,4,5] | sliding(2) | map -> { _[0] + _[1] }, [3,5,7,9])
+
+print("")
+print("── Resultado ────────────────────────────────────────────────────")
+print("  Total:   " + str(ok + err))
+print("  Passed:  " + str(ok))
+print("  Failed:  " + str(err))
+print("")

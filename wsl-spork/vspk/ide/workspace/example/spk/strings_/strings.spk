@@ -1,0 +1,32 @@
+#@py
+nombre = "Spork"
+version = 1
+
+saludo = "Hola #{nombre} v#{version}"
+print(saludo)
+
+print(upcase("hola"))
+print(downcase("MUNDO"))
+print(strip("  espacios  "))
+print(length("abcde"))
+print(split("a,b,c", ","))
+print(replace("hola mundo", "mundo", "spork"))
+print(include_q("hola", "ol"))
+print(starts_q("hola", "ho"))
+print(ends_q("hola", "la"))
+print(substring("hola mundo", 5))
+print(substring("hola mundo", 0, 4))
+
+# EXPECT:
+# Hola Spork v1
+# HOLA
+# mundo
+# espacios
+# 5
+# [ "a", "b", "c" ]
+# hola spork
+# true
+# true
+# true
+# mundo
+# hola

@@ -1,0 +1,24 @@
+import "gui"
+import "three"
+
+cube = null
+
+def setup() {
+  camera.position.set(0, 1.2, 3.5)
+
+  light1 = DirectionalLight(0xffffff, 2.0)
+  light1.position.set(3, 5, 2)
+  scene.add(light1)
+  scene.add(AmbientLight(0xffffff, 0.6))
+
+  geo = BoxGeometry(1, 1, 1)
+  mat = MeshStandardMaterial({ color: 0x6200ee })
+  cube = Mesh(geo, mat)
+  scene.add(cube)
+}
+
+def draw() {
+  if cube != null {
+    cube.rotation.y = cube.rotation.y + 0.01
+  }
+}

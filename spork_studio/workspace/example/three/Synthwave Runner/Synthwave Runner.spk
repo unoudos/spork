@@ -1,0 +1,178 @@
+# @title "Spork 3D Neon Overdrive - Corregido"
+# @fullscreen true
+# @orientation "landscape"
+# @color "#05050a"
+import "gui"
+import "three"
+
+vehiculo = null
+suelo_contenedor = null
+particulas = null
+luces_neon = []
+tiempo = 0.0
+pos_objetivo_x = 0.0
+
+def setup() {
+  global vehiculo, suelo_contenedor, particulas, luces_neon
+
+  camera.position.set(0, 3.5, 7)
+  camera.lookAt(0, 1.5, 0)
+
+  scene.fog = Fog(0x05050a, 5, 25)
+  renderer.setClearColor(0x05050a)
+
+  car_geo = BoxGeometry(1.2, 0.4, 2.0)
+  car_mat = MeshStandardMaterial({
+    color: 0x00ffcc,
+    metalness: 0.9,
+    roughness: 0.1,
+    emissive: 0x003322
+  })
+  vehiculo = Mesh(car_geo, car_mat)
+  vehiculo.position.set(0, 0.4, 0)
+  scene.add(vehiculo)
+
+  cabina_geo = BoxGeometry(0.8, 0.3, 0.8)
+  cabina_mat = MeshStandardMaterial({
+    color: 0xff0077,
+    emissive: 0x550022
+  })
+  cabina = Mesh(cabina_geo, cabina_mat)
+  cabina.position.set(0, 0.35, -0.2)
+  vehiculo.add(cabina)
+
+  suelo_contenedor = Group()
+
+  base_geo = PlaneGeometry(16, 60)
+  base_mat = MeshBasicMaterial({
+    color: 0x0a0a15
+  })
+  carretera_base = Mesh(base_geo, base_mat)
+  carretera_base.rotation.x = -PI / 2
+  suelo_contenedor.add(carretera_base)
+
+  linea_geo = BoxGeometry(0.05, 0.01, 60)
+  linea_mat = MeshBasicMaterial({
+    color: 0xff00aa
+  })
+
+  l_izq = Mesh(linea_geo, linea_mat)
+  l_izq.position.set(-4, 0.01, 0)
+  suelo_contenedor.add(l_izq)
+
+  l_der = Mesh(linea_geo, linea_mat)
+  l_der.position.set(4, 0.01, 0)
+  suelo_contenedor.add(l_der)
+
+  linea_h_geo = BoxGeometry(8, 0.01, 0.08)
+
+  nz = 0
+  while nz < 30 {
+    lh = Mesh(linea_h_geo, linea_mat)
+    lh.position.set(0, 0.02, -30 + (nz * 2))
+    suelo_contenedor.add(lh)
+    nz += 1
+  }
+
+  scene.add(suelo_contenedor)
+
+  scene.add(AmbientLight(0xffffff, 0.15))
+
+  luz_sol = DirectionalLight(0x8800ff, 1.5)
+  luz_sol.position.set(0, 5, -15)
+  scene.add(luz_sol)
+
+  i = 0
+  while i < 10 {
+    lado = 1
+    if i % 2 == 0 {
+      lado = -1
+    }
+
+    poste_geo = CylinderGeometry(0.1, 0.1, 4, 8)
+    poste_mat = MeshStandardMaterial({
+      color: 0x00ffff,
+      emissive: 0x008888
+    })
+    poste = Mesh(poste_geo, poste_mat)
+
+    poste.position.set(5.5 * lado, 2, -i * 5)
+    scene.add(poste)
+    luces_neon.push(poste)
+    i += 1
+  }
+
+  particulas_grupo = Group()
+  part_geo = SphereGeometry(0.05, 4, 4)
+  part_mat = MeshBasicMaterial({
+    color: 0xffffff
+  })
+
+  i = 0
+  while i < 150 {
+    p = Mesh(part_geo, part_mat)
+    p.position.set(rand(-20, 20), ran(1, 15), rand(-30, 10))
+    particulas_grupo.add(p)
+    i += 1
+  }
+
+  scene.add(particulas_grupo)
+  particulas = particulas_grupo
+}
+
+def draw(delta) {
+  global tiempo, pos_objetivo_x, vehiculo, suelo_contenedor, luces_neon, particulas
+
+  tiempo += delta
+
+  if keyIsDown(LEFT_ARROW) or keyIsDown(65) {
+    pos_objetivo_x -= delta * 12.0
+  }
+
+  if keyIsDown(RIGHT_ARROW) or keyIsDown(68) {
+    pos_objetivo_x += delta * 12.0
+  }
+
+  pos_objetivo_x = constrain(pos_objetivo_x, -3.5, 3.5)
+
+  vehiculo.position.x = lerp(vehiculo.position.x, pos_objetivo_x, delta * 8.0)
+
+  giro_giroscopio = (pos_objetivo_x - vehiculo.position.x) * 0.2
+  vehiculo.rotation.z = -giro_giroscopio
+  vehiculo.rotation.y = giro_giroscopio * 0.5
+
+  vehiculo.position.y = 0.4 + sin(tiempo * 5.0) * 0.05
+
+  velocidad_autopista = 18.0
+
+  suelo_contenedor.position.z += delta * velocidad_autopista
+
+  if suelo_contenedor.position.z > 2.0 {
+    suelo_contenedor.position.z = 0.0
+  }
+
+  for poste in luces_neon {
+    poste.position.z += delta * velocidad_autopista
+
+    if poste.position.z > 10.0 {
+      poste.position.z = -40.0
+    }
+
+    if rand(0, 100) > 97 {
+      poste.material.emissive.setHex(0xff0055)
+    } elif rand(0, 100) > 90 {
+      poste.material.emissive.setHex(0x001111)
+    } else {
+      poste.material.emissive.setHex(0x008888)
+    }
+  }
+
+  for p in particulas.children {
+    p.position.z += delta * 2.0
+    if p.position.z > 10.0 {
+      p.position.z = -30.0
+    }
+  }
+
+  camera.position.y = 3.5 + sin(tiempo * 15.0) * 0.01
+}

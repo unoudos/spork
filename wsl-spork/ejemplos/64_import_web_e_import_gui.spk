@@ -1,0 +1,19 @@
+# Modo 1 — app{} con componentes
+import "web"
+
+app "Mi App" {
+  page Inicio "/" {
+    h1 "Hola"
+  }
+}
+
+# Modo 2 — HTML directo
+import "web"
+
+html {
+  <h1 style="font-family:sans-serif;text-align:center">Hola desde HTML puro</h1>
+}
+
+js {
+  document.querySelector('h1').style.color = '#6200ee'
+}

@@ -1,0 +1,7 @@
+# @title "Fibonacci"
+
+wasm "fibo.wasm" {
+   def fibonacci(n: int) -> int
+}
+
+print(fibonacci(46))

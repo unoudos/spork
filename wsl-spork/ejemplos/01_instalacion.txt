@@ -1,0 +1,7 @@
+# Requisito: Bun instalado (https://bun.sh)
+
+# Opcionales según lo que vayas a usar:
+#   vspk (ventana nativa) — sin él, las apps web se abren en Chrome
+#   Rust + cargo          — rust{}, wasmc{}, wasi{} y #@rs
+#   uv                    — bloques python{} (instala las librerías Python solo)
+#   Android SDK           — #@kt (Android)

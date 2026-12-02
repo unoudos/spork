@@ -1,0 +1,67 @@
+# @title "Lorenz"
+# @windowW 390
+# @windowH 350
+
+import "web"
+import "gui"
+import "wasm=lorenz.wasm"
+
+app "Lorenz" {
+  page Home "/" {
+    col { 
+      h1 "Atractor de Lorenz — 100 000 puntos" {  }
+      p "Calculado en WASM, pintado en canvas sin serializar nada." {  }
+      html {
+<canvas id="lorenz-canvas" width="900" height="600"
+  style="display:block;background:#050510;margin:16px 0;border-radius:8px"></canvas>
+      }
+      js {
+function dibujar() {
+  const N = 100000, DT = 0.005;
+
+  // import "wasm=lorenz.wasm": cada función devuelve ya un Float64Array
+  const xs = calcular_xs(N, DT);
+  const zs = calcular_zs(N, DT);
+
+  const canvas = document.getElementById('lorenz-canvas');
+  const ctx    = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < xs.length; i++) {
+    if (xs[i] < minX) minX = xs[i]; if (xs[i] > maxX) maxX = xs[i];
+    if (zs[i] < minZ) minZ = zs[i]; if (zs[i] > maxZ) maxZ = zs[i];
+  }
+
+  const pad    = 32;
+  const scaleX = (W - pad * 2) / (maxX - minX);
+  const scaleZ = (H - pad * 2) / (maxZ - minZ);
+
+  ctx.fillStyle = '#050510';
+  ctx.fillRect(0, 0, W, H);
+
+  for (let i = 1; i < xs.length; i++) {
+    const t = i / xs.length;
+    ctx.strokeStyle = `rgba(${Math.round(20 + t*200)},${Math.round(100 + t*155)},255,0.25)`;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(pad + (xs[i-1] - minX) * scaleX, pad + (zs[i-1] - minZ) * scaleZ);
+    ctx.lineTo(pad + (xs[i]   - minX) * scaleX, pad + (zs[i]   - minZ) * scaleZ);
+    ctx.stroke();
+  }
+}
+
+function intentar() {
+  if (typeof calcular_xs === 'function' && typeof __spkWasm !== 'undefined') {
+    dibujar();
+  } else {
+    setTimeout(intentar, 100);
+  }
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', intentar);
+} else { intentar(); }
+      }
+    }
+  }
+}

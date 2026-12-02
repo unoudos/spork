@@ -1,0 +1,162 @@
+# @title "SporkZero Raycaster 3D"
+# @fullscreen false
+import "zero"
+
+WIDTH  = 640
+HEIGHT = 480
+TITLE  = "SporkZero 3D Raycaster"
+BG     = "#000"
+
+MAP_W  = 8
+MAP_H  = 8
+CELL   = 64
+
+mapa = [
+  1,1,1,1,1,1,1,1,
+  1,0,0,0,0,0,0,1,
+  1,0,1,1,0,1,0,1,
+  1,0,1,0,0,1,0,1,
+  1,0,0,0,0,0,0,1,
+  1,0,1,0,1,1,0,1,
+  1,0,0,0,0,0,0,1,
+  1,1,1,1,1,1,1,1
+]
+
+px      = 120.0
+py      = 120.0
+pangulo = 0.0
+
+FOV       = 1.0472
+MEDIA_FOV = 0.5236
+NUM_RAYOS = 320
+ANCHO_RAYO = 2
+VEL_MOV   = 150.0
+VEL_ROT   = 2.5
+
+# Tabla precalculada de colores de pared (0-200) — evita construir strings en cada rayo
+# Se inicializa una sola vez y se reutiliza cada frame
+colores_pared = []
+colores_suelo = []
+
+def init_colores() {
+  i = 200
+  while i >= 0 {
+    r = i
+    g = int(i * 0.3)
+    b = int(i * 0.3)
+    colores_pared.add("rgb(" + r + "," + g + "," + b + ")")
+    colores_suelo.add("rgb(" + int(i*0.3) + "," + int(i*0.35) + "," + int(i*0.3) + ")")
+    i -= 1
+  }
+}
+
+init_colores()
+
+def update(dt) {
+  if keyboard.left  { pangulo -= VEL_ROT * dt }
+  if keyboard.right { pangulo += VEL_ROT * dt }
+
+  cos_a = cos(pangulo)
+  sin_a = sin(pangulo)
+  nx = px
+  ny = py
+
+  if keyboard.up {
+    nx += cos_a * VEL_MOV * dt
+    ny += sin_a * VEL_MOV * dt
+  }
+  if keyboard.down {
+    nx -= cos_a * VEL_MOV * dt
+    ny -= sin_a * VEL_MOV * dt
+  }
+
+  cx = int(nx / CELL)
+  cy = int(ny / CELL)
+  if mapa[cy * MAP_W + cx] == 0 {
+    px = nx
+    py = ny
+  }
+}
+
+def draw() {
+  # Cielo y suelo en dos fill_rect — 2 draw calls en vez de HEIGHT líneas
+  fill_rect(0, 0,          WIDTH, HEIGHT / 2, color: "#87CEEB")
+  fill_rect(0, HEIGHT / 2, WIDTH, HEIGHT / 2, color: "#555")
+
+  # Raycasting — paso_angulo precalculado fuera del loop
+  angulo_inicial = pangulo - MEDIA_FOV
+  paso_angulo    = FOV / NUM_RAYOS
+
+  rayo = 0
+  while rayo < NUM_RAYOS {
+    ar = angulo_inicial + rayo * paso_angulo
+
+    cos_r = cos(ar)
+    sin_r = sin(ar)
+
+    # DDA-style: avanzar con paso variable según dirección
+    # Paso mayor cuando el rayo va recto, menor en diagonal
+    paso = 3.0
+    dist = 0.0
+    hit  = false
+
+    while not hit and dist < 500.0 {
+      dist += paso
+      cx = int((px + cos_r * dist) / CELL)
+      cy = int((py + sin_r * dist) / CELL)
+
+      if cx < 0 or cx >= MAP_W or cy < 0 or cy >= MAP_H {
+        hit  = true
+        dist = 500.0
+      }
+      elif mapa[cy * MAP_W + cx] == 1 {
+        hit = true
+      }
+    }
+
+    # Corrección ojo de pez
+    dc = dist * cos(ar - pangulo)
+    if dc < 1.0 { dc = 1.0 }
+
+    # Altura de la columna
+    h = int((CELL * HEIGHT) / dc)
+    if h > HEIGHT { h = HEIGHT }
+
+    py_col = (HEIGHT / 2) - (h / 2)
+
+    # Índice en tabla de colores — evita string concat en cada rayo
+    lum_idx = int(200 - dc * 0.4)
+    if lum_idx < 0  { lum_idx = 0 }
+    if lum_idx > 200 { lum_idx = 200 }
+    col = colores_pared[lum_idx]
+
+    fill_rect(rayo * ANCHO_RAYO, py_col, ANCHO_RAYO, h, color: col)
+
+    rayo += 1
+  }
+
+  # Minimapa
+  ox = WIDTH - 100
+  my = 0
+  while my < MAP_H {
+    mx = 0
+    while mx < MAP_W {
+      if mapa[my * MAP_W + mx] == 1 {
+        fill_rect(ox + mx * 10, 20 + my * 10, 9, 9, color: "#fff")
+      } else {
+        fill_rect(ox + mx * 10, 20 + my * 10, 9, 9, color: "#222")
+      }
+      mx += 1
+    }
+    my += 1
+  }
+
+  # Jugador en minimapa
+  mpx = ox + int(px / CELL * 10) - 2
+  mpy = 20 + int(py / CELL * 10) - 2
+  fill_rect(mpx, mpy, 4, 4, color: "#0f0")
+
+  # HUD
+  text("SPORK 3D RAYCASTER", x: 20, y: 15, size: 14, color: "#fff")
+  text("Flechas: mover y rotar", x: 20, y: 35, size: 11, color: "#aaa")
+}

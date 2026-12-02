@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>Mi App</title>
+<!--HEAD-->
+<link rel="stylesheet" href="spork.min.css">
+<style>:root{--sz-primary:#6750A4;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<h1 class="sz-h1"><span data-spork-text="texto"></span></h1>
+
+
+</div></div>
+<script src="spork.min.js"></script>
+<script>
+window.__state = {};
+Object.defineProperty(window, "texto", { configurable: true, enumerable: true, get: () => __state["texto"], set: v => { Spork.set("texto", v); } });
+
+
+
+
+Spork.init({ "texto": ("Hola desde Android") });
+
+
+
+
+
+</script>
+</body>
+</html>

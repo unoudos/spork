@@ -1,0 +1,10 @@
+# Antes (ya no existe)         # Ahora
+# class User {                 struct User {
+#   def __init__(n, e) {         nombre: str
+#     self.nombre = n            edad: int
+#     self.edad = e            }
+#   }
+#   def info() { ... }         def info(u: User) {
+# }                              return "#{u.nombre} (#{u.edad} años)"
+#                              }
+# u.info()                     info(u)

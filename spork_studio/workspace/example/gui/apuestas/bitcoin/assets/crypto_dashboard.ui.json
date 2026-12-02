@@ -1,0 +1,23 @@
+{
+"v":1,
+"hash":"2218#495f1a54",
+"entries":[
+{"k":"form","at":4,"ind":"","v":{"title":"Crypto Dashboard","w":420,"h":632,"color":"#6200ee","state":"btc    = \"cargando...\"\neth    = \"cargando...\"\nsol    = \"cargando...\"\nultima = \"\"\nalerta = \"\"","layout":"flow","pagex":"# Carga inicial al arrancar el servidor\nload_server {\n  data   = http_get(\"https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd\")\n  parsed = from_json(data)\n  btc    = \"$ #{parsed[\"bitcoin\"][\"usd\"]}\"\n  eth    = \"$ #{parsed[\"ethereum\"][\"usd\"]}\"\n  sol    = \"$ #{parsed[\"solana\"][\"usd\"]}\"\n  ultima = \"Carga inicial\"\n}\n# Push automático cada 15 segundos — sin que el usuario haga nada\nserver_push every 15s {\n  data   = http_get(\"https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd\")\n  parsed = from_json(data)\n  btc    = \"$ #{parsed[\"bitcoin\"][\"usd\"]}\"\n  eth    = \"$ #{parsed[\"ethereum\"][\"usd\"]}\"\n  sol    = \"$ #{parsed[\"solana\"][\"usd\"]}\"\n  ultima = \"Auto-actualizado\"\n  # Alerta si BTC sube de 100k\n  btc_num = int(replace(btc, \"$\", \"\"))\n  if btc_num > 100000 {\n    alerta = \"🚀 BTC supera los $100.000!\"\n  }\n}"}},
+{"k":"ctl","at":42,"ind":"      ","v":{"id":"Heading21","t":"h2","x":0,"y":0,"w":200,"h":34,"p":{"text":"Precios en tiempo real"}}},
+{"k":"ctl","at":43,"ind":"      ","v":{"id":"Row1","t":"row","x":0,"y":0,"w":200,"h":56,"p":{"wrap":"1"}}},
+{"k":"ctl","at":44,"ind":"        ","v":{"id":"Card1","t":"card","x":0,"y":0,"w":200,"h":120,"p":{"bg":"#ffffff","radius":"16","bw":"1","bc":"#e5e5ea","center":1},"par":"Row1"}},
+{"k":"ctl","at":45,"ind":"          ","v":{"id":"Heading31","t":"h3","x":0,"y":0,"w":180,"h":28,"p":{"text":"₿ Bitcoin"},"par":"Card1"}},
+{"k":"ctl","at":46,"ind":"          ","v":{"id":"Bloque1","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"p(btc)"},"par":"Card1"}},
+{"k":"ctl","at":48,"ind":"        ","v":{"id":"Card2","t":"card","x":0,"y":0,"w":200,"h":120,"p":{"bg":"#ffffff","radius":"16","bw":"1","bc":"#e5e5ea","center":1},"par":"Row1"}},
+{"k":"ctl","at":49,"ind":"          ","v":{"id":"Heading32","t":"h3","x":0,"y":0,"w":180,"h":28,"p":{"text":"Ξ Ethereum"},"par":"Card2"}},
+{"k":"ctl","at":50,"ind":"          ","v":{"id":"Bloque2","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"p(eth)"},"par":"Card2"}},
+{"k":"ctl","at":52,"ind":"        ","v":{"id":"Card3","t":"card","x":0,"y":0,"w":200,"h":120,"p":{"bg":"#ffffff","radius":"16","bw":"1","bc":"#e5e5ea","center":1},"par":"Row1"}},
+{"k":"ctl","at":53,"ind":"          ","v":{"id":"Heading33","t":"h3","x":0,"y":0,"w":180,"h":28,"p":{"text":"◎ Solana"},"par":"Card3"}},
+{"k":"ctl","at":54,"ind":"          ","v":{"id":"Bloque3","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"p(sol)"},"par":"Card3"}},
+{"k":"ctl","at":57,"ind":"      ","v":{"id":"Párrafo1","t":"p","x":0,"y":0,"w":220,"h":48,"p":{"text":"Última actualización: #{ultima}"}}},
+{"k":"ctl","at":58,"ind":"      ","v":{"id":"Bloque4","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"if alerta != \"\" {\n      p(alerta)\n    }"}}},
+{"k":"ctl","at":61,"ind":"      ","v":{"id":"Row2","t":"row","x":0,"y":0,"w":200,"h":56,"p":{"wrap":"1"}}},
+{"k":"ctl","at":62,"ind":"        ","v":{"id":"Bloque5","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"# Actualización manual — re-ejecuta load_server{} sin recargar la página"},"par":"Row2"}},
+{"k":"ctl","at":63,"ind":"        ","v":{"id":"Button1","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"🔄 Actualizar ahora","variant":"filled","onClick":"reload_server()"},"par":"Row2"}},
+{"k":"ctl","at":64,"ind":"        ","v":{"id":"Button2","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"🔔 Activar alertas","variant":"filled","onClick":"alerta = \"Alertas activadas\""},"par":"Row2"}}
+]}

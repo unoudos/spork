@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Órbita Solar</title>
+  
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/unoudos/spork-ui@main/spork.css">
+  <style>
+:root{
+  --sz-primary:#0a0a2e;
+  --sz-bg:#f6f8fa;
+  --sz-surface:#ffffff;
+  --sz-on-primary:#ffffff;
+  --sz-on-surface:#1c1b1f;
+  --sz-error:#b3261e;
+  --sz-radius:12px;
+  --sz-gap:12px;
+  --sz-font:system-ui,-apple-system,sans-serif;
+  --sz-font-size:16px;
+}
+</style>
+</head>
+<body>
+  <div id="app" class="sz-page">
+<div id="home-root" class="sz-col sz-center">
+  <h2 data-spork-idx="0" style="font-size:22" class="sz-h2">☀️ Órbita Solar</h2>
+  <p data-spork-idx="1" class="sz-p">2ª Ley de Kepler: el planeta barre áreas iguales en tiempos iguales</p>
+<style>
+  #app { background:#0a0a2e !important; }
+  #orbit-cv { display:block; margin:8px auto; border-radius:12px;
+              background:#050510; max-width:100% !important; }
+</style>
+<canvas id="orbit-cv" width="540" height="370"></canvas>
+<script>
+(function(){
+  var cv = null, ctx = null;
+  var W=540, H=370, cx=W/2, cy=H/2;
+  var a=150, b=100, foco=Math.sqrt(a*a-b*b);
+  var solX=cx+foco, solY=cy;
+  var angle=0, trail=[], frame=0;
+
+  var stars=Array.from({length:150},function(){
+    return{x:Math.random()*W, y:Math.random()*H,
+           r:Math.random()*1.2+0.3, phase:Math.random()*6.28};
+  });
+
+  function init(){
+    cv = document.getElementById('orbit-cv');
+    if(!cv) return;
+    ctx = cv.getContext('2d');
+    requestAnimationFrame(loop);
+  }
+
+  function loop(){
+    requestAnimationFrame(loop);
+    var _s = window.__state || {};
+    if(_s.pausa) return;
+    frame++;
+    var spd = +_s.velocidad || 1;
+
+    var px=cx+a*Math.cos(angle), py=cy+b*Math.sin(angle);
+    var dx=px-solX, dy=py-solY;
+    var dist=Math.sqrt(dx*dx+dy*dy);
+    var kf=Math.min((a*b*b)/(dist*dist)*0.001,0.06);
+    angle += spd*kf;
+
+    trail.push({x:px,y:py});
+    if(trail.length>90) trail.shift();
+
+    ctx.fillStyle='rgba(5,5,20,1)';
+    ctx.fillRect(0,0,W,H);
+
+    stars.forEach(function(s){
+      var bri=(0.5+0.5*Math.sin(frame*0.02+s.phase))*0.7+0.1;
+      ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,6.28);
+      ctx.fillStyle='rgba(200,210,255,'+bri+')'; ctx.fill();
+    });
+
+    ctx.beginPath(); ctx.ellipse(cx,cy,a,b,0,0,6.28);
+    ctx.strokeStyle='rgba(50,50,100,0.6)'; ctx.lineWidth=1; ctx.stroke();
+
+    trail.forEach(function(pt,i){
+      var t=i/trail.length;
+      ctx.beginPath(); ctx.arc(pt.x,pt.y,t*2+0.3,0,6.28);
+      ctx.fillStyle='rgba(80,160,255,'+(Math.pow(t,1.5)*0.7)+')'; ctx.fill();
+    });
+
+    ctx.beginPath(); ctx.moveTo(solX,solY); ctx.lineTo(px,py);
+    ctx.strokeStyle='rgba(255,255,60,0.15)'; ctx.lineWidth=0.5; ctx.stroke();
+
+    var pulse=1+0.04*Math.sin(frame*0.05);
+    for(var g=6;g>=1;g--){
+      ctx.beginPath(); ctx.arc(solX,solY,(24+g*6)*pulse,0,6.28);
+      ctx.fillStyle='rgba(255,160,0,'+(0.05*g)+')'; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(solX,solY,15*pulse,0,6.28);
+    ctx.fillStyle='#ffdc1e'; ctx.fill();
+    ctx.beginPath(); ctx.arc(solX-4,solY-4,7*pulse,0,6.28);
+    ctx.fillStyle='rgba(255,255,200,0.8)'; ctx.fill();
+
+    for(var g2=4;g2>=1;g2--){
+      ctx.beginPath(); ctx.arc(px,py,9+g2*3,0,6.28);
+      ctx.fillStyle='rgba(20,100,255,'+(0.07*g2)+')'; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(px,py,9,0,6.28); ctx.fillStyle='#1e64dc'; ctx.fill();
+    ctx.beginPath(); ctx.arc(px-2,py-2,5,0,6.28); ctx.fillStyle='#14aa50'; ctx.fill();
+    ctx.beginPath(); ctx.arc(px+3,py+2,3,0,6.28); ctx.fillStyle='#0e9640'; ctx.fill();
+    ctx.beginPath(); ctx.arc(px-4,py-4,3,0,6.28); ctx.fillStyle='rgba(170,200,255,0.8)'; ctx.fill();
+
+    var ma=angle*7.4, mr=20;
+    ctx.beginPath();
+    ctx.arc(px+mr*Math.cos(ma), py+mr*Math.sin(ma)*0.45, 2.5, 0, 6.28);
+    ctx.fillStyle='#bec0d0'; ctx.fill();
+
+    ctx.fillStyle='rgba(130,140,200,0.8)'; ctx.font='10px monospace'; ctx.textAlign='left';
+    ctx.fillText('dist: '+dist.toFixed(0)+' UA', 8, 16);
+    ctx.fillText('vel:  '+(kf*spd*1000).toFixed(2)+'x', 8, 30);
+    ctx.fillText('ang:  '+((angle%(6.28))/3.14*180).toFixed(1)+'°', 8, 44);
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
+</script>
+  <div style="background:rgba(255,255,255,0.5)" class="sz-card"></div>
+  <button data-spork-idx="2" style="background:#0a0a2e" class="sz-btn sz-btn-filled" onclick="__set(&quot;pausa&quot;, !(window.__state.pausa))" data-ripple>⏸ Pausa</button>
+  <button data-spork-idx="3" style="background:#0a0a2e" class="sz-btn sz-btn-filled" onclick="__set(&quot;velocidad&quot;, 0.4)" data-ripple>🐢 Lento</button>
+  <button data-spork-idx="4" style="background:#0a0a2e" class="sz-btn sz-btn-filled" onclick="__set(&quot;velocidad&quot;, 1)" data-ripple>▶ Normal</button>
+  <button data-spork-idx="5" style="background:#0a0a2e" class="sz-btn sz-btn-filled" onclick="__set(&quot;velocidad&quot;, 3)" data-ripple>⚡ Rápido</button>
+</div>
+  </div>
+  
+  <script>window.__bunPort = 9329;</script>
+  
+  <script>
+window.__state = {};
+window.__set = function(k,v) { window.__state[k]=v; if(window.Spork) Spork.set(k,v); };
+window.__eval = function(expr) { try { return Function('__state','with(__state){return('+expr+')}')(window.__state); } catch(e) { return null; } };
+  </script>
+  <script src="https://cdn.jsdelivr.net/gh/unoudos/spork-ui@main/spork.js" onerror="(function(){var s=document.createElement('script');s.src='/spork.js';document.head.appendChild(s);})()"></script>
+  <script>
+Object.assign(window.__state, {
+velocidad: 1,
+pausa: false,
+}); if(window.Spork) Spork.init(window.__state);
+
+
+
+  </script>
+  
+  
+  
+  
+</body>
+</html>

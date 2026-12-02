@@ -1,0 +1,153 @@
+title: Vista previa - Lorenz
+width: 792
+height: 389
+devtools: true
+icon: C:\00\spork_studio\icon.ico
+
+<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Vista previa - Lorenz</title></head><body style="margin:0"><iframe id="pv" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;es&quot;&gt;
+&lt;head&gt;&lt;base href=&quot;/workspace/lorenz/animado/&quot;&gt;
+&lt;meta charset=&quot;UTF-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0, viewport-fit=cover&quot;&gt;
+&lt;meta name=&quot;theme-color&quot; content=&quot;#6750A4&quot;&gt;
+&lt;title&gt;Lorenz&lt;/title&gt;
+&lt;link rel=&quot;icon&quot; href=&quot;data:,&quot;&gt;
+&lt;!--HEAD--&gt;
+&lt;style&gt;*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}:root{--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f;--sz-primary:#6750A4;--sz-on-primary:#ffffff;--sz-error:#b3261e;--sz-font:system-ui,-apple-system,sans-serif;--sz-font-size:16px}[data-theme=&quot;dark&quot;]{--sz-bg:#121212;--sz-surface:#1e1e1e;--sz-on-surface:#e3e3e3;--sz-primary:#d0bcff;--sz-on-primary:#381e72;--sz-error:#f2b8b5;color:var(--sz-on-surface)}[data-theme=&quot;dark&quot;]:not(html):not(body){background:var(--sz-bg)}html,body{width:100%;min-height:100%;font-family:var(--sz-font);font-size:var(--sz-font-size);background:var(--sz-bg);color:var(--sz-on-surface);-webkit-font-smoothing:antialiased;transition:background-color .2s,color .2s}#app{width:100%;min-height:100vh}img,svg{display:block;max-width:100%}button,input,select,textarea{font:inherit}.sz-page{width:100%;padding:16px 12px;display:flex;flex-direction:column;gap:12px;align-items:center}@media(min-width:480px){.sz-page{padding:20px 16px;gap:14px}}@media(min-width:768px){.sz-page{padding:28px 24px;gap:16px;max-width:800px;margin:0 auto}}@media(min-width:1280px){.sz-page{padding:36px 32px;gap:20px;max-width:1100px}}.sz-col{display:flex;flex-direction:column;gap:12px;width:100%}@media(min-width:480px){.sz-col{gap:14px}}@media(min-width:768px){.sz-col{gap:16px}}.sz-h1{font-size:clamp(1.4rem,5vw,2.5rem);font-weight:700;line-height:1.2;letter-spacing:-.02em;text-align:center}.sz-p{font-size:1rem;line-height:1.6}[data-ripple]{position:relative;overflow:hidden}[data-ripple]::after{content:'';position:absolute;inset:0;background:currentColor;opacity:0;transition:opacity 200ms;pointer-events:none;border-radius:inherit}[data-ripple]:hover::after{opacity:.08}[data-ripple]:active::after{opacity:.12}::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:#cac4d0;border-radius:4px}[data-theme=&quot;light&quot;]{--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f;--sz-primary:#6750A4;--sz-on-primary:#ffffff;--sz-error:#b3261e;background:var(--sz-bg);color:var(--sz-on-surface)}html,body{transition:background-color .25s ease,color .25s ease,border-color .25s ease}kbd{display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--sz-on-surface) 8%,transparent);border:1px solid color-mix(in srgb,var(--sz-on-surface) 18%,transparent);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-family:ui-monospace,monospace;font-size:.75rem;line-height:1.6;white-space:nowrap}:root{--sz-success:#2e7d32;--sz-warning:#f57c00;--sz-on-success:#ffffff;--sz-on-warning:#ffffff}[data-theme=&quot;dark&quot;]{--sz-success:#66bb6a;--sz-warning:#ffa726}[draggable=&quot;true&quot;]{cursor:grab;transition:opacity .15s,box-shadow .15s,transform .15s}[draggable=&quot;true&quot;]:active{cursor:grabbing}:root{--sz-z-overlay:1000;--sz-z-modal:1001;--sz-z-toast:1100}:where(button,a,input,select,textarea,[tabindex]):focus-visible{outline:3px solid color-mix(in srgb,var(--sz-primary) 48%,transparent);outline-offset:2px}:where(button,a,input,select,textarea,[tabindex]):focus:not(:focus-visible){outline:none}button:disabled,[aria-disabled=&quot;true&quot;]{cursor:not-allowed}[aria-busy=&quot;true&quot;]{cursor:progress}@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}}.border{border-width:1px}.focus\:border-violet-500:focus{border-color:#8b5cf6}.focus\:ring-1:focus{box-shadow:0 0 0 1px #8b5cf6}.focus\:ring-violet-500:focus{--tw-ring:#8b5cf6}&lt;/style&gt;
+&lt;style&gt;:root{--sz-primary:#6750A4;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}&lt;/style&gt;
+&lt;script&gt;window.__spkWasmReady=(function(){if(location.protocol==='file:')return Promise.reject(new Error('abre la página por http, no con doble clic: el navegador bloquea cargar lorenz.wasm desde file://'));return fetch('/workspace/lorenz/animado/assets/lorenz.wasm').then(function(r){if(!r.ok)throw new Error('no se pudo cargar ./assets/lorenz.wasm ('+r.status+')');return r.arrayBuffer();}).then(function(b){return WebAssembly.instantiate(b);}).then(function(r){var ex=r.instance.exports;function put(a){var f=a instanceof Float64Array?a:Float64Array.from(a);var p=ex.__alloc_f64(f.length);new Float64Array(ex.memory.buffer,p,f.length).set(f);return p}window.calcular_xs=function(n,dt){try{ex.calcular_xs(BigInt(n),dt);return new Float64Array(ex.memory.buffer,ex.__calcular_xs_ptr(),ex.__calcular_xs_len()).slice();}finally{if(ex.__free_inputs)ex.__free_inputs();}};window.calcular_zs=function(n,dt){try{ex.calcular_zs(BigInt(n),dt);return new Float64Array(ex.memory.buffer,ex.__calcular_zs_ptr(),ex.__calcular_zs_len()).slice();}finally{if(ex.__free_inputs)ex.__free_inputs();}};window.__spkWasm={mem:ex.memory,exports:ex};});})();&lt;/script&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div id=&quot;app&quot;&gt;&lt;div class=&quot;sz-page&quot;&gt;
+
+&lt;div class=&quot;sz-col&quot;&gt;&lt;div class=&quot;sz-col&quot;&gt;&lt;div class=&quot;sz-col&quot;&gt;&lt;h1 class=&quot;sz-h1&quot;&gt;Atractor de Lorenz — 100 000 puntos&lt;/h1&gt;&lt;p class=&quot;sz-p&quot; style=&quot;text-align:center&quot;&gt;Calculado en WASM, pintado en canvas sin serializar nada.&lt;/p&gt;&lt;canvas id=&quot;lorenz-canvas&quot; width=&quot;900&quot; height=&quot;600&quot;
+  style=&quot;display:block;background:#050510;margin:16px 0;border-radius:8px&quot;&gt;&lt;/canvas&gt;&lt;script&gt;window.__spkWasmReady.then(function(){
+
+function dibujar() {
+  const N = 100000, DT = 0.005;
+  const PASO = 600;                       // segmentos dibujados por fotograma
+
+  // El cálculo lo hace WASM, una sola vez
+  const t0 = performance.now();
+  const xs = calcular_xs(N, DT);
+  const zs = calcular_zs(N, DT);
+  console.log('WASM: ' + (performance.now() - t0).toFixed(1) + ' ms para ' + N + ' puntos');
+
+  const canvas = document.getElementById('lorenz-canvas');
+  const ctx    = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i &lt; xs.length; i++) {
+    if (xs[i] &lt; minX) minX = xs[i]; if (xs[i] &gt; maxX) maxX = xs[i];
+    if (zs[i] &lt; minZ) minZ = zs[i]; if (zs[i] &gt; maxZ) maxZ = zs[i];
+  }
+  const pad    = 32;
+  const scaleX = (W - pad * 2) / (maxX - minX);
+  const scaleZ = (H - pad * 2) / (maxZ - minZ);
+  const px = i =&gt; pad + (xs[i] - minX) * scaleX;
+  const pz = i =&gt; pad + (zs[i] - minZ) * scaleZ;
+
+  // ── Grabar: una pasada completa del recorrido → vídeo WebM ──
+  let rec = null, trozos = [], grabando = false, cerrando = false;
+  const btn = document.createElement('button');
+  btn.textContent = 'Grabar vídeo';
+  btn.style.cssText = 'padding:8px 16px;border:0;border-radius:8px;background:#1F7A4D;color:#fff;font-size:15px;cursor:pointer';
+  canvas.insertAdjacentElement('afterend', btn);
+  btn.onclick = async () =&gt; {
+    if (grabando || cerrando || typeof MediaRecorder === 'undefined') return;
+    let destino = null;                   // Chrome/Edge: «Guardar como» para elegir carpeta; si no, descarga normal
+    if (window.showSaveFilePicker) {
+      try { destino = await window.showSaveFilePicker({ suggestedName: 'lorenz.webm', types: [{ description: 'Vídeo WebM', accept: { 'video/webm': ['.webm'] } }] }); }
+      catch (e) { return; }               // el usuario canceló
+    }
+    const tipo = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t =&gt; MediaRecorder.isTypeSupported(t));
+    rec = new MediaRecorder(canvas.captureStream(60), { mimeType: tipo, videoBitsPerSecond: 12000000 });
+    trozos = [];
+    rec.ondataavailable = e =&gt; { if (e.data.size) trozos.push(e.data); };
+    rec.onstop = async () =&gt; {
+      const blob = new Blob(trozos, { type: 'video/webm' });
+      if (destino) { const w = await destino.createWritable(); await w.write(blob); await w.close(); }
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'lorenz.webm'; a.click(); }
+      btn.textContent = 'Grabar vídeo'; cerrando = false;
+    };
+    grabando = true; btn.textContent = 'Grabando…';
+    i = 1;                                // empieza desde el principio
+    rec.start();
+  };
+
+  let i = 1;
+  function fotograma() {
+    if (cerrando) { requestAnimationFrame(fotograma); return; }   // último fotograma fijo mientras se cierra el vídeo
+    if (i &gt;= xs.length &amp;&amp; grabando) {     // fin de la pasada grabada
+      grabando = false; cerrando = true;
+      setTimeout(() =&gt; rec.stop(), 800);
+      requestAnimationFrame(fotograma); return;
+    }
+    if (i &gt;= xs.length) {                 // al terminar, vuelve a empezar
+      i = 1;
+      ctx.fillStyle = '#050510';
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (i === 1) { ctx.fillStyle = '#050510'; ctx.fillRect(0, 0, W, H); }
+    ctx.lineWidth = 0.8;
+    const fin = Math.min(i + PASO, xs.length);
+    for (; i &lt; fin; i++) {
+      const t = i / xs.length;
+      ctx.strokeStyle = `rgba(${Math.round(20 + t*200)},${Math.round(100 + t*155)},255,0.35)`;
+      ctx.beginPath();
+      ctx.moveTo(px(i - 1), pz(i - 1));
+      ctx.lineTo(px(i), pz(i));
+      ctx.stroke();
+    }
+    requestAnimationFrame(fotograma);
+  }
+  requestAnimationFrame(fotograma);
+}
+
+function intentar() {
+  if (typeof calcular_xs === 'function' &amp;&amp; typeof __spkWasm !== 'undefined') {
+    dibujar();
+  } else {
+    setTimeout(intentar, 100);
+  }
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', intentar);
+} else { intentar(); }
+          
+});&lt;/script&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;
+
+
+&lt;/div&gt;&lt;/div&gt;
+&lt;script&gt;
+window.__state = {};
+
+
+
+
+
+
+
+window.__spkWasmReady.then(function(){
+
+window.__spkWasmIsReady=true;window.dispatchEvent(new Event('spork-wasm-ready'));
+}).catch(function(e){console.error('wasm:',e);var d=document.createElement('pre');d.style.color='#c00';d.textContent='Error cargando wasm: '+e;document.body.prepend(d);});
+
+
+
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+" style="position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff"></iframe><script>
+window.__spkui_emit = function(name, data) {
+  try { fetch('http://127.0.0.1:25004/event/__' + name + '_572576757004', {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain'}, body: JSON.stringify(data)}); } catch(_) {}
+};
+(function connectSSE() {
+  var es = new EventSource('http://127.0.0.1:25004/events');
+  ['eval_w1', 'all'].forEach(function(n) {
+    es.addEventListener(n, function(e) { try { (0, eval)(JSON.parse(e.data)); } catch(err) { console.error(err); } });
+  });
+  es.onerror = function() { es.close(); setTimeout(connectSSE, 1000); };
+})();
+</script></body></html>

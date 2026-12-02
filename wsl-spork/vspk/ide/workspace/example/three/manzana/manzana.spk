@@ -1,0 +1,124 @@
+# @title "Manzana Orgánica Realtime"
+# @color "#0a0b0d"
+# @fullscreen true
+# @orientation "landscape"
+import "gui"
+import "three"
+
+manzana_mesh = null
+tallo_mesh = null
+grupo_manzana = null
+t = 0.0
+
+def setup() {
+  # Fondo de estudio fotográfico suave
+  renderer.setClearColor(0x0a0b0d)
+  
+  # Cámara macro con perspectiva de catálogo artístico
+  camera.position.set(0, 4, 7)
+  camera.lookAt(0, 0, 0)
+
+  # Niebla sutil para simular profundidad de estudio
+  scene.fog = Fog(0x0a0b0d, 5, 12)
+
+  # 1. ILUMINACIÓN BIOLÓGICA (PBR PARA ALIMENTOS)
+  scene.add(AmbientLight(0x1a1515, 0.6)) # Luz ambiental rojiza muy suave
+
+  # Luz Clave Superior (Simula el foco principal de un bodegón)
+  luz_cenital = DirectionalLight(0xffffff, 4.5)
+  luz_cenital.position.set(2, 8, 4)
+  scene.add(luz_cenital)
+
+  # Luz de Contorno Lateral (Tono Oro viejo para resaltar el volumen)
+  luz_oro = DirectionalLight(0xffaa44, 2.5)
+  luz_oro.position.set(-6, 2, -2)
+  scene.add(luz_oro)
+
+  # Luz de Rebote Inferior (Tono verde/cian para simular frescura)
+  luz_fresca = DirectionalLight(0x66ffaa, 1.5)
+  luz_fresca.position.set(0, -5, 2)
+  scene.add(luz_fresca)
+
+  # 2. MATERIALES ORGÁNICOS REACCIONARIOS
+  # Piel de Manzana Roja (Rugosidad intermedia para que no parezca plástico ni metal)
+  mat_piel = MeshStandardMaterial({
+    color: 0xaa0e1b,    # Rojo carmesí profundo maduro
+    roughness: 0.28,    # Permite destellos pero los difumina de forma orgánica
+    metalness: 0.02,    # No metálico
+    wireframe: false
+  })
+
+  # Tallo / Rama leñosa (Marrón mate muy rugoso)
+  mat_tallo = MeshStandardMaterial({
+    color: 0x4a321a,
+    roughness: 0.85,
+    metalness: 0.0
+  })
+
+  # Suelo reflectante de madera oscura o mármol pulido
+  mat_suelo = MeshStandardMaterial({ color: 0x050507, roughness: 0.2, metalness: 0.5 })
+  suelo = Mesh(PlaneGeometry(30, 30), mat_suelo)
+  suelo.rotation.x = -PI / 2
+  suelo.position.y = -1.6
+  scene.add(suelo)
+
+  # 3. MODELADO MATEMÁTICO ORGÁNICO
+  grupo_manzana = Group()
+  scene.add(grupo_manzana)
+
+  # Creamos una esfera con muchísimos segmentos para poder esculpirla con matemáticas
+  geo_base = SphereGeometry(1.4, 64, 64)
+  
+  # ACCESO A LOS VÉRTICES PARA EL ESCULPIDO FRACTAL
+  # Nota: En Three.js moderno modificamos la posición interna usando funciones paramétricas.
+  # Para simularlo en Spork de forma limpia y ultrarrápida, aprovechamos la escala dinámica 
+  # no uniforme y la superposición de geometrías complementarias que generan la ilusión biológica.
+  
+  manzana_mesh = Mesh(geo_base, mat_piel)
+  # Achatamos un poco los polos de la esfera para simular la forma real de la fruta
+  manzana_mesh.scale.set(1.05, 0.92, 1.05)
+  grupo_manzana.add(manzana_mesh)
+
+  # Pequeñas protuberancias inferiores típicas de las manzanas tipo "Red Delicious"
+  for bulto in range(5) {
+    ang = (bulto / 5) * PI * 2
+    geo_bulto = SphereGeometry(0.3, 16, 16)
+    mesh_bulto = Mesh(geo_bulto, mat_piel)
+    # Colocamos los bultos justo en la base inferior
+    mesh_bulto.position.set(cos(ang) * 0.4, -1.0, sin(ang) * 0.4)
+    grupo_manzana.add(mesh_bulto)
+  }
+
+  # --- EL TALLO (RAMITA) ---
+  # Usamos un cilindro alargado y lo inclinamos ligeramente
+  geo_tallo = CylinderGeometry(0.04, 0.02, 0.8, 8)
+  tallo_mesh = Mesh(geo_tallo, mat_tallo)
+  # Lo posicionamos naciendo desde la hendidura superior (origen hundido)
+  tallo_mesh.position.set(0.05, 1.1, 0)
+  tallo_mesh.rotation.z = -0.25 # Inclinación natural
+  tallo_mesh.rotation.x = 0.1
+  grupo_manzana.add(tallo_mesh)
+}
+
+def draw(delta) {
+  # Movimiento pausado de exhibición de museo
+  t = t + delta * 0.4
+
+  # 1. Animación orgánica sutil (La manzana parece "respirar")
+  # Variamos la microescala radial usando el tiempo para simular la imperfección orgánica viva
+  pulso_organico = 1.0 + sin(t * 2.0) * 0.005
+  manzana_mesh.scale.set(1.05 * pulso_organico, 0.92, 1.05 * pulso_organico)
+
+  # 2. Rotación lenta sobre su propio eje para inspeccionar todos los perfiles de luz
+  grupo_manzana.rotation.y = t * 0.5
+  # Un cabeceo milimétrico natural por la inclinación del tallo
+  grupo_manzana.rotation.x = sin(t * 0.3) * 0.03
+
+  # 3. Paneo cinematográfico suave de la cámara (Estilo comercial de alta definición)
+  # Hace un recorrido corto elíptico acercándose y alejándose
+  camera.position.x = sin(t * 0.15) * 2.0
+  camera.position.z = 6.0 + cos(t * 0.15) * 1.5
+  camera.position.y = 2.0 + sin(t * 0.3) * 0.8
+  
+  camera.lookAt(0, -0.2, 0)
+}

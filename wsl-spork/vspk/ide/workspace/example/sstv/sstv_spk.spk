@@ -1,0 +1,884 @@
+#@kt
+# @title "SSTV Micro (Spork puro)"
+# @windowW 460
+# @windowH 900
+
+import "gui"
+
+# ═══════════ Modos SSTV ═══════════
+# Martin y Scottie: tres barridos (R, G, B) por línea. off = inicio de cada canal respecto al inicio del pulso de sync.
+def modo_rgb(nombre, vis, T, scott) {
+  sync = 0.004862; pre = 0.000572; sep = 0.000572
+  if scott {
+    sync = 0.009; pre = 0.0015; sep = 0.0015
+  }
+  off = []; linea = 0; first = 0
+  if scott {
+    # Scottie: separador, G, separador, B, SYNC, porche, R. El sync va justo antes del rojo.
+    off = [sync + pre, -(2 * T + sep), -T]; linea = sync + pre + 3 * T + 2 * sep; first = 2 * T + 2 * sep
+  } else {
+    g = sync + pre; b = g + T + sep; r = b + T + sep; off = [r, g, b]; linea = sync + pre + 3 * T + 3 * sep
+  }
+  m = { nombre: nombre, vis: vis, w: 320, h: 256, tipo: "rgb", sync: sync, scan: T, linea: linea, rows: 1, off: off, first: first, pre: pre, sep: sep, scott: scott }
+  m.fin = Math.max(off[0], off[1], off[2]) + T; m.ini = Math.min(0, off[0], off[1], off[2]); G.MODOS.push(m)
+}
+
+# PD: una sincronía por pareja de líneas: Y(par), R-Y, B-Y, Y(impar)
+def modo_pd(nombre, vis, w, h, T) {
+  sync = 0.02; pre = 0.00208; off = [sync + pre, sync + pre + T, sync + pre + 2 * T, sync + pre + 3 * T]
+  m = { nombre: nombre, vis: vis, w: w, h: h, tipo: "pd", sync: sync, scan: T, linea: sync + pre + 4 * T, rows: 2, off: off, first: 0, fin: off[3] + T, ini: 0, pre: pre, scott: false }
+  G.MODOS.push(m)
+}
+
+def modos_crear() {
+  G.MODOS = []; modo_rgb("Martin M1", 44, 0.146432, false); modo_rgb("Martin M2", 40, 0.073216, false)
+  modo_rgb("Scottie S1", 60, 0.13824, true); modo_rgb("Scottie S2", 56, 0.088064, true)
+  modo_rgb("Scottie DX", 76, 0.3456, true)
+  G.MODOS.push({ nombre: "Robot 36", vis: 8, w: 320, h: 240, tipo: "r36", sync: 0.009, scan: 0.088, linea: 0.15, rows: 1, off: [0.012], first: 0, fin: 0.15, ini: 0, pre: 0.003, scott: false })
+  modo_pd("PD 50", 93, 320, 256, 0.09152); modo_pd("PD 90", 99, 320, 256, 0.17024)
+  modo_pd("PD 120", 95, 640, 496, 0.1216); modo_pd("PD 160", 98, 512, 400, 0.195584)
+  modo_pd("PD 180", 96, 640, 496, 0.18304); modo_pd("PD 240", 97, 640, 496, 0.24448)
+  modo_pd("PD 290", 94, 800, 616, 0.2288)
+  # ordenados por tiempo de línea (Robot 36 antes que Scottie DX, que si no se confundiría con él)
+  o = G.MODOS.slice(); i = 1
+  while i < o.length {
+    x = o[i]; j = i - 1
+    while j >= 0 && o[j].linea > x.linea {
+      o[j + 1] = o[j]; j -= 1
+    }
+    o[j + 1] = x; i += 1
+  }
+  G.ORDENADOS = o
+}
+
+# ═══════════ Demodulador FM ═══════════
+# Se mezcla con 1900 Hz, se filtra (dos medias móviles) y se acumula el producto de muestras consecutivas.
+# El ángulo de la suma de esos productos en una ventana da la frecuencia media de la ventana, ponderada por la potencia.
+def fm_nuevo(fs) {
+  f = {}; f.fs = fs; f.D = Math.max(1, Math.round(fs / 24000)); f.fsd = fs / f.D
+  f.L = Math.max(3, Math.round(fs / 3200)); w0 = 2 * PI * 1900 / fs; f.cr = cos(w0); f.ci = -sin(w0)
+  f.pr = 1.0; f.pq = 0.0; f.b1r = Float64Array(f.L); f.b1i = Float64Array(f.L); f.b2r = Float64Array(f.L)
+  f.b2i = Float64Array(f.L); f.k = 0; f.s1r = 0.0; f.s1i = 0.0; f.s2r = 0.0; f.s2i = 0.0; f.zr0 = 0.0
+  f.zi0 = 0.0; f.ar = 0.0; f.ai = 0.0; f.ac = 0; f.cap = 262144; f.cnt = 0; f.base = 0
+  f.re = Float32Array(f.cap); f.im = Float32Array(f.cap); f.zr = Float32Array(f.cap)
+  f.zi = Float32Array(f.cap); f
+}
+
+def fm_append(f, a, b, c, d) {
+  if f.cnt == f.cap {
+    nc = f.cap * 2; r2 = Float32Array(nc); i2 = Float32Array(nc); r3 = Float32Array(nc); i3 = Float32Array(nc)
+    r2.set(f.re); i2.set(f.im); r3.set(f.zr); i3.set(f.zi); f.re = r2; f.im = i2; f.zr = r3; f.zi = i3
+    f.cap = nc
+  }
+  f.re[f.cnt] = a; f.im[f.cnt] = b; f.zr[f.cnt] = c; f.zi[f.cnt] = d; f.cnt += 1
+}
+
+def fm_push(f, x) {
+  D = f.D; L = f.L; cr = f.cr; ci = f.ci; pr = f.pr; pq = f.pq; b1r = f.b1r; b1i = f.b1i; b2r = f.b2r
+  b2i = f.b2i; k = f.k; s1r = f.s1r; s1i = f.s1i; s2r = f.s2r; s2i = f.s2i; zr0 = f.zr0; zi0 = f.zi0
+  ar = f.ar; ai = f.ai; ac = f.ac; n = 0; nn = x.length
+  while n < nn {
+    v = x[n]; mr = v * pr; mi = v * pq; nr = pr * cr - pq * ci; pq = pr * ci + pq * cr; pr = nr
+    s1r += mr - b1r[k]; b1r[k] = mr; s1i += mi - b1i[k]; b1i[k] = mi; s2r += s1r - b2r[k]; b2r[k] = s1r
+    s2i += s1i - b2i[k]; b2i[k] = s1i; k += 1
+    if k == L { k = 0 }
+    ar += s2r * zr0 + s2i * zi0; ai += s2i * zr0 - s2r * zi0; zr0 = s2r; zi0 = s2i; ac += 1
+    if ac == D {
+      fm_append(f, ar, ai, s2r, s2i); ar = 0.0; ai = 0.0; ac = 0
+    }
+    n += 1
+  }
+  m = sqrt(pr * pr + pq * pq); f.pr = pr / m; f.pq = pq / m; f.k = k; f.s1r = s1r; f.s1i = s1i; f.s2r = s2r
+  f.s2i = s2i; f.zr0 = zr0; f.zi0 = zi0; f.ar = ar; f.ai = ai; f.ac = ac
+}
+
+def fm_drop_before(f, idx) {
+  d = Math.floor(idx) - f.base
+  return if d < 60000
+  if d > f.cnt { d = f.cnt }
+  f.re.copyWithin(0, d, f.cnt); f.im.copyWithin(0, d, f.cnt); f.zr.copyWithin(0, d, f.cnt)
+  f.zi.copyWithin(0, d, f.cnt); f.cnt -= d; f.base += d
+}
+
+# frecuencia media entre dos índices absolutos (a la tasa fsd); NaN si faltan datos
+def fm_freq(f, i0, i1) {
+  a = Math.round(i0) - f.base; b = Math.round(i1) - f.base
+  if b <= a { b = a + 1 }
+  return NaN if a < 0 || b > f.cnt
+  re = f.re; im = f.im; sr = 0.0; si = 0.0; i = a
+  while i < b {
+    sr += re[i]; si += im[i]; i += 1
+  }
+  return NaN if sr == 0 && si == 0
+  1900 + Math.atan2(si, sr) * f.fs / (2 * PI)
+}
+
+# Fracción de la energía de la ventana que es un tono de 1200 Hz (0 a 1). Correlador estrecho: un sync de 1200 Hz da casi 1 aunque haya eco.
+def fm_rho(f, i0, i1) {
+  a = Math.round(i0) - f.base; b = Math.round(i1) - f.base
+  if b <= a { b = a + 1 }
+  return NaN if a < 0 || b > f.cnt
+  k = 2 * PI * 700 / f.fsd; zr = f.zr; zi = f.zi; sr = 0.0; si = 0.0; pw = 0.0; i = a
+  while i < b {
+    th = k * (f.base + i); c = cos(th); sn = sin(th); xr = zr[i]; xi = zi[i]; sr += xr * c - xi * sn
+    si += xr * sn + xi * c; pw += xr * xr + xi * xi; i += 1
+  }
+  return NaN if pw == 0
+  (sr * sr + si * si) / ((b - a) * pw)
+}
+
+def fm_now(f) {
+  (f.base + f.cnt) / f.fsd
+}
+
+# ═══════════ Decodificador SSTV en flujo ═══════════
+def sstv_nuevo(fs) {
+  Z = {}; Z.fm = fm_nuevo(fs); Z.fsd = Z.fm.fsd; Z.estado = "buscar"; Z.forzado = nil; Z.scanT = 0.0
+  Z.modo = nil; Z.esperado = 0.0; Z.fila = 0; Z.fallos = 0; Z.tolActual = 0.02; Z.r36y = nil; Z.r36cr = nil
+  Z.pulsos = []; Z.rIni = -1.0; Z.rFin = -1.0; Z.pulsoT = 0.0; Z.ultimoDiag = 0.0; Z.ultimoTexto = ""
+  Z.ultimoAviso = -10.0; Z.st = { estado: "buscar", f: NaN, level: 0.0, fila: 0, diag: "" }; Z
+}
+
+def sF(Z, t0, t1) {
+  fm_freq(Z.fm, t0 * Z.fsd, t1 * Z.fsd)
+}
+
+def sR(Z, t0, t1) {
+  fm_rho(Z.fm, t0 * Z.fsd, t1 * Z.fsd)
+}
+
+# Ventana del correlador de sync: la mitad del pulso (entre 2,4 y 8 ms). Umbral bajo a propósito: en una grabación real el sync suena más flojo que los tonos de datos.
+def ventana_sync(syncT) {
+  Math.max(0.0024, Math.min(0.008, 0.5 * syncT))
+}
+
+def val_f(f) {
+  return 0.0 if isNaN(f)
+  Math.max(0, Math.min(255, (f - 1500) / 800 * 255))
+}
+
+def canal(Z, t0, T, w) {
+  out = Float32Array(w); j = 0
+  while j < w {
+    out[j] = val_f(sF(Z, t0 + j * T / w, t0 + (j + 1) * T / w)); j += 1
+  }
+  out
+}
+
+def ycc(y, cr, cb2, w) {
+  px = Uint8ClampedArray(w * 4); x = 0
+  while x < w {
+    Y = y[x]; c1 = 0.0; c2 = 0.0
+    if cr != nil { c1 = cr[Math.min(cr.length - 1, Math.floor(x * cr.length / w))] - 128 }
+    if cb2 != nil { c2 = cb2[Math.min(cb2.length - 1, Math.floor(x * cb2.length / w))] - 128 }
+    px[x * 4] = Y + 1.402 * c1; px[x * 4 + 1] = Y - 0.344136 * c2 - 0.714136 * c1
+    px[x * 4 + 2] = Y + 1.772 * c2; px[x * 4 + 3] = 255; x += 1
+  }
+  px
+}
+
+def emite(Z, y, px) {
+  if y >= 0 && y < Z.modo.h { ui_fila(y, px) }
+}
+
+# inicio (s) del pulso de sync más largo cerca de esp; NaN si no hay
+def busca_sync(Z, esp, tol, syncT, estricto) {
+  paso = 0.0002; WS = ventana_sync(syncT); ini = -1.0; fin = -1.0; mIni = -1.0; mFin = -1.0; mLen = -1.0
+  a1 = esp + tol + syncT - 0.7 * WS; a = esp - tol - 0.3 * WS
+  while a <= a1 {
+    r = sR(Z, a, a + WS)
+    if r > 0.25 {
+      if ini < 0 { ini = a }
+      fin = a
+    } else {
+      if ini >= 0 && fin - ini > mLen {
+        mLen = fin - ini; mIni = ini; mFin = fin
+      }
+      ini = -1.0
+    }
+    a += paso
+  }
+  if ini >= 0 && fin - ini > mLen {
+    mLen = fin - ini; mIni = ini; mFin = fin
+  }
+  return NaN if mIni < 0
+  return NaN if mLen < 0.55 * syncT
+  # ancho = duración real del pulso: distingue sync de 4,9, 9 y 20 ms
+  return NaN if estricto && Math.abs(mLen - syncT) > 0.3 * syncT
+  # Flanco de bajada (fin del pulso): en la primera línea el bit de parada del VIS, también a 1200 Hz, queda pegado al inicio del sync.
+  mFin + 0.5 * WS - syncT
+}
+
+def empieza(Z, m, t0, tol) {
+  Z.modo = m; Z.esperado = t0; Z.fila = 0; Z.fallos = 0; Z.tolActual = tol; Z.r36y = nil; Z.r36cr = nil
+  Z.pulsos = []; Z.rIni = -1.0; Z.estado = "imagen"; ui_modo(m)
+}
+
+# ── Sin VIS: se rastrean los pulsos de 1200 Hz (sync) y se busca una cadena de cuatro a la distancia de línea de algún modo ──
+def rastrea_pulsos(Z) {
+  WP = 0.004; now = fm_now(Z.fm); lim = now - 0.03
+  if Z.pulsoT < now - 6 { Z.pulsoT = now - 6 }
+  a = Z.pulsoT
+  while a + WP <= lim {
+    r = sR(Z, a, a + WP)
+    if r > 0.25 {
+      if Z.rIni < 0 { Z.rIni = a }
+      Z.rFin = a
+    } else if Z.rIni >= 0 {
+      ancho = Z.rFin - Z.rIni
+      if ancho >= 0.0035 && ancho <= 0.03 { Z.pulsos.push([Z.rFin + 0.5 * WP, ancho]) }
+      Z.rIni = -1.0
+    }
+    a += 0.0005
+  }
+  Z.pulsoT = a
+  while Z.pulsos.length > 80 { Z.pulsos.shift() }
+}
+
+def busca_pulso(Z, t, sT) {
+  TOLP = 0.005; i = Z.pulsos.length - 1
+  while i >= 0 {
+    p = Z.pulsos[i]
+    break if p[0] < t - TOLP
+    return p if Math.abs(p[0] - t) <= TOLP && Math.abs(p[1] - sT) <= 0.35 * sT + 0.0006
+    i -= 1
+  }
+  nil
+}
+
+def cadencia_pulsos(Z) {
+  n = Z.pulsos.length; i = n - 1
+  while i >= 3 && i >= n - 12 {
+    p3 = Z.pulsos[i]
+    for m in G.ORDENADOS {
+      continue if Math.abs(p3[1] - m.sync) > 0.35 * m.sync + 0.0006
+      p2 = busca_pulso(Z, p3[0] - m.linea, m.sync)
+      continue if p2 == nil
+      p1 = busca_pulso(Z, p2[0] - m.linea, m.sync)
+      continue if p1 == nil
+      p0 = busca_pulso(Z, p1[0] - m.linea, m.sync)
+      continue if p0 == nil
+      ui_log("modo #{m.nombre} reconocido por la cadencia de sync (sin VIS)")
+      Z.scanT = p0[0] - m.sync + 0.01; Z.pulsos = []; empieza(Z, m, p0[0] - m.sync, 0.004)
+      return true
+    }
+    i -= 1
+  }
+  false
+}
+
+def mediana(v) {
+  b = v.slice(); b.sort(-> |x, y| { x - y }); b[Math.floor(b.length / 2)]
+}
+
+def diagnostico(Z) {
+  now = fm_now(Z.fm)
+  return if now - Z.ultimoDiag < 3
+  Z.ultimoDiag = now; rec = Z.pulsos.filter(-> |p| { p[0] > now - 8 }); txt = ""
+  if rec.length < 2 {
+    txt = "#{rec.length} pulsos de 1200 Hz en 8 s"
+  } else {
+    iv = []; an = []; i = 1
+    while i < rec.length {
+      iv.push(rec[i][0] - rec[i - 1][0]); i += 1
+    }
+    for p in rec {
+      an.push(p[1])
+    }
+    mi = mediana(iv); ma = mediana(an); cerca = ""
+    for m in G.ORDENADOS {
+      if Math.abs(m.linea - mi) / m.linea < 0.05 { cerca = m.nombre }
+    }
+    txt = "#{rec.length} pulsos de sync · cada #{Math.round(mi * 1000)} ms · ancho #{(ma * 1000).toFixed(1)} ms"
+    if cerca != "" { txt = "#{txt} → parece #{cerca}" }
+  }
+  Z.st.diag = txt
+  if txt != Z.ultimoTexto {
+    Z.ultimoTexto = txt
+    ui_log("sync: #{txt}")
+  }
+}
+
+def paso_buscar(Z) {
+  rastrea_pulsos(Z)
+  while Z.scanT + 0.32 <= fm_now(Z.fm) {
+    p = Z.scanT; Z.scanT += 0.004
+    continue if !(sR(Z, p + 0.010, p + 0.020) > 0.35)
+    fl = sF(Z, p - 0.15, p - 0.012)
+    continue if !(fl > 1830 && fl < 1970)
+    s = p; a = p - 0.02
+    while a < p + 0.03 {
+      if sR(Z, a, a + 0.004) > 0.25 {
+        s = a + 0.5 * 0.004
+        break
+      }
+      a += 0.0005
+    }
+    bits = 0; unos = 0; ok = true; k = 0
+    while k < 8 {
+      fb = sF(Z, s + 0.03 * (k + 1) + 0.006, s + 0.03 * (k + 2) - 0.006)
+      if isNaN(fb) || fb < 1020 || fb > 1380 {
+        ok = false
+        break
+      }
+      bit = 0
+      if fb < 1200 { bit = 1 }
+      if k < 7 { bits = bit_or(bits, shl(bit, k)) }
+      unos += bit; k += 1
+    }
+    if !ok || bit_and(unos, 1) != 0 {
+      if s - Z.ultimoAviso > 1 {
+        Z.ultimoAviso = s
+        ui_log("posible VIS descartado (bits o paridad no válidos): señal con ruido o distorsionada")
+      }
+      continue
+    }
+    continue if !(sR(Z, s + 0.276, s + 0.294) > 0.35)
+    m = nil
+    for c in G.MODOS {
+      if c.vis == bits { m = c }
+    }
+    if m == nil {
+      ui_log("VIS #{bits}: modo no soportado")
+      Z.scanT = s + 0.3
+      continue
+    }
+    ui_log("VIS #{bits} → #{m.nombre}")
+    Z.scanT = s + 0.3; empieza(Z, m, s + 0.3 + m.first, 0.03)
+    return true
+  }
+  return true if cadencia_pulsos(Z)
+  diagnostico(Z); fm_drop_before(Z.fm, (Math.min(Z.scanT, fm_now(Z.fm)) - 4.0) * Z.fsd); false
+}
+
+# Con el modo elegido a mano: se busca una cadena de pulsos de sync a distancia de una línea
+def paso_bloqueo(Z) {
+  m = Z.forzado
+  while Z.scanT + 2 * m.linea + 0.03 <= fm_now(Z.fm) {
+    p = Z.scanT; Z.scanT += 0.003; t0 = busca_sync(Z, p, 0.0015, m.sync, true)
+    continue if isNaN(t0)
+    t1 = busca_sync(Z, t0 + m.linea, 0.004, m.sync, true)
+    continue if isNaN(t1)
+    t2 = busca_sync(Z, t1 + m.linea, 0.004, m.sync, true)
+    continue if isNaN(t2)
+    Z.scanT = t0 + 0.01; ui_log("sync encontrado sin VIS"); empieza(Z, m, t0, 0.004)
+    return true
+  }
+  fm_drop_before(Z.fm, (Z.scanT - 1.0) * Z.fsd); false
+}
+
+def termina_imagen(Z, fin) {
+  if Z.forzado != nil { Z.estado = "bloqueo" } else { Z.estado = "buscar" }
+  Z.scanT = Math.max(Z.scanT, Z.esperado); Z.pulsoT = Math.max(Z.pulsoT, Z.esperado); Z.rIni = -1.0
+  if fin { ui_fin() } else { ui_abort() }
+}
+
+def decodifica(Z, ts) {
+  m = Z.modo; w = m.w
+  if m.tipo == "rgb" {
+    r = canal(Z, ts + m.off[0], m.scan, w); g = canal(Z, ts + m.off[1], m.scan, w)
+    b = canal(Z, ts + m.off[2], m.scan, w); px = Uint8ClampedArray(w * 4); x = 0
+    while x < w {
+      px[x * 4] = r[x]; px[x * 4 + 1] = g[x]; px[x * 4 + 2] = b[x]; px[x * 4 + 3] = 255; x += 1
+    }
+    emite(Z, Z.fila, px); Z.fila += 1
+  } else if m.tipo == "pd" {
+    ye = canal(Z, ts + m.off[0], m.scan, w); ry = canal(Z, ts + m.off[1], m.scan, w)
+    by = canal(Z, ts + m.off[2], m.scan, w); yo = canal(Z, ts + m.off[3], m.scan, w)
+    emite(Z, Z.fila, ycc(ye, ry, by, w)); emite(Z, Z.fila + 1, ycc(yo, ry, by, w)); Z.fila += 2
+  } else {
+    y = canal(Z, ts + 0.012, 0.088, 320); fsep = sF(Z, ts + 0.1007, ts + 0.1038)
+    c = canal(Z, ts + 0.106, 0.044, 160); par = false
+    if isNaN(fsep) { par = bit_and(Z.fila, 1) == 0 } else { par = fsep < 1900 }
+    if par {
+      Z.r36y = y; Z.r36cr = c; emite(Z, Z.fila, ycc(y, c, nil, 320))
+    } else {
+      if Z.r36y != nil && Z.r36cr != nil { emite(Z, Z.fila - 1, ycc(Z.r36y, Z.r36cr, c, 320)) }
+      emite(Z, Z.fila, ycc(y, Z.r36cr, c, 320))
+    }
+    Z.fila += 1
+  }
+  Z.st.fila = Z.fila
+}
+
+def paso_imagen(Z) {
+  m = Z.modo
+  return false if fm_now(Z.fm) < Z.esperado + Z.tolActual + m.fin + 0.003
+  ts = busca_sync(Z, Z.esperado, Z.tolActual, m.sync, false)
+  if isNaN(ts) {
+    Z.fallos += 1; ts = Z.esperado
+  } else {
+    Z.fallos = 0
+  }
+  if Z.fallos > 10 {
+    ui_log("se perdió la señal en la línea #{Z.fila}")
+    termina_imagen(Z, false)
+    return true
+  }
+  decodifica(Z, ts); Z.esperado = ts + m.linea; Z.tolActual = 0.006
+  if Z.fila >= m.h {
+    termina_imagen(Z, true)
+    return true
+  }
+  fm_drop_before(Z.fm, (Z.esperado + m.ini - 0.03) * Z.fsd); true
+}
+
+def avanza(Z) {
+  guard = 0
+  while guard < 100000 {
+    seguir = false
+    if Z.estado == "imagen" {
+      seguir = paso_imagen(Z)
+    } else if Z.estado == "bloqueo" {
+      seguir = paso_bloqueo(Z)
+    } else {
+      seguir = paso_buscar(Z)
+    }
+    break if !seguir
+    guard += 1
+  }
+}
+
+def sstv_process(Z, x) {
+  s2 = 0.0; i = 0
+  while i < x.length {
+    s2 += x[i] * x[i]; i += 1
+  }
+  Z.st.level = sqrt(s2 / Math.max(1, x.length)); fm_push(Z.fm, x); avanza(Z); Z.st.estado = Z.estado
+  now = fm_now(Z.fm)
+  if Z.st.level > 0.003 { Z.st.f = sF(Z, now - 0.03, now) } else { Z.st.f = NaN }
+}
+
+def sstv_forzar(Z, m) {
+  Z.forzado = m
+  return if Z.estado == "imagen"
+  if m != nil { Z.estado = "bloqueo" } else { Z.estado = "buscar" }
+  Z.scanT = Math.max(0, fm_now(Z.fm) - 1.0)
+}
+
+# ═══════════ Codificador (para pruebas y para emitir por el altavoz) ═══════════
+def enc_tono(E, f, d) {
+  E.t += d; fin = Math.min(E.out.length, Math.round(E.t * E.fs)); wd = 2 * PI * f / E.fs; n = E.n; ph = E.ph
+  while n < fin {
+    ph += wd
+    if ph > 2 * PI { ph -= 2 * PI }
+    E.out[n] = 0.8 * sin(ph); n += 1
+  }
+  E.n = n; E.ph = ph
+}
+
+def enc_fv(v) {
+  1500 + 800 * Math.max(0, Math.min(255, v)) / 255
+}
+
+def enc_barrido(E, vals, T) {
+  d = T / vals.length; i = 0
+  while i < vals.length {
+    enc_tono(E, enc_fv(vals[i]), d); i += 1
+  }
+}
+
+def enc_plano(img, w, y, c) {
+  a = Float32Array(w); x = 0
+  while x < w {
+    a[x] = img[(y * w + x) * 4 + c]; x += 1
+  }
+  a
+}
+
+def enc_ycc_fila(img, w, y) {
+  Y = Float32Array(w); Cb = Float32Array(w); Cr = Float32Array(w); x = 0
+  while x < w {
+    i = (y * w + x) * 4; r = img[i]; g = img[i + 1]; b = img[i + 2]; Y[x] = 0.299 * r + 0.587 * g + 0.114 * b
+    Cb[x] = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b; Cr[x] = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b
+    x += 1
+  }
+  { Y: Y, Cb: Cb, Cr: Cr }
+}
+
+def sstv_codifica(m, img, fs) {
+  w = m.w; h = m.h; E = {}; E.out = Float32Array(Math.ceil((1.2 + (h / m.rows) * m.linea + 1.5) * fs))
+  E.fs = fs; E.t = 0.0; E.n = 0; E.ph = 0.0
+  # cabecera: líder, ruptura, líder, bit de inicio, 7 bits de dato (LSB primero), paridad par, bit de parada
+  enc_tono(E, 1900, 0.3); enc_tono(E, 1200, 0.01); enc_tono(E, 1900, 0.3); enc_tono(E, 1200, 0.03); par = 0
+  k = 0
+  while k < 7 {
+    b = bit_and(shr(m.vis, k), 1); par = bit_xor(par, b)
+    if b == 1 { enc_tono(E, 1100, 0.03) } else { enc_tono(E, 1300, 0.03) }
+    k += 1
+  }
+  if par == 1 { enc_tono(E, 1100, 0.03) } else { enc_tono(E, 1300, 0.03) }
+  enc_tono(E, 1200, 0.03)
+
+  if m.tipo == "rgb" {
+    y = 0
+    while y < h {
+      if m.scott {
+        enc_tono(E, 1500, m.sep); enc_barrido(E, enc_plano(img, w, y, 1), m.scan); enc_tono(E, 1500, m.sep)
+        enc_barrido(E, enc_plano(img, w, y, 2), m.scan); enc_tono(E, 1200, m.sync); enc_tono(E, 1500, m.pre)
+        enc_barrido(E, enc_plano(img, w, y, 0), m.scan)
+      } else {
+        enc_tono(E, 1200, m.sync); enc_tono(E, 1500, m.pre); enc_barrido(E, enc_plano(img, w, y, 1), m.scan)
+        enc_tono(E, 1500, m.sep); enc_barrido(E, enc_plano(img, w, y, 2), m.scan); enc_tono(E, 1500, m.sep)
+        enc_barrido(E, enc_plano(img, w, y, 0), m.scan); enc_tono(E, 1500, m.sep)
+      }
+      y += 1
+    }
+  } else if m.tipo == "pd" {
+    y = 0
+    while y < h {
+      a = enc_ycc_fila(img, w, y); b = enc_ycc_fila(img, w, y + 1); cr = Float32Array(w)
+      cb2 = Float32Array(w); x = 0
+      while x < w {
+        cr[x] = (a.Cr[x] + b.Cr[x]) / 2; cb2[x] = (a.Cb[x] + b.Cb[x]) / 2; x += 1
+      }
+      enc_tono(E, 1200, m.sync); enc_tono(E, 1500, m.pre); enc_barrido(E, a.Y, m.scan)
+      enc_barrido(E, cr, m.scan); enc_barrido(E, cb2, m.scan); enc_barrido(E, b.Y, m.scan); y += 2
+    }
+  } else {
+    y = 0
+    while y < h {
+      yp = y - bit_and(y, 1); a = enc_ycc_fila(img, w, yp); b = enc_ycc_fila(img, w, yp + 1)
+      c = enc_ycc_fila(img, w, y); ch = Float32Array(160); i = 0
+      while i < 160 {
+        x0 = 2 * i; x1 = 2 * i + 1
+        if bit_and(y, 1) == 0 { ch[i] = (a.Cr[x0] + a.Cr[x1] + b.Cr[x0] + b.Cr[x1]) / 4 } else { ch[i] = (a.Cb[x0] + a.Cb[x1] + b.Cb[x0] + b.Cb[x1]) / 4 }
+        i += 1
+      }
+      enc_tono(E, 1200, 0.009); enc_tono(E, 1500, 0.003); enc_barrido(E, c.Y, 0.088)
+      if bit_and(y, 1) == 0 { enc_tono(E, 1500, 0.0045) } else { enc_tono(E, 2300, 0.0045) }
+      enc_tono(E, 1900, 0.0015); enc_barrido(E, ch, 0.044); y += 1
+    }
+  }
+  E.out
+}
+
+# FFT radix-2 con ventana de Hann: magnitud de n/2 bins
+def fft_mag(x, n) {
+  re = Float32Array(n); im = Float32Array(n); m = Math.min(n, x.length); i = 0
+  while i < m {
+    re[i] = x[i] * (0.5 - 0.5 * cos(2 * PI * i / (n - 1))); i += 1
+  }
+  i = 1; j = 0
+  while i < n {
+    bit = shr(n, 1)
+    while bit_and(j, bit) != 0 {
+      j = bit_xor(j, bit); bit = shr(bit, 1)
+    }
+    j = bit_xor(j, bit)
+    if i < j {
+      t = re[i]; re[i] = re[j]; re[j] = t
+    }
+    i += 1
+  }
+  ln = 2
+  while ln <= n {
+    ang = -2 * PI / ln; wr = cos(ang); wi = sin(ang); i = 0
+    while i < n {
+      cr = 1.0; ci = 0.0; k = 0
+      while k < ln / 2 {
+        a = i + k; b = i + k + ln / 2; tr = re[b] * cr - im[b] * ci; ti = re[b] * ci + im[b] * cr
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti; nr = cr * wr - ci * wi
+        ci = cr * wi + ci * wr; cr = nr; k += 1
+      }
+      i += ln
+    }
+    ln = shl(ln, 1)
+  }
+  out = Float32Array(n / 2); i = 0
+  while i < n / 2 {
+    out[i] = sqrt(re[i] * re[i] + im[i] * im[i]) / n; i += 1
+  }
+  out
+}
+
+# ═══════════ Página ═══════════
+def el(id) {
+  document.getElementById(id)
+}
+
+def ui_log(m) {
+  d = Date(); e = el("log")
+  e.textContent = "#{e.textContent}#{d.toISOString().slice(11, 23)}  #{m}\n"
+}
+
+def ui_limpiar_imagen(w, h) {
+  cv = el("img"); cv.width = w; cv.height = h; cx = cv.getContext("2d")
+  cx.fillStyle = "#0e1014"
+  cx.fillRect(0, 0, w, h)
+}
+
+def ui_modo(m) {
+  G.modoActual = m; ui_limpiar_imagen(m.w, m.h)
+  el("estado").textContent = "📡 #{m.nombre} (#{m.w}×#{m.h})"
+  el("progreso").textContent = "Recibiendo…"
+  ui_log("modo #{m.nombre} · #{m.w}×#{m.h}")
+}
+
+def ui_fila(y, px) {
+  cv = el("img"); cx = cv.getContext("2d"); cx.putImageData(ImageData(px, cv.width, 1), 0, y)
+  if G.modoActual != nil && y % 4 == 0 { el("progreso").textContent = "#{G.modoActual.nombre} · línea #{y + 1} de #{G.modoActual.h}" }
+}
+
+def ui_fin() {
+  n = ""; h = 0
+  if G.modoActual != nil {
+    n = G.modoActual.nombre; h = G.modoActual.h
+  }
+  el("estado").textContent = "✔ Imagen completa (#{n})"
+  el("progreso").textContent = "Terminada · #{h} líneas"
+  ui_log("imagen completa")
+}
+
+def ui_abort() {
+  el("estado").textContent = "⚠ Señal perdida"; el("progreso").textContent = "La imagen quedó incompleta"
+}
+
+# selector de modo: Auto (por VIS) o un modo concreto (decodifica sin VIS, buscando los pulsos de sync)
+def ui_llena_selector() {
+  sel = el("modo"); oa = document.createElement("option"); oa.value = "auto"
+  oa.textContent = "Modo: automático (detecta el código VIS)"; sel.appendChild(oa)
+  for m in G.MODOS {
+    o = document.createElement("option")
+    o.value = "#{m.vis}"
+    o.textContent = "#{m.nombre} · #{m.w}×#{m.h}"
+    sel.appendChild(o)
+  }
+}
+
+def modo_elegido() {
+  sel = el("modo")
+  for m in G.MODOS {
+    return m if "#{m.vis}" == sel.value
+  }
+  nil
+}
+
+def modo_de_prueba() {
+  m = modo_elegido()
+  return m if m != nil
+  for c in G.MODOS {
+    return c if c.nombre == "Robot 36"
+  }
+  G.MODOS[0]
+}
+
+def color_espectro(t) {
+  a = Math.max(0, Math.min(1, (t - 0.45) * 2.2)); b = Math.max(0, Math.min(1, (t - 0.2) * 1.8)); extra = 0.0
+  if t > 0.7 { extra = (t - 0.7) * 5 }
+  c = Math.max(0, Math.min(1, t * 2.5 - extra)); [255 * a, 255 * b, 255 * c]
+}
+
+# Espectrograma (0–3 kHz): una columna por bloque, el tiempo corre a la izquierda.
+# bandaS = fracción de la energía (100–4000 Hz) que cae en 1100–2400 Hz: una señal SSTV da más del 85 %, la voz o la música mucho menos
+def espectro(x, fs) {
+  n = 4096; mag = fft_mag(x, n); eb = 0.0; et = 0.0; k = 1
+  while k < mag.length {
+    f = k * fs / n
+    break if f > 4000
+    e = mag[k] * mag[k]
+    if f >= 100 { et += e }
+    if f >= 1100 && f <= 2400 { eb += e }
+    k += 1
+  }
+  r = NaN
+  if et > 0.000000000001 { r = eb / et }
+  if isNaN(G.bandaS) || isNaN(r) { G.bandaS = r } else { G.bandaS = 0.7 * G.bandaS + 0.3 * r }
+  cv = el("espectro"); cx = cv.getContext("2d"); H = cv.height; W = cv.width; cx.drawImage(cv, -1, 0)
+  col = cx.createImageData(1, H); y = 0
+  while y < H {
+    f = (1 - y / (H - 1)) * 3000; kk = Math.min(mag.length - 1, Math.round(f * n / fs))
+    db = 20 * Math.log10(mag[kk] + 0.000000001); c = color_espectro(Math.max(0, Math.min(1, (db + 85) / 70)))
+    col.data[y * 4] = c[0]; col.data[y * 4 + 1] = c[1]; col.data[y * 4 + 2] = c[2]; col.data[y * 4 + 3] = 255
+    y += 1
+  }
+  cx.putImageData(col, W - 1, 0)
+}
+
+def ui_medidores(Z) {
+  s = Z.st
+  el("b-nivel").style.width = "#{Math.min(100, s.level * 300)}%"
+  if isNaN(s.f) { el("fq").textContent = "–" } else { el("fq").textContent = "#{Math.round(s.f)}" }
+  if s.diag != "" { el("diag").textContent = "Sync: #{s.diag}" } else { el("diag").textContent = "" }
+  b = el("banda")
+  if s.level < 0.003 || isNaN(G.bandaS) {
+    b.textContent = "–"
+    b.style.color = "#e8e8e8"
+  } else {
+    pc = Math.round(G.bandaS * 100)
+    if pc >= 80 {
+      b.textContent = "#{pc} % ✔"
+      b.style.color = "#86efac"
+    } else {
+      b.textContent = "#{pc} % ✗ no parece SSTV"
+      b.style.color = "#fca5a5"
+    }
+  }
+}
+
+# Imagen de prueba dibujada en un canvas (barras, degradado, círculo y texto)
+def imagen_prueba(m) {
+  w = m.w; h = m.h; c = document.createElement("canvas"); c.width = w; c.height = h; g = c.getContext("2d")
+  barras = ["#ffffff", "#ffff00", "#00ffff", "#00ff00", "#ff00ff", "#ff0000", "#0000ff", "#000000"]
+  i = 0
+  while i < 8 {
+    g.fillStyle = barras[i]; g.fillRect(i * w / 8, 0, w / 8 + 1, h * 0.25); i += 1
+  }
+  gr = g.createLinearGradient(0, 0, w, 0)
+  gr.addColorStop(0, "#000000")
+  gr.addColorStop(1, "#ffffff")
+  g.fillStyle = gr; g.fillRect(0, h * 0.25, w, h * 0.12)
+  g.fillStyle = "#1e3a8a"
+  g.fillRect(0, h * 0.37, w, h * 0.63)
+  g.fillStyle = "#f59e0b"
+  g.beginPath(); g.arc(w * 0.8, h * 0.72, h * 0.15, 0, 2 * PI); g.fill()
+  g.fillStyle = "#ffffff"
+  g.textBaseline = "middle"
+  g.font = "bold #{Math.round(h * 0.16)}px Arial"
+  g.fillText("SPORK", w * 0.05, h * 0.55)
+  g.font = "#{Math.round(h * 0.075)}px Arial"
+  g.fillText("#{m.nombre} · SSTV", w * 0.05, h * 0.78)
+  g.getImageData(0, 0, w, h).data
+}
+
+# Probar sin micro: la imagen codificada pasa por el decodificador a toda velocidad
+def ui_test() {
+  return if G.probando
+  fs = 48000; m = modo_de_prueba(); sig = sstv_codifica(m, imagen_prueba(m), fs); G.ss = sstv_nuevo(fs)
+  ui_limpiar_imagen(m.w, m.h)
+  el("estado").textContent = "⏳ Probando #{m.nombre}…"
+  ui_log("prueba sin micro: #{m.nombre}, #{(sig.length / fs).toFixed(0)} s de audio a #{fs} Hz")
+  G.probando = true; T = { sig: sig, i: 0, fs: fs }; test_tick(T)
+}
+
+def test_tick(T) {
+  fin = Math.min(T.sig.length, T.i + 4096 * 16)
+  while T.i < fin {
+    blk = T.sig.subarray(T.i, Math.min(T.sig.length, T.i + 4096)); sstv_process(G.ss, blk)
+    espectro(blk, T.fs); ui_medidores(G.ss); T.i += 4096
+  }
+  if T.i < T.sig.length { setTimeout(-> { test_tick(T) }, 0) } else { G.probando = false }
+}
+
+# Emitir por el altavoz, en tiempo real (para probar micro y altavoz, o dos móviles)
+def ui_emitir() {
+  AC = window.AudioContext || window.webkitAudioContext; c = AC(); m = modo_de_prueba()
+  sig = sstv_codifica(m, imagen_prueba(m), c.sampleRate); buf = c.createBuffer(1, sig.length, c.sampleRate)
+  buf.copyToChannel(sig, 0); s = c.createBufferSource(); s.buffer = buf; s.connect(c.destination)
+  s.onended = -> { c.close() }; s.start()
+  ui_log("emitiendo #{m.nombre} (#{(sig.length / c.sampleRate).toFixed(0)} s) a #{c.sampleRate} Hz")
+}
+
+# Escuchar con el micrófono, sin cancelación de eco, supresión de ruido ni control de ganancia
+def escuchar() {
+  if navigator.mediaDevices == nil || navigator.mediaDevices.getUserMedia == nil {
+    el("estado").textContent = "❌ micrófono no disponible"
+    return
+  }
+  stream = nil
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } })
+  } except e {
+    ui_log("getUserMedia (sin procesado): #{e.name} — #{e.message}")
+    if e.name == "NotAllowedError" || e.name == "SecurityError" {
+      el("estado").textContent = "❌ permiso de micrófono denegado"
+      return
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      ui_log("⚠ micrófono abierto con los ajustes por defecto: la decodificación puede fallar")
+    } except e2 {
+      ui_log("getUserMedia (por defecto): #{e2.name} — #{e2.message}")
+      el("estado").textContent = "❌ no se puede abrir el micrófono"
+      return
+    }
+  }
+  AC = window.AudioContext || window.webkitAudioContext; ctx = AC(); await ctx.resume(); fs = ctx.sampleRate
+  dec = sstv_nuevo(fs); sstv_forzar(dec, modo_elegido()); src = ctx.createMediaStreamSource(stream)
+  proc = ctx.createScriptProcessor(4096, 1, 1)
+  proc.onaudioprocess = -> |e| {
+    blk = e.inputBuffer.getChannelData(0); sstv_process(dec, blk); espectro(blk, fs); ui_medidores(dec)
+  }
+  src.connect(proc); proc.connect(ctx.destination); G.aud = { ctx: ctx, stream: stream, proc: proc, dec: dec }
+  m = modo_elegido()
+  if m != nil { el("estado").textContent = "👂 Escuchando (#{m.nombre}, sin VIS)…" } else { el("estado").textContent = "👂 Escuchando… esperando una señal SSTV" }
+  el("btn-escuchar").textContent = "Parar"
+  ui_log("micrófono a #{fs} Hz")
+}
+
+def parar() {
+  a = G.aud; a.proc.disconnect(); a.stream.getTracks().forEach(-> |t| { t.stop() }); a.ctx.close()
+  G.aud = nil; el("estado").textContent = "⏸ Parado"; el("btn-escuchar").textContent = "Escuchar"
+  el("b-nivel").style.width = "0%"
+}
+
+def ui_escuchar() {
+  if G.aud != nil { parar() } else { escuchar() }
+}
+
+def ui_cambia_modo() {
+  if G.aud != nil { sstv_forzar(G.aud.dec, modo_elegido()) }
+}
+
+app "SSTV Micro" {
+  state {
+    G = {}
+  }
+
+    html {
+      <div style="padding:18px;background:#16181d;color:#e8e8e8;font-family:Arial,sans-serif;min-height:100vh;box-sizing:border-box;">
+        <h2 id="estado" style="margin:0 0 4px;">🖼️ SSTV por micrófono</h2>
+        <div style="color:#8a93a0;font-size:13px;margin-bottom:12px;">Televisión de barrido lento: imágenes en sonido · acerca el micro al altavoz</div>
+
+        <select id="modo" style="width:100%;padding:10px;border-radius:8px;background:#262a33;color:#e8e8e8;border:0;font-size:14px;margin-bottom:10px;"></select>
+
+        <div style="display:flex;gap:10px;margin-bottom:10px;">
+          <button id="btn-escuchar" style="flex:1;padding:12px;border:0;border-radius:8px;background:#22c55e;color:#fff;font-size:15px;">Escuchar</button>
+          <button id="btn-test"     style="flex:1;padding:12px;border:0;border-radius:8px;background:#3b82f6;color:#fff;font-size:15px;">Probar sin micro</button>
+        </div>
+
+        <canvas id="img" width="320" height="256" style="width:100%;background:#0e1014;border-radius:6px;display:block;"></canvas>
+        <div id="progreso" style="font-size:12px;color:#8a93a0;margin:6px 0 10px;">Sin imagen todavía</div>
+
+        <button id="btn-emitir" style="width:100%;padding:10px;border:0;border-radius:8px;background:#6b7280;color:#fff;font-size:14px;margin-bottom:14px;">🔊 Emitir imagen de prueba por el altavoz</button>
+
+        <div style="display:flex;gap:12px;align-items:center;">
+          <div style="flex:1;">
+            <div style="font-size:12px;color:#8a93a0;">Nivel</div>
+            <div style="background:#262a33;border-radius:4px;height:10px;margin-top:3px;"><div id="b-nivel" style="height:10px;width:0%;background:#eab308;border-radius:4px;"></div></div>
+          </div>
+          <div style="flex:1;font-size:13px;line-height:1.5;">Frecuencia: <b id="fq">–</b> Hz<br>En banda SSTV: <b id="banda">–</b></div>
+        </div>
+
+        <div id="diag" style="font-size:11px;color:#8a93a0;margin-top:6px;min-height:14px;"></div>
+
+        <div style="font-size:12px;color:#8a93a0;margin-top:10px;">Espectrograma (0–3 kHz) · sync 1200 · negro 1500 · blanco 2300</div>
+        <div style="position:relative;margin-top:3px;">
+          <canvas id="espectro" width="420" height="120" style="width:100%;height:120px;background:#0e1014;border-radius:6px;display:block;"></canvas>
+          <div style="position:absolute;left:0;right:0;top:60%;border-top:1px dashed rgba(244,114,182,.55);font-size:10px;color:#f472b6;line-height:10px;">&nbsp;1200</div>
+          <div style="position:absolute;left:0;right:0;top:50%;border-top:1px dashed rgba(148,163,184,.55);font-size:10px;color:#94a3b8;line-height:10px;">&nbsp;1500</div>
+          <div style="position:absolute;left:0;right:0;top:23.3%;border-top:1px dashed rgba(250,250,250,.55);font-size:10px;color:#fafafa;line-height:10px;">&nbsp;2300</div>
+        </div>
+
+        <pre id="log" style="margin-top:12px;font-size:11px;color:#9aa3af;background:#0e1014;padding:10px;border-radius:6px;white-space:pre-wrap;word-break:break-all;"></pre>
+      </div>
+    }
+
+  state_load {
+    G.bandaS = NaN
+    G.probando = false
+    G.aud = nil
+    G.modoActual = nil
+    modos_crear()
+    ui_llena_selector()
+    ui_limpiar_imagen(320, 256)
+    sp = el("espectro")
+    spc = sp.getContext("2d")
+    spc.fillStyle = "#0e1014"
+    spc.fillRect(0, 0, sp.width, sp.height)
+    el("btn-test").onclick = -> { ui_test() }
+    el("btn-emitir").onclick = -> { ui_emitir() }
+    el("btn-escuchar").onclick = -> { ui_escuchar() }
+    el("modo").onchange = -> { ui_cambia_modo() }
+  }
+}

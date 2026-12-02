@@ -1,0 +1,10 @@
+# Consola web con un cálculo nativo: la página pide el año y un programa Rust (pascua.exe) hace la cuenta.
+# proc("assets/pascua") lanza pascua.exe (o pascua.py) que está en assets/; en Android cargaría pascua.dex.
+p = proc("assets/pascua.ts")
+p.on_message(fn(m) { print("  → Domingo de Pascua: #{m}") })
+p.on_exit(fn(c) { print("pascua.exe terminó (código #{c})") })
+print("Domingo de Pascua (Gauss, 1583-2299). Escribe un año:")
+while true {
+    anio = input("año> ")
+    if anio != "" { p.send(anio) }
+}

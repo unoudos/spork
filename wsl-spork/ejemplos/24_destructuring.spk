@@ -1,0 +1,9 @@
+a, b, c = [1, 2, 3]
+print(a)    # 1
+print(b)    # 2
+
+# En un forIn a for loop
+pares = [["Ana", 30], ["Luis", 25]]
+for nombre, edad in pares {
+  print("#{nombre} tiene #{edad} años")
+}

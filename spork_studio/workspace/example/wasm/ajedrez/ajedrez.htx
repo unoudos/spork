@@ -1,0 +1,7 @@
+import "web"
+import "wasm=ajedrez"
+
+for escaque in 1..65 {
+    g = granos_en_escaque(escaque)
+    print("En el escaque #{escaque} hay #{g}")
+}

@@ -1,0 +1,29 @@
+# @title "Dashboard"
+# @color "#0f7524"
+# @windowW 390
+# @windowH 432
+
+import "web"
+
+app "Dashboard" {
+  page Home "/" {
+    state {
+      tipo = "bar"
+    }
+
+    col { 
+      h1 "Dashboard de ventas" {  }
+      row { style:"align-self:center"
+        button "Barras" { style:"" onClick: -> { tipo = "bar" } }
+        button "Línea" { style:"" onClick: -> { tipo = "line" } }
+        button "Tarta" { style:"background:#d90808" bgColor:"#d90808" onClick: -> { tipo = "pie" } }
+      }
+      chart {
+        type: tipo
+        label: "Ventas 2024"
+        xs: ["Ene","Feb","Mar","Abr"]
+        ys: [120, 190, 150, 220]
+      }
+    }
+  }
+}

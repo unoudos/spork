@@ -1,0 +1,98 @@
+# @title "Singularidad Eléctrica"
+# @color "#0d0d26"
+# @fullscreen true
+# @orientation "any"
+import "gui"
+import "three"
+
+particulas = []
+t = 0.0
+
+# 250 elementos calculados por frame
+MAX_PARTICULAS = 250
+
+def setup() {
+  # Cambiamos a un fondo azul noche/eléctrico en lugar de negro puro
+  renderer.setClearColor(0x0d0d26)
+  
+  # Hacemos la niebla mucho más suave (0.02 en vez de 0.05) y de un color más claro
+  # Esto hace que las partículas del fondo no desaparezcan, sino que brillen como gas cósmico
+  scene.fog = FogExp2(0x0d0d26, 0.02)
+
+  camera.position.set(0, 12, 18)
+  camera.lookAt(0, 0, 0)
+
+  # Subimos la luz ambiental para que las caras oscuras de los cubos se vean perfectamente
+  scene.add(AmbientLight(0x3a3a5e, 1.5))
+
+  # El Núcleo: Una luz de punto salvaje en el centro (Blanco puro hiper-brillante)
+  luzCentro = PointLight(0xffffff, 8.0, 40.0)
+  luzCentro.position.set(0, 0, 0)
+  scene.add(luzCentro)
+
+  # Luz de destello superior (Cian Neón muy fuerte)
+  luzCorona1 = DirectionalLight(0x00ffff, 4.0)
+  luzCorona1.position.set(5, 10, 5)
+  scene.add(luzCorona1)
+
+  # Luz de destello inferior de contraste (Magenta Neón)
+  luzCorona2 = DirectionalLight(0xff00ff, 4.0)
+  luzCorona2.position.set(-5, -10, -5)
+  scene.add(luzCorona2)
+
+  # Paleta de colores ultra-saturados y claros
+  colores = [0x00ffff, 0xff00ff, 0x00ffaa, 0xffffff, 0x38ef7d]
+
+  # Geometría común: astillas de luz
+  geoAstilla = BoxGeometry(0.6, 0.08, 0.2)
+
+  for i in range(MAX_PARTICULAS) {
+    # Bajamos la rugosidad a 0.0 para que sean espejos puros y reflejen toda la nueva luz
+    mat = MeshStandardMaterial({
+      color: colores[i % 5],
+      roughness: 0.0, 
+      metalness: 0.9
+    })
+    
+    astilla = Mesh(geoAstilla, mat)
+    
+    # Propiedades de físicas orbitales
+    astilla.radioOrbita = 3.0 + (i * 0.05)
+    astilla.anguloBase = i * 0.1
+    astilla.velocidad = 0.5 + (1.0 / (astilla.radioOrbita * 0.5))
+    astilla.desfaseAltitud = i * 0.5
+
+    scene.add(astilla)
+    particulas.push(astilla)
+  }
+}
+
+def draw(delta) {
+  t = t + delta
+
+  for i in range(MAX_PARTICULAS) {
+    p = particulas[i]
+
+    anguloActual = p.anguloBase + t * p.velocidad
+    radioDinamico = p.radioOrbita + sin(t * 1.5 + p.radioOrbita) * 0.8
+
+    posX = cos(anguloActual) * radioDinamico
+    posZ = sin(anguloActual) * radioDinamico
+    posY = sin(t * 2.0 + p.desfaseAltitud) * cos(anguloActual * 2.0) * 0.7
+
+    p.position.set(posX, posY, posZ)
+
+    p.rotation.y = -anguloActual + PI / 2
+    p.rotation.x = t * p.velocidad * 0.5
+    p.rotation.z = sin(t + i) * 0.5
+
+    factorEscala = 0.8 + abs(posY) * 1.2
+    p.scale.set(factorEscala, 1.0, factorEscala * 0.5)
+  }
+
+  # Cámara orbital
+  camera.position.x = cos(t * 0.15) * 16.0
+  camera.position.z = sin(t * 0.15) * 16.0
+  camera.position.y = 6.0 + sin(t * 0.3) * 4.0
+  camera.lookAt(0, sin(t * 0.5) * 1.5, 0)
+}

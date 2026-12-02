@@ -1,0 +1,48 @@
+#@py
+# 17_fmt_literals.spk — Regresión: formatter no corrompe literales numéricos
+
+# Verificamos que el emitter produce los valores correctos
+# (el formatter se prueba por separado, aquí cubrimos que el emitter
+# no confunde números con strings en ningún contexto)
+
+print(42)
+print(3.14)
+print(0)
+print(-7)
+print(1000000)
+print(true)
+print(false)
+print(null)
+
+# Números en expresiones
+print(10 + 5)
+print(10 - 3)
+print(4 * 5)
+print(10 / 4)
+print(2 ** 8)
+print(10 % 3)
+print(10 // 3)
+
+# Números en arrays y hashes
+print([1, 2, 3])
+h = { a: 1, b: 2 }
+print(h["a"])
+
+# EXPECT:
+# 42
+# 3.14
+# 0
+# -7
+# 1000000
+# true
+# false
+# null
+# 15
+# 7
+# 20
+# 2.5
+# 256
+# 1
+# 3
+# [ 1, 2, 3 ]
+# 1

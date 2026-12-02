@@ -1,0 +1,17 @@
+archivo = input("Archivo CSV: ")
+
+python {
+  import pandas as pd
+  import json
+
+  df = pd.read_csv(archivo)
+  stats = {
+    "filas":    int(len(df)),
+    "columnas": int(len(df.columns)),
+    "total":    float(df.select_dtypes("number").sum().sum()),
+  }
+}
+
+print("Filas:    #{stats["filas"]}")
+print("Columnas: #{stats["columnas"]}")
+print("Total:    #{round(stats["total"], 2)}")

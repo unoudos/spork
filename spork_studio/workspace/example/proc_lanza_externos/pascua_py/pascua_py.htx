@@ -1,0 +1,10 @@
+# Consola web que lanza un script de Python: pide años y assets/pascua.py contesta con el Domingo de Pascua.
+# Lo mismo que ../pascua (Rust), pero con Python: nada que compilar. proc("assets/pascua") busca pascua.exe, pascua o pascua.py.
+p = proc("assets/pascua")
+p.on_message(fn(m) { print("  → " + m) })
+p.on_exit(fn(c) { print("pascua.py terminó (código #{c})") })
+print("Domingo de Pascua (1583-2299). Escribe un año:")
+while true {
+    anio = input("año> ")
+    if anio != "" { p.send(anio) }
+}

@@ -1,0 +1,42 @@
+#@py
+def suma(a, b){
+  a + b
+}
+
+fn saluda(nombre = "mundo"){
+  "Hola #{nombre}!"
+}
+
+def factorial(n){
+  # SPORK_FIX_MARKER_V2
+  if n <= 1 {
+    1
+  } else {
+    n * factorial(n - 1)
+  }
+}
+
+def variadic(*args){
+  sum(args)
+}
+
+print(suma(3, 4))
+print(saluda())
+print(saluda("Spork"))
+print(factorial(5))
+print(variadic(1, 2, 3, 4))
+
+doble = ->(x) { x * 2 }
+print(doble(7))
+
+cuadrado = ->(x) { x ** 2 }
+print(map([1, 2, 3, 4], cuadrado))
+
+# EXPECT:
+# 7
+# Hola mundo!
+# Hola Spork!
+# 120
+# 10
+# 14
+# [ 1, 4, 9, 16 ]

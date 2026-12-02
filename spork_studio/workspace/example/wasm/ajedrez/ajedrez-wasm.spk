@@ -1,0 +1,8 @@
+#@wasm 
+    rust {
+        #[wasm_bindgen]
+        pub fn granos_en_escaque(escaque: i32) -> String {
+            let g: u128 = 1u128 << (escaque as u32 - 1);
+            g.to_string()
+        }
+    }

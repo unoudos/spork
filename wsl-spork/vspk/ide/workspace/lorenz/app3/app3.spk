@@ -1,0 +1,100 @@
+import "gui"
+
+wasm {
+  def calcular_xs(n: int, dt: float): float_array {
+    xs = []
+    x = 0.1
+    y = 0.0
+    z = 0.0
+    for i in range(n) {
+      dx = 10.0 * (y - x)
+      dy = x * (28.0 - z) - y
+      dz = x * y - 2.6666666666666665 * z
+      x += dx * dt
+      y += dy * dt
+      z += dz * dt
+      push(xs, x)
+    }
+    return xs
+  }
+
+  def calcular_zs(n: int, dt: float): float_array {
+    zs = []
+    x = 0.1
+    y = 0.0
+    z = 0.0
+    for i in range(n) {
+      dx = 10.0 * (y - x)
+      dy = x * (28.0 - z) - y
+      dz = x * y - 2.6666666666666665 * z
+      x += dx * dt
+      y += dy * dt
+      z += dz * dt
+      push(zs, z)
+    }
+    return zs
+  }
+}
+
+app "Lorenz" {
+  page Home "/" {
+    h1 "Atractor de Lorenz — 100 000 puntos"
+    print "Calculado en WASM, pintado en canvas sin serializar nada."
+
+    html {
+      <canvas id="lorenz-canvas" width="900" height="600"
+        style="display:block;margin:16px 0;border-radius:8px"></canvas>
+    }
+
+ on_wasm_ready {
+  const N = 100000;
+  calcular_xs(N, 0.005);
+  const xs = new Float64Array(calcular_xs.read());
+  calcular_zs(N, 0.005);
+  const zs = new Float64Array(calcular_zs.read());
+  const len = xs.length;
+
+  const canvas = document.getElementById('lorenz-canvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < len; i++) {
+    if (xs[i] < minX) minX = xs[i];
+    if (xs[i] > maxX) maxX = xs[i];
+    if (zs[i] < minZ) minZ = zs[i];
+    if (zs[i] > maxZ) maxZ = zs[i];
+  }
+
+  const pad    = 32;
+  const scaleX = (W - pad * 2) / (maxX - minX);
+  const scaleZ = (H - pad * 2) / (maxZ - minZ);
+
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#050510');
+  grad.addColorStop(1, '#0a0518');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  for (let i = 1; i < len; i++) {
+    const px0 = pad + (xs[i-1] - minX) * scaleX;
+    const pz0 = pad + (zs[i-1] - minZ) * scaleZ;
+    const px1 = pad + (xs[i]   - minX) * scaleX;
+    const pz1 = pad + (zs[i]   - minZ) * scaleZ;
+
+    const t = i / len;
+    const r = Math.round(20  + t * 200);
+    const g = Math.round(100 + t * 155);
+    const bv = 255;
+    ctx.strokeStyle = `rgba(${r},${g},${bv},0.25)`;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(px0, pz0);
+    ctx.lineTo(px1, pz1);
+    ctx.stroke();
+  }
+
+  console.log('[lorenz] OK — ' + len + ' segmentos, minX=' + minX.toFixed(2) + ' maxX=' + maxX.toFixed(2));
+   }
+  }
+}

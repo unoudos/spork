@@ -1,0 +1,15 @@
+wasi {
+  def granos_en_escaque(escaque: int): str {
+    rust {
+      let n = spork_to_num(&escaque) as u32;
+      let g: u128 = 1u128 << (n - 1);
+      return SporkValue::Str(g.to_string());
+    }
+  }
+
+
+
+  for escaque in 1..65 {
+    print("Escaque #{escaque}: #{granos_en_escaque(escaque)}")
+  }
+}

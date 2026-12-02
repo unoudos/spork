@@ -1,0 +1,121 @@
+# @title "Camara con OpenCV Wasm"
+# @target browser
+import "gui"
+
+js {
+  // Cargar opencv.wasm y opencv.js, parchear 'let Module = {}' para
+  // inyectar wasmBinary antes de que la factory UMD lo use.
+  (async () => {
+    const __wasmResp = await fetch('opencv.wasm');
+    if (!__wasmResp.ok) { console.error('[cv] opencv.wasm no encontrado'); return; }
+    const __wasmBuf = await __wasmResp.arrayBuffer();
+
+    const __jsResp = await fetch('opencv.js');
+    if (!__jsResp.ok) { console.error('[cv] opencv.js no encontrado'); return; }
+    const __jsText = await __jsResp.text();
+
+    // Parchear 'let Module = {};' por 'let Module = window.__spkCvModule || {};'
+    // para que la factory cv(Module) reciba nuestro wasmBinary
+    const __patched = __jsText.replace(
+      'let Module = {};',
+      'let Module = window.__spkCvModule || {};'
+    );
+
+    window.__spkCvModule = {
+      wasmBinary: new Uint8Array(__wasmBuf),
+      onRuntimeInitialized: function() {
+        window.cv = this;
+        window.__spkWasmReady = true;
+        window.dispatchEvent(new Event('spork-wasm-ready'));
+      }
+    };
+
+    (0, eval)(__patched);
+  })();
+}
+
+on_wasm_ready {
+  let stream = null
+  let animId = null
+  let mode = "color"
+
+  document.getElementById("status").textContent = "OpenCV listo"
+
+  document.getElementById("btnStart").onclick = async () => {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
+    const video = document.getElementById("video")
+    video.srcObject = stream
+    video.onloadedmetadata = () => {
+      document.getElementById("status").textContent = "Camara activa"
+      procesarFrame()
+    }
+  }
+
+  document.getElementById("btnStop").onclick = () => {
+    if (animId) cancelAnimationFrame(animId)
+    if (stream) stream.getTracks().forEach(t => t.stop())
+    document.getElementById("status").textContent = "Detenido"
+  }
+
+  document.getElementById("btnColor").onclick = () => { mode = "color" }
+  document.getElementById("btnGray").onclick  = () => { mode = "gray" }
+  document.getElementById("btnEdge").onclick  = () => { mode = "edge" }
+
+  function procesarFrame() {
+    const video   = document.getElementById("video")
+    const canvas  = document.getElementById("canvas")
+    const captura = document.getElementById("captura")
+    const ctx2d = captura.getContext("2d")
+    ctx2d.drawImage(video, 0, 0, captura.width, captura.height)
+    const src = cv.imread(captura)
+    const dst = new cv.Mat()
+    if (mode == "gray") {
+      cv.cvtColor(src, dst, cv.COLOR_RGBA2GRAY)
+      cv.imshow(canvas, dst)
+    } else if (mode == "edge") {
+      const gray = new cv.Mat()
+      cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY)
+      cv.Canny(gray, dst, 50, 150)
+      cv.imshow(canvas, dst)
+      gray.delete()
+    } else {
+      cv.imshow(canvas, src)
+    }
+    src.delete()
+    dst.delete()
+    animId = requestAnimationFrame(procesarFrame)
+  }
+}
+
+app "CamaraCV" {
+  page Index "/" {
+    html {
+      <style>
+        body { margin: 0; background: #111; display: flex; flex-direction: column; align-items: center; padding: 20px; gap: 12px; }
+        h2 { color: white; font-family: sans-serif; }
+        .controles { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+        button { padding: 8px 20px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; }
+        #btnStart { background: #4CAF50; color: white; }
+        #btnStop  { background: #f44336; color: white; }
+        #btnColor { background: #9C27B0; color: white; }
+        #btnGray  { background: #2196F3; color: white; }
+        #btnEdge  { background: #FF9800; color: white; }
+        video { display: none; }
+        canvas { border-radius: 8px; max-width: 100%; }
+        #status { color: #aaa; font-family: monospace; font-size: 12px; }
+      </style>
+      <h2>OpenCV Wasm - Camara en vivo</h2>
+      <div class="controles">
+        <button id="btnStart">Iniciar</button>
+        <button id="btnStop">Detener</button>
+        <button id="btnColor">Color</button>
+        <button id="btnGray">Grises</button>
+        <button id="btnEdge">Bordes</button>
+      </div>
+      <video id="video" width="640" height="480" autoplay playsinline></video>
+      <canvas id="canvas" width="640" height="480"></canvas>
+      <canvas id="captura" width="640" height="480" style="display:none"></canvas>
+      <p id="status">Cargando OpenCV...</p>
+    }
+  }
+}

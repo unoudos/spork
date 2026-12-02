@@ -1,0 +1,25 @@
+# @title "mira"
+# @windowW 900
+# @windowH 560
+
+import "web"
+
+app "mira" {
+  page Home "/" {
+    col { 
+      div { class:"sz-app-shell" style:"position:fixed;inset:0;width:auto;height:auto"
+        div { class:"sz-sidebar" style:"gap:4px;padding:12px;width:220px"
+          h3 "Mi app" {  }
+          button "Inicio" { style:"background:transparent;color:#6200ee;box-shadow:none" }
+          button "Ajustes" { style:"background:transparent;color:#6200ee;box-shadow:none" }
+        }
+        div { class:"sz-main" style:"gap:16px;padding:20px"
+          h2 "Inicio" {  }
+          div { class:"sz-card" style:"background:#ffffff;border-radius:16px;border:1px solid #e5e5ea"
+            p "Contenido de la página." {  }
+          }
+        }
+      }
+    }
+  }
+}

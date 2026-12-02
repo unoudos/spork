@@ -1,0 +1,8 @@
+def suma(a, b) { return a + b }
+def resta(a, b) { return a - b }
+
+# Este bloque solo se ejecuta si el archivo se invoca directamente
+if __main__ {
+  print(suma(3, 4))    # → 7
+  print(resta(10, 3))  # → 7
+}

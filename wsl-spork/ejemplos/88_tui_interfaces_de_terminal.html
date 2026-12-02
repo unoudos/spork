@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6200ee">
+<title>Mi Herramienta</title>
+<link rel="icon" type="image/x-icon" href="assets/icon.ico">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6200ee;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<h1 class="sz-h1">Mi Herramienta ⚡</h1><div class="sz-card sz-center"><label class="sz-field"><span class="sz-label">Tu nombre</span><input data-spork-bind="nombre" class="sz-input"></label><button class="sz-btn sz-btn-filled" data-spork-on="click:__h1($event)">Saludar</button><div class="sz-contents" data-spork-if="(mensaje !== &quot;&quot;)"><span data-spork-text="mensaje"></span></div></div>
+
+
+</div></div>
+<script src="assets/spork.min.js"></script>
+<script>
+window.__state = {};
+Object.defineProperty(window, "nombre", { configurable: true, enumerable: true, get: () => __state["nombre"], set: v => { Spork.set("nombre", v); } });
+Object.defineProperty(window, "mensaje", { configurable: true, enumerable: true, get: () => __state["mensaje"], set: v => { Spork.set("mensaje", v); } });
+
+
+function __h1(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { mensaje = `Hola, ${nombre}!`; })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+
+Spork.init({ "nombre": ("") });
+Spork.init({ "mensaje": ("") });
+
+
+
+
+
+</script>
+</body>
+</html>

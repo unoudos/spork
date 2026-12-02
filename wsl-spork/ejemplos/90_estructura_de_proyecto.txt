@@ -1,0 +1,19 @@
+workspace/
+  mi-proyecto/
+    app.spk        # archivo principal (o app.htv / app.htx)
+    app.html       # copia generada junto al .spk (solo en apps web)
+    app.ts         # JS/TS generado, se deja junto al fuente
+  spork.json       # metadatos (opcional)
+  libs/
+    mi_lib.spk     # librerías propias
+    rust/          # runtime.rs / prelude.rs — para los targets Rust
+  assets/
+    icon.png
+    spork.min.js   # runtime web (web, PWA, Android)
+    spork.min.css
+  test/
+    spk/           # tests .spk con # EXPECT:
+    run_tests.ts   # runner de tests
+  archivo_pwa/     # salida de #@pwa
+  rust_out/        # generado por los targets Rust
+  wasmc_out/       # generado al compilar wasmc{} (cabecera #@rs)

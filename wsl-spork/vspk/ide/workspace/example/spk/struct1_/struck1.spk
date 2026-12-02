@@ -1,0 +1,14 @@
+#@py
+# Spork
+struct Point {
+ x: float,
+ y: float }
+
+def distancia(p: Point, q: Point) -> float {
+  return sqrt((p.x - q.x)**2 + (p.y - q.y)**2)
+}
+
+p = Point(3.0, 4.0)
+print(p.x)           # notación punto → spork_prop
+print(distancia(p, Point(0.0, 0.0)))  # función global
+print(p.distancia(Point(0.0, 0.0)))   # notación punto → distancia(p, ...)

@@ -1,0 +1,14 @@
+wasm {
+    def procesar_frutas() -> str {
+        frutas = ["manzana", "pera", "naranja", "kiwi"]
+        precios = {manzana: 1.5, pera: 2.0, naranja: 0.8, kiwi: 3.5}
+        
+        caro = filter(frutas, -> |n| { precios[n] > 1.2 })
+        total = sum(values(precios))
+        ordenados = sort_by(frutas, -> |f| { precios[f] })
+        
+        return "Caras: #{join(caro, ', ')}\nTotal: #{total}\nPor precio: #{join(ordenados, ', ')}"
+    }
+}
+
+print(procesar_frutas())

@@ -1,0 +1,95 @@
+# @title "Atractor de Lorenz"
+
+import "gui"
+
+wasm {
+  rust {
+    static mut XS: Vec<f64> = Vec::new();
+    static mut YS: Vec<f64> = Vec::new();
+  }
+
+  def init_puntos(n: int): bool {
+    rust {
+      unsafe {
+        XS = vec![0.0f64; n as usize];
+        YS = vec![0.0f64; n as usize];
+      }
+    }
+    return true
+  }
+
+  def xs_ptr(): int {
+    rust { return unsafe { XS.as_ptr() as i32 }; }
+  }
+  def ys_ptr(): int {
+    rust { return unsafe { YS.as_ptr() as i32 }; }
+  }
+  def buf_len(): int {
+    rust { return unsafe { XS.len() as i32 }; }
+  }
+
+  def calcular_lorenz(pasos: int, dt: float): bool {
+    rust {
+      let (mut x, mut y, mut z) = (0.1f64, 0.0, 0.0);
+      let (s, r, b) = (10.0f64, 28.0, 8.0/3.0);
+      let n = unsafe { XS.len() };
+      for i in 0..n.min(pasos as usize) {
+        let dx = s * (y - x);
+        let dy = x * (r - z) - y;
+        let dz = x * y - b * z;
+        x += dx * dt; y += dy * dt; z += dz * dt;
+        unsafe { XS[i] = x; YS[i] = y; }
+      }
+    }
+    return true
+  }
+}
+
+app "Lorenz" {
+  page Home "/" {
+    state { listo = false }
+
+    h1 "Atractor de Lorenz — 100 000 puntos"
+    p "Calculado en WASM, pintado en canvas sin serializar nada."
+
+    js {
+      async function arrancar() {
+        init_puntos(100000);
+        calcular_lorenz(100000, 0.005);
+
+        const xs = __spkWasm.f64(xs_ptr(), buf_len());
+        const ys = __spkWasm.f64(ys_ptr(), buf_len());
+
+        // Insertar en #home-root (tiene items-center) en lugar de #app
+        const container = document.getElementById('home-root') || document.getElementById('app');
+        const W = Math.min(container.clientWidth || window.innerWidth - 32, 900);
+        const H = Math.round(W * 0.75);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = W; canvas.height = H;
+        canvas.style.cssText = 'max-width:100%;border-radius:12px';
+        container.appendChild(canvas);
+        const ctx = canvas.getContext('2d');
+
+        let minX = xs[0], maxX = xs[0], minY = ys[0], maxY = ys[0];
+        for (let i = 1; i < xs.length; i++) {
+          if (xs[i] < minX) minX = xs[i];
+          if (xs[i] > maxX) maxX = xs[i];
+          if (ys[i] < minY) minY = ys[i];
+          if (ys[i] > maxY) maxY = ys[i];
+        }
+        const scaleX = W / (maxX - minX);
+        const scaleY = H / (maxY - minY);
+
+        ctx.fillStyle = '#0a0a0a';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = 'rgba(100, 200, 255, 0.4)';
+
+        for (let i = 0; i < xs.length; i++) {
+          ctx.fillRect((xs[i] - minX) * scaleX, (ys[i] - minY) * scaleY, 1, 1);
+        }
+      }
+      arrancar();
+    }
+  }
+}

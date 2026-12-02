@@ -1,0 +1,122 @@
+# @title "SporkZero 3D Wireframe Engine"
+
+import "zero"
+
+WIDTH = 640
+HEIGHT = 480
+TITLE = "SporkZero Real 3D Cube"
+BG = (5, 5, 15) # Espacio profundo
+
+# Configuración de la cámara y proyección
+FOV = 400.0          # Distancia focal (Perspectiva)
+camara_z = 3.5       # Distancia del objeto a la cámara
+
+# Ángulos de rotación del cubo
+angulo_x = 0.0
+angulo_y = 0.0
+angulo_z = 0.0
+
+# Velocidades de rotación controlables (Radianes por segundo)
+vel_rot_x = 0.6
+vel_rot_y = 0.9
+vel_rot_z = 0.3
+
+# 1. Definición de los 8 vértices de un cubo local (X, Y, Z) entre -1 y 1
+vertices = [
+  { x: -1.0, y: -1.0, z: -1.0 },
+  { x:  1.0, y: -1.0, z: -1.0 },
+  { x:  1.0, y:  1.0, z: -1.0 },
+  { x: -1.0, y:  1.0, z: -1.0 },
+  { x: -1.0, y: -1.0, z:  1.0 },
+  { x:  1.0, y: -1.0, z:  1.0 },
+  { x:  1.0, y:  1.0, z:  1.0 },
+  { x: -1.0, y:  1.0, z:  1.0 }
+]
+
+# 2. Definición de las 12 aristas que conectan los vértices (índices de 0 a 7)
+aristas = [
+  { a: 0, b: 1 }, { a: 1, b: 2 }, { a: 2, b: 3 }, { a: 3, b: 0 }, # Cara trasera
+  { a: 4, b: 5 }, { a: 5, b: 6 }, { a: 6, b: 7 }, { a: 7, b: 4 }, # Cara delantera
+  { a: 0, b: 4 }, { a: 1, b: 5 }, { a: 2, b: 6 }, { a: 3, b: 7 }  # Conexiones laterales
+]
+
+# Lista para guardar las posiciones de pantalla calculadas en cada frame
+puntos_pantalla = []
+
+def update(dt) {
+  # Controles interactivos: Cambiar velocidades de rotación con las flechas
+  if keyboard.left  { vel_rot_y -= 0.5 * dt }
+  if keyboard.right { vel_rot_y += 0.5 * dt }
+  if keyboard.up    { vel_rot_x += 0.5 * dt }
+  if keyboard.down  { vel_rot_x -= 0.5 * dt }
+
+  # Actualizar los ángulos de rotación de forma matemática basada en el tiempo
+  angulo_x += vel_rot_x * dt
+  angulo_y += vel_rot_y * dt
+  angulo_z += vel_rot_z * dt
+
+  # Reiniciar la lista de puntos proyectados en pantalla para este frame
+  puntos_pantalla = []
+
+  # Bucle de transformación matemática (Rotación 3D + Proyección de perspectiva)
+  for v in vertices {
+    # --- ROTACIÓN EN EJE X ---
+    rad_x = angulo_x
+    y1 = v.y * cos(rad_x) - v.z * sin(rad_x)
+    z1 = v.y * sin(rad_x) + v.z * cos(rad_x)
+    x1 = v.x
+
+    # --- ROTACIÓN EN EJE Y ---
+    rad_y = angulo_y
+    x2 = x1 * cos(rad_y) + z1 * sin(rad_y)
+    z2 = -x1 * sin(rad_y) + z1 * cos(rad_y)
+    y2 = y1
+
+    # --- ROTACIÓN EN EJE Z ---
+    rad_z = angulo_z
+    x3 = x2 * cos(rad_z) - y2 * sin(rad_z)
+    y3 = x2 * sin(rad_z) + y2 * cos(rad_z)
+    z3 = z2
+
+    # --- TRASLACIÓN (Alejar el objeto en el eje Z para que la cámara lo vea)
+    z_final = z3 + camara_z
+
+    # --- PROYECCIÓN DE PERSPECTIVA (Dividir por Z rompe la ortogonalidad y da profundidad)
+    px = int((x3 * FOV) / z_final + (WIDTH / 2))
+    py = int((y3 * FOV) / z_final + (HEIGHT / 2))
+
+    puntos_pantalla.add({ x: px, y: py })
+  }
+}
+
+def draw() {
+  # Dibujar las aristas del cubo simulando líneas continuas con pequeños rectángulos iterativos
+  for edge in aristas {
+    p1 = puntos_pantalla[edge.a]
+    p2 = puntos_pantalla[edge.b]
+
+    # Renderizador manual de líneas (Algoritmo de interpolación lineal ultra-ligero)
+    pasos = 25 # Densidad de puntos por línea
+    i = 0
+    while i <= pasos {
+      t = float(i) / float(pasos)
+      # Interpolación entre el punto A y el punto B
+      lx = int(p1.x + (p2.x - p1.x) * t)
+      ly = int(p1.y + (p2.y - p1.y) * t)
+      
+      # Pintar un píxel de la línea con un degradado cian/azul según la posición
+      fill_rect(lx - 1, ly - 1, 3, 3, color: "#00ffcc")
+      i += 1
+    }
+  }
+
+  # Dibujar los 8 vértices como nodos brillantes encima de las aristas
+  for p in puntos_pantalla {
+    fill_rect(p.x - 4, p.y - 4, 8, 8, color: "#ffffff")
+  }
+
+  # Interfaz gráfica de control del motor de renderizado
+  text("SPORK 3D WIREFRAME ENGINE v1.0", x: 20, y: 15, size: 14, color: "#00ffcc")
+  text("Rotación Y: " + int(vel_rot_y * 10) / 10 + " rad/s (Flechas Izq/Der)", x: 20, y: 38, size: 11, color: "#888")
+  text("Rotación X: " + int(vel_rot_x * 10) / 10 + " rad/s (Flechas Arriba/Abajo)", x: 20, y: 54, size: 11, color: "#888")
+}

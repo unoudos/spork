@@ -1,0 +1,101 @@
+import "gui"
+
+wasm {
+  def calcular_xs(n: int, dt: float): float_array {
+    xs = []
+    x = 0.1
+    y = 0.0
+    z = 0.0
+    for i in range(n) {
+      dx = 10.0 * (y - x)
+      dy = x * (28.0 - z) - y
+      dz = x * y - 2.6666666666666665 * z
+      x += dx * dt
+      y += dy * dt
+      z += dz * dt
+      push(xs, x)
+    }
+    return xs
+  }
+
+  def calcular_zs(n: int, dt: float): float_array {
+    zs = []
+    x = 0.1
+    y = 0.0
+    z = 0.0
+    for i in range(n) {
+      dx = 10.0 * (y - x)
+      dy = x * (28.0 - z) - y
+      dz = x * y - 2.6666666666666665 * z
+      x += dx * dt
+      y += dy * dt
+      z += dz * dt
+      push(zs, z)
+    }
+    return zs
+  }
+}
+
+app "Lorenz" {
+  page Home "/" {
+    h1 "Atractor de Lorenz — 100 000 puntos"
+    p "Calculado en WASM, pintado en canvas sin serializar nada."
+
+    html {
+      <canvas id="lorenz-canvas" width="900" height="600"
+        style="display:block;background:#050510;margin:16px 0;border-radius:8px"></canvas>
+    }
+
+    js {
+      function dibujar() {
+        const N = 100000, DT = 0.005;
+
+        // 1. Ejecutar todas las funciones WASM primero — pueden causar memory.grow()
+        calcular_xs(N, DT);
+        calcular_zs(N, DT);
+
+        // 2. Leer los buffers después — el heap WASM ya está estable
+        const xs = calcular_xs.read();
+        const zs = calcular_zs.read();
+
+        const canvas = document.getElementById('lorenz-canvas');
+        const ctx    = canvas.getContext('2d');
+        const W = canvas.width, H = canvas.height;
+
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (let i = 0; i < xs.length; i++) {
+          if (xs[i] < minX) minX = xs[i]; if (xs[i] > maxX) maxX = xs[i];
+          if (zs[i] < minZ) minZ = zs[i]; if (zs[i] > maxZ) maxZ = zs[i];
+        }
+
+        const pad    = 32;
+        const scaleX = (W - pad * 2) / (maxX - minX);
+        const scaleZ = (H - pad * 2) / (maxZ - minZ);
+
+        ctx.fillStyle = '#050510';
+        ctx.fillRect(0, 0, W, H);
+
+        for (let i = 1; i < xs.length; i++) {
+          const t = i / xs.length;
+          ctx.strokeStyle = `rgba(${Math.round(20 + t*200)},${Math.round(100 + t*155)},255,0.25)`;
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(pad + (xs[i-1] - minX) * scaleX, pad + (zs[i-1] - minZ) * scaleZ);
+          ctx.lineTo(pad + (xs[i]   - minX) * scaleX, pad + (zs[i]   - minZ) * scaleZ);
+          ctx.stroke();
+        }
+      }
+
+      function intentar() {
+        if (typeof calcular_xs === 'function' && typeof __spkWasm !== 'undefined') {
+          dibujar();
+        } else {
+          setTimeout(intentar, 100);
+        }
+      }
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', intentar);
+      } else { intentar(); }
+    }
+  }
+}

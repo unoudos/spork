@@ -1,0 +1,37 @@
+#@py
+def es_primo(n) {
+    if (n <= 1) {
+        return false
+        
+    }
+
+    for (i in range(2, int(n ** 0.5) + 1)) {
+        if (n % i == 0) {
+            return false
+        }
+    }
+
+    return true
+}
+
+p = 3
+print (f"{p} es primo? {es_primo(p)}")
+
+def es_primo2(n) {
+    if (n <= 1) {
+        return false
+    }
+
+    i = 2
+    while (i <= int(n ** 0.5)) {
+        if (n % i == 0) {
+            return false
+        }
+        i = i + 1
+    }
+
+    return true
+}
+q = 9
+print f"{q} es primo? {es_primo2(q)}"
+

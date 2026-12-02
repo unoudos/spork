@@ -1,0 +1,20 @@
+int("42")        # 42
+float("3.14")    # 3.14
+str(42)          # "42"
+bool(1)          # true
+type(42)         # "number"
+type_of(42)      # alias de type
+is_int_q(42)     # true
+is_str_q("x")   # true
+is_bool_q(true)  # true
+is_hash_q({})   # true
+is_array_q([])   # true
+is_nil(nil)      # true
+nil_q(nil)       # true
+not_nil_q(x)     # true si no es nil
+defined_q(x)     # true si está definido
+empty_q([])      # true
+to_json(obj)     # serializar
+from_json(str)   # deserializar
+to_hex(255)      # "ff"
+from_hex("ff")   # 255

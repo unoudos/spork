@@ -1,0 +1,10 @@
+#@py
+def hola(){
+    def segunda_llamada(){
+        print("¡Hola!")
+}
+    return segunda_llamada
+
+}
+hola()()
+

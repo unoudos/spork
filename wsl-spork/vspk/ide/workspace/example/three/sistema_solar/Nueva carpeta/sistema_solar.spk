@@ -1,0 +1,156 @@
+# @title "Sistema Solar — Spork + Three.js"
+import "three2"
+
+# ── Variables globales ──────────────────────────────────────────────────
+sol      = null
+tierra   = null
+luna     = null
+marte    = null
+jupiter  = null
+saturno  = null
+anillos  = null
+estrellas = null
+
+tiempoTotal = 0.0
+
+# Velocidades orbitales
+VEL_TIERRA  = 1.0
+VEL_MARTE   = 0.53
+VEL_JUPITER = 0.08
+VEL_SATURNO = 0.034
+
+# Distancias orbitales
+D_TIERRA  = 10.0
+D_MARTE   = 15.0
+D_JUPITER = 26.0
+D_SATURNO = 38.0
+
+# ── setup — crea la escena ──────────────────────────────────────────────
+def setup() {
+    camera.position.z = 50
+    camera.position.y = 20
+    camera.lookAt(0, 0, 0)
+
+    renderer.shadowMap.enabled = true
+    scene.background = Color(0x000005)
+
+    # ── Estrellas (campo de partículas) ───────────────────────────────────
+    geo_stars = BufferGeometry()
+    n_stars = 3000
+    pos = []
+    for i in range(0, n_stars * 3) {
+        pos.push((rand() - 0.5) * 400)
+    }
+    js {
+    const arr = new Float32Array(pos);
+    geo_stars.setAttribute('position', new Float32BufferAttribute(arr, 3));
+    }
+    mat_stars = PointsMaterial({ color: 0xffffff, size: 0.4, sizeAttenuation: true })
+    estrellas = Points(geo_stars, mat_stars)
+    scene.add(estrellas)
+
+    # ── Sol (luz + esfera) ────────────────────────────────────────────────
+    geo_sol = SphereGeometry(3.0, 32, 32)
+    mat_sol = MeshBasicMaterial({ color: 0xffdd44 })
+    sol = Mesh(geo_sol, mat_sol)
+    scene.add(sol)
+
+    # Luz puntual desde el sol
+    luzSol = PointLight(0xfff4cc, 4.0, 300)
+    luzSol.castShadow = true
+    sol.add(luzSol)
+
+    # Luz ambiental tenue para no dejar todo negro
+    scene.add(AmbientLight(0x334466, 1.2))
+
+    # ── Función helper: crear planeta ────────────────────────────────────
+    js {
+    window._mkPlanet = function(radio, color, dist, rugoso) {
+        const geo = new SphereGeometry(radio, 24, 24);
+        const mat = new MeshStandardMaterial({ color, roughness: rugoso ?? 0.8, metalness: 0.1, emissive: color, emissiveIntensity: 0.18 });
+        const mesh = new Mesh(geo, mat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.position.x = dist;
+        return mesh;
+    };
+    window._mkOrbita = function(radio) {
+        // TorusGeometry como orbita — no necesita THREE.Line (no expuesto)
+        const geo = new TorusGeometry(radio, 0.04, 4, 128);
+        const mat = new MeshBasicMaterial({ color: 0x334455, opacity: 0.35, transparent: true });
+        const mesh = new Mesh(geo, mat);
+        mesh.rotation.x = Math.PI / 2;
+        return mesh;
+    };
+    }
+
+    # ── Planetas ──────────────────────────────────────────────────────────
+    js { tierra  = window._mkPlanet(1.0, 0x1a88ff, 10, 0.6); scene.add(tierra); }
+    js { marte   = window._mkPlanet(0.65, 0xff3300, 15, 0.95); scene.add(marte); }
+    js { jupiter = window._mkPlanet(2.5, 0xddaa44, 26, 0.4); scene.add(jupiter); }
+    js { saturno = window._mkPlanet(2.0, 0xffcc66, 38, 0.55); scene.add(saturno); }
+
+    # ── Luna (hija de tierra) ─────────────────────────────────────────────
+    geo_luna = SphereGeometry(0.25, 16, 16)
+    mat_luna = MeshStandardMaterial({ color: 0xaaaaaa, roughness: 1.0 })
+    luna = Mesh(geo_luna, mat_luna)
+    luna.castShadow = true
+    luna.position.x = 1.8
+    tierra.add(luna)
+
+    # ── Anillos de Saturno ────────────────────────────────────────────────
+    geo_anillo = TorusGeometry(3.2, 0.5, 4, 80)
+    mat_anillo = MeshStandardMaterial({ color: 0xccaa77, side: DoubleSide, roughness: 1.0, opacity: 0.8, transparent: true })
+    anillos = Mesh(geo_anillo, mat_anillo)
+    anillos.rotation.x = 1.4
+    saturno.add(anillos)
+
+    # ── Órbitas decorativas ───────────────────────────────────────────────
+    js { scene.add(window._mkOrbita(10)); }
+    js { scene.add(window._mkOrbita(15)); }
+    js { scene.add(window._mkOrbita(26)); }
+    js { scene.add(window._mkOrbita(38)); }
+}
+
+# ── draw — animación ────────────────────────────────────────────────────
+def draw(delta) {
+    tiempoTotal = tiempoTotal + delta
+
+    # Rotación del sol
+    sol.rotation.y = sol.rotation.y + delta * 0.3
+
+    # Órbitas de los planetas
+    tierra.position.x = cos(tiempoTotal * VEL_TIERRA) * D_TIERRA
+    tierra.position.z = sin(tiempoTotal * VEL_TIERRA) * D_TIERRA
+    tierra.rotation.y = tierra.rotation.y + delta * 2.0
+
+    marte.position.x = cos(tiempoTotal * VEL_MARTE) * D_MARTE
+    marte.position.z = sin(tiempoTotal * VEL_MARTE) * D_MARTE
+    marte.rotation.y = marte.rotation.y + delta * 1.5
+
+    jupiter.position.x = cos(tiempoTotal * VEL_JUPITER) * D_JUPITER
+    jupiter.position.z = sin(tiempoTotal * VEL_JUPITER) * D_JUPITER
+    jupiter.rotation.y = jupiter.rotation.y + delta * 3.0
+
+    saturno.position.x = cos(tiempoTotal * VEL_SATURNO) * D_SATURNO
+    saturno.position.z = sin(tiempoTotal * VEL_SATURNO) * D_SATURNO
+    saturno.rotation.y = saturno.rotation.y + delta * 2.5
+
+    # Órbita de la luna alrededor de la tierra
+    luna.position.x = cos(tiempoTotal * 4.0) * 1.8
+    luna.position.z = sin(tiempoTotal * 4.0) * 1.8
+
+    # Rotación lenta de las estrellas (parallax)
+    estrellas.rotation.y = estrellas.rotation.y + delta * 0.01
+
+    # ── Control de cámara con teclado ────────────────────────────────────
+    vel = delta * 15.0
+    if keyIsDown(LEFT_ARROW)  { camera.position.x = camera.position.x - vel }
+    if keyIsDown(RIGHT_ARROW) { camera.position.x = camera.position.x + vel }
+    if keyIsDown(UP_ARROW)    { camera.position.z = camera.position.z - vel }
+    if keyIsDown(DOWN_ARROW)  { camera.position.z = camera.position.z + vel }
+    if keyIsDown(81) { camera.position.y = camera.position.y + vel }  # Q sube
+    if keyIsDown(69) { camera.position.y = camera.position.y - vel }  # E baja
+
+    camera.lookAt(0, 0, 0)
+}

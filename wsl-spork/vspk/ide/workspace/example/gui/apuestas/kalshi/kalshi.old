@@ -1,0 +1,103 @@
+# @title "Kalshi Risk-Reward Scanner"
+# @color "#004D40"
+# @bgColor "#f0faf9"
+
+app "Kalshi Scanner" {
+  page Home "/" {
+    state {
+      cargando    = true
+      error       = ""
+      oportunidades = []
+      ultima_act  = ""
+    }
+
+    load_server {
+      try {
+        resp    = await http_get("https://external-api.kalshi.com/trade-api/v2/markets?status=open&limit=100")
+        data    = from_json(resp)
+        markets = data["markets"]
+
+        ops = []
+        for m in markets {
+          ticker   = m["ticker"]
+          title    = m["title"]
+          yes_ask  = m["yes_ask"]
+          no_ask   = m["no_ask"]
+          vol      = m["volume"]
+
+          if yes_ask == nil or no_ask == nil { continue }
+          if yes_ask <= 0 or yes_ask >= 100  { continue }
+          if no_ask  <= 0 or no_ask  >= 100  { continue }
+
+          if yes_ask < no_ask {
+            lado     = "SÍ"
+            precio   = yes_ask
+          } else {
+            lado     = "NO"
+            precio   = no_ask
+          }
+
+          ganancia     = 100 - precio
+          ratio        = ganancia / precio
+          ineficiencia = 100 - (yes_ask + no_ask)
+          score        = ratio * 10 + ineficiencia
+
+          push(ops, {
+            "ticker": ticker, "title": title,
+            "lado": lado, "precio": precio,
+            "ganancia": ganancia, "ratio": ratio,
+            "ineficiencia": ineficiencia, "score": score, "vol": vol
+          })
+        }
+
+        n = len(ops)
+        for i in range(n) {
+          for j in range(n - i - 1) {
+            if ops[j]["score"] < ops[j+1]["score"] {
+              tmp = ops[j]; ops[j] = ops[j+1]; ops[j+1] = tmp
+            }
+          }
+        }
+
+        top = []
+        for i in range(min(10, len(ops))) { push(top, ops[i]) }
+
+        oportunidades = top
+        cargando      = false
+        ultima_act    = "Datos actualizados."
+
+      } except e {
+        cargando = false
+        error    = "Error al conectar con Kalshi: #{e}"
+      }
+    }
+
+    h1 "📊 Kalshi Risk-Reward Scanner"
+    p "Mercados de predicción en tiempo real — top oportunidades por ratio ganancia/riesgo."
+
+    if cargando { p "⏳ Cargando mercados desde Kalshi..." }
+    if error != "" { p "⚠️ #{error}" }
+    if ultima_act != "" { p "✅ #{ultima_act}" }
+
+    for op in oportunidades {
+      surface {
+        h3 "#{op['ticker']} — #{op['title']}"
+        row {
+          surface { p "Comprar #{op['lado']}"; p "Precio: #{op['precio']}¢" }
+          surface { p "Ganancia: +#{op['ganancia']}¢"; p "Ratio: #{op['ratio']}x" }
+          surface { p "Ineficiencia: #{op['ineficiencia']}¢"; p "Volumen: #{op['vol']}" }
+        }
+      }
+    }
+
+    button "🔄 Actualizar" {
+      onClick: {
+        cargando = true
+        oportunidades = []
+        ultima_act = ""
+        error = ""
+        __runLoadServer_home()
+      }
+    }
+  }
+}

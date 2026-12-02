@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>Mi App</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6750A4;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<div class="sz-col"><h2 class="sz-h2">Cámara</h2><span data-spork-text="status"></span></div>
+
+
+</div></div>
+<script src="assets/spork.min.js"></script>
+<script>
+window.__state = {};
+Object.defineProperty(window, "foto", { configurable: true, enumerable: true, get: () => __state["foto"], set: v => { Spork.set("foto", v); } });
+Object.defineProperty(window, "status", { configurable: true, enumerable: true, get: () => __state["status"], set: v => { Spork.set("status", v); } });
+
+
+
+
+Spork.init({ "foto": ("") });
+Spork.init({ "status": ("Pulsa el botón para tomar una foto") });
+
+
+
+
+
+</script>
+</body>
+</html>

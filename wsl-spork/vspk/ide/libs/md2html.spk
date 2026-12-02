@@ -1,0 +1,263 @@
+# md2html.spk — Markdown → HTML en Spork puro
+
+def html_escape(s) {
+  s = replace(s, "&", "&amp;")
+  s = replace(s, "<", "&lt;")
+  s = replace(s, ">", "&gt;")
+  s = replace(s, "\"", "&quot;")
+  return s
+}
+
+def inline(s) {
+  s = gsub(s, "`([^`]+)`", "<code>$1</code>")
+  s = gsub(s, "\\*\\*\\*(.+?)\\*\\*\\*", "<strong><em>$1</em></strong>")
+  s = gsub(s, "___(.+?)___", "<strong><em>$1</em></strong>")
+  s = gsub(s, "\\*\\*(.+?)\\*\\*", "<strong>$1</strong>")
+  s = gsub(s, "__(.+?)__", "<strong>$1</strong>")
+  s = gsub(s, "\\*([^\\*]+)\\*", "<em>$1</em>")
+  s = gsub(s, "_([^_]+)_", "<em>$1</em>")
+  s = gsub(s, "~~(.+?)~~", "<del>$1</del>")
+  s = gsub(s, "!\\[([^\\]]*)\\]\\(([^\\)]+)\\)", "<img src=\"$2\" alt=\"$1\">")
+  s = gsub(s, "\\[([^\\]]+)\\]\\(([^\\)]+)\\)", "<a href=\"$2\">$1</a>")
+  return s
+}
+
+def is_unordered(line) {
+  t = strip(line)
+  return (starts_with(t, "- ") or starts_with(t, "* ") or starts_with(t, "+ "))
+}
+
+def is_ordered(line) {
+  return match_q(strip(line), "^[0-9]+\\. ")
+}
+
+def list_content(line) {
+  t = strip(line)
+  if starts_with(t, "- ") or starts_with(t, "* ") or starts_with(t, "+ ") {
+    return inline(slice(t, 2))
+  }
+  return inline(gsub(t, "^[0-9]+\\. ", ""))
+}
+
+def is_table_row(line) {
+  t = strip(line)
+  return (starts_with(t, "|") and ends_with(t, "|"))
+}
+
+def is_table_sep(line) {
+  return match_q(strip(line), "^\\|[-| :]+\\|$")
+}
+
+def parse_table_cells(line) {
+  t = strip(line)
+  inner = slice(t, 1, len(t) - 1)
+  return map(split(inner, "|"), { |cell| strip(cell) })
+}
+
+def md2html(md) {
+  src        = lines(md)
+  out        = []
+  in_code    = false
+  code_buf   = []
+  code_lang  = ""
+  in_ul      = false
+  in_ol      = false
+  in_blockq  = false
+  in_table   = false
+  in_thead   = false
+  para_buf   = []
+
+  for line in src {
+
+    # ── Bloque código ──────────────────────────────────────────────────────────
+    if starts_with(strip(line), "```") {
+      if in_code {
+        code_text = html_escape(join(code_buf, "\n"))
+        if len(code_lang) > 0 {
+          push(out, "<pre><code class=\"language-#{code_lang}\">#{code_text}</code></pre>")
+        } else {
+          push(out, "<pre><code>#{code_text}</code></pre>")
+        }
+        in_code   = false
+        code_buf  = []
+        code_lang = ""
+      } else {
+        # flush todo antes de abrir bloque código
+        if len(para_buf) > 0 {
+          push(out, "<p>#{inline(join(para_buf, " "))}</p>")
+          para_buf = []
+        }
+        if in_ul    { push(out, "</ul>")         in_ul    = false }
+        if in_ol    { push(out, "</ol>")         in_ol    = false }
+        if in_blockq { push(out, "</blockquote>") in_blockq = false }
+        if in_table  { push(out, "</tbody></table>") in_table = false }
+        in_code   = true
+        fence     = strip(line)
+        code_lang = slice(fence, 3)
+      }
+      continue
+    }
+
+    if in_code {
+      push(code_buf, line)
+      continue
+    }
+
+    t = strip(line)
+
+    # ── Línea vacía ────────────────────────────────────────────────────────────
+    if len(t) == 0 {
+      if len(para_buf) > 0 {
+        push(out, "<p>#{inline(join(para_buf, " "))}</p>")
+        para_buf = []
+      }
+      if in_ul    { push(out, "</ul>")          in_ul    = false }
+      if in_ol    { push(out, "</ol>")          in_ol    = false }
+      if in_blockq { push(out, "</blockquote>") in_blockq = false }
+      if in_table  { push(out, "</tbody></table>") in_table = false }
+      continue
+    }
+
+    # ── Línea horizontal ───────────────────────────────────────────────────────
+    if match_q(t, "^(---+|\\*\\*\\*+|___+)$") {
+      if len(para_buf) > 0 {
+        push(out, "<p>#{inline(join(para_buf, " "))}</p>")
+        para_buf = []
+      }
+      if in_ul    { push(out, "</ul>")          in_ul    = false }
+      if in_ol    { push(out, "</ol>")          in_ol    = false }
+      if in_blockq { push(out, "</blockquote>") in_blockq = false }
+      if in_table  { push(out, "</tbody></table>") in_table = false }
+      push(out, "<hr>")
+      continue
+    }
+
+    # ── Headings ───────────────────────────────────────────────────────────────
+    if starts_with(t, "###### ") {
+      push(out, "<h6>#{inline(slice(t, 7))}</h6>")
+      continue
+    }
+    if starts_with(t, "##### ") {
+      push(out, "<h5>#{inline(slice(t, 6))}</h5>")
+      continue
+    }
+    if starts_with(t, "#### ") {
+      push(out, "<h4>#{inline(slice(t, 5))}</h4>")
+      continue
+    }
+    if starts_with(t, "### ") {
+      push(out, "<h3>#{inline(slice(t, 4))}</h3>")
+      continue
+    }
+    if starts_with(t, "## ") {
+      push(out, "<h2>#{inline(slice(t, 3))}</h2>")
+      continue
+    }
+    if starts_with(t, "# ") {
+      push(out, "<h1>#{inline(slice(t, 2))}</h1>")
+      continue
+    }
+
+    # ── Blockquote ─────────────────────────────────────────────────────────────
+    if starts_with(t, "> ") {
+      if len(para_buf) > 0 {
+        push(out, "<p>#{inline(join(para_buf, " "))}</p>")
+        para_buf = []
+      }
+      if in_ul   { push(out, "</ul>") in_ul = false }
+      if in_ol   { push(out, "</ol>") in_ol = false }
+      if in_table { push(out, "</tbody></table>") in_table = false }
+      if not in_blockq {
+        push(out, "<blockquote>")
+        in_blockq = true
+      }
+      push(out, "<p>#{inline(slice(t, 2))}</p>")
+      continue
+    }
+
+    # ── Tabla ──────────────────────────────────────────────────────────────────
+    if is_table_row(t) {
+      if is_table_sep(t) {
+        continue
+      }
+      cells = parse_table_cells(t)
+      if not in_table {
+        if len(para_buf) > 0 {
+          push(out, "<p>#{inline(join(para_buf, " "))}</p>")
+          para_buf = []
+        }
+        if in_ul { push(out, "</ul>") in_ul = false }
+        if in_ol { push(out, "</ol>") in_ol = false }
+        in_table = true
+        in_thead = true
+        push(out, "<table><thead><tr>")
+        for cell in cells {
+          push(out, "<th>#{inline(cell)}</th>")
+        }
+        push(out, "</tr></thead><tbody>")
+      } else {
+        push(out, "<tr>")
+        for cell in cells {
+          push(out, "<td>#{inline(cell)}</td>")
+        }
+        push(out, "</tr>")
+      }
+      continue
+    }
+
+    # ── Lista no ordenada ──────────────────────────────────────────────────────
+    if is_unordered(line) {
+      if len(para_buf) > 0 {
+        push(out, "<p>#{inline(join(para_buf, " "))}</p>")
+        para_buf = []
+      }
+      if in_ol    { push(out, "</ol>")          in_ol    = false }
+      if in_blockq { push(out, "</blockquote>") in_blockq = false }
+      if in_table  { push(out, "</tbody></table>") in_table = false }
+      if not in_ul {
+        push(out, "<ul>")
+        in_ul = true
+      }
+      push(out, "<li>#{list_content(line)}</li>")
+      continue
+    }
+
+    # ── Lista ordenada ─────────────────────────────────────────────────────────
+    if is_ordered(line) {
+      if len(para_buf) > 0 {
+        push(out, "<p>#{inline(join(para_buf, " "))}</p>")
+        para_buf = []
+      }
+      if in_ul    { push(out, "</ul>")          in_ul    = false }
+      if in_blockq { push(out, "</blockquote>") in_blockq = false }
+      if in_table  { push(out, "</tbody></table>") in_table = false }
+      if not in_ol {
+        push(out, "<ol>")
+        in_ol = true
+      }
+      push(out, "<li>#{list_content(line)}</li>")
+      continue
+    }
+
+    # ── Párrafo ────────────────────────────────────────────────────────────────
+    if in_ul    { push(out, "</ul>")          in_ul    = false }
+    if in_ol    { push(out, "</ol>")          in_ol    = false }
+    if in_blockq { push(out, "</blockquote>") in_blockq = false }
+    if in_table  { push(out, "</tbody></table>") in_table = false }
+    push(para_buf, t)
+  }
+
+  # Cerrar lo que quede abierto al final
+  if len(para_buf) > 0 {
+    push(out, "<p>#{inline(join(para_buf, " "))}</p>")
+  }
+  if in_ul    { push(out, "</ul>") }
+  if in_ol    { push(out, "</ol>") }
+  if in_blockq { push(out, "</blockquote>") }
+  if in_table  { push(out, "</tbody></table>") }
+  if in_code  {
+    push(out, "<pre><code>#{html_escape(join(code_buf, "\n"))}</code></pre>")
+  }
+
+  return join(out, "\n")
+}

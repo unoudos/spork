@@ -1,0 +1,69 @@
+# @title "Crypto Dashboard"
+# @color "#6200ee"
+# @windowW 420
+# @windowH 632
+
+import "web"
+
+app "Crypto Dashboard" {
+  page Home "/" {
+    state {
+      btc    = "cargando..."
+      eth    = "cargando..."
+      sol    = "cargando..."
+      ultima = ""
+      alerta = ""
+    }
+
+    # Carga inicial al arrancar el servidor
+    load_server {
+      data   = http_get("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd")
+      parsed = from_json(data)
+      btc    = "$ #{parsed["bitcoin"]["usd"]}"
+      eth    = "$ #{parsed["ethereum"]["usd"]}"
+      sol    = "$ #{parsed["solana"]["usd"]}"
+      ultima = "Carga inicial"
+    }
+    # Push automático cada 15 segundos — sin que el usuario haga nada
+    server_push every 15s {
+      data   = http_get("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd")
+      parsed = from_json(data)
+      btc    = "$ #{parsed["bitcoin"]["usd"]}"
+      eth    = "$ #{parsed["ethereum"]["usd"]}"
+      sol    = "$ #{parsed["solana"]["usd"]}"
+      ultima = "Auto-actualizado"
+      # Alerta si BTC sube de 100k
+      btc_num = int(replace(btc, "$", ""))
+      if btc_num > 100000 {
+        alerta = "🚀 BTC supera los $100.000!"
+      }
+    }
+
+    col { 
+      h2 "Precios en tiempo real" {  }
+      row {
+        div { class:"sz-card sz-center" style:"background:#ffffff;border-radius:16px;border:1px solid #e5e5ea"
+          h3 "₿ Bitcoin" {  }
+          p(btc)
+        }
+        div { class:"sz-card sz-center" style:"background:#ffffff;border-radius:16px;border:1px solid #e5e5ea"
+          h3 "Ξ Ethereum" {  }
+          p(eth)
+        }
+        div { class:"sz-card sz-center" style:"background:#ffffff;border-radius:16px;border:1px solid #e5e5ea"
+          h3 "◎ Solana" {  }
+          p(sol)
+        }
+      }
+      p "Última actualización: #{ultima}" {  }
+      if alerta != "" {
+            p(alerta)
+          }
+      row {
+        # Actualización manual — re-ejecuta load_server{} sin recargar la página
+        button "🔄 Actualizar ahora" { style:"" onClick:{ reload_server() } }
+        button "🔔 Activar alertas" { style:"" onClick:{ alerta = "Alertas activadas" } }
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+# @title "Test Haptics"
+import "gui"
+import "capacitor.haptics"
+
+app "Test" {
+  page Home "/" {
+    state { status = "Pulsa para vibrar" }
+    text status
+    button "Vibrar" {
+      bgColor:"#6200ee"
+      onClick: -> {
+        try {
+          await capacitor.haptics.impact({ style: "heavy" })
+          status = "✓ Vibró correctamente"
+        } except Error e {
+          status = "✗ Error: " + e.message
+        }
+      }
+    }
+  }
+}

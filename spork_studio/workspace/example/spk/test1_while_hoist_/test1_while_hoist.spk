@@ -1,0 +1,15 @@
+#@py
+# TEST 1 — hoisting en WHILE
+# Qué prueba: "msg" se asigna por primera vez DENTRO del while. Si el
+# emitter no la saca del scope del loop, esto falla con "undefined"/
+# "undeclared identifier" al querer usarla después.
+# Resultado esperado: imprime las 3 iteraciones y después
+# "Última iteración vista: iteracion #2" sin error.
+
+count = 0
+while count < 3 {
+  msg = "iteracion #{count}"
+  print(msg)
+  count = count + 1
+}
+print("Última iteración vista: #{msg}")

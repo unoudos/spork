@@ -1,0 +1,27 @@
+import "tui"
+# @title "Mi Herramienta"
+# @color "#6200ee"
+
+app "Mi Herramienta" {
+  page Home "/" {
+    state {
+      nombre  = ""
+      mensaje = ""
+    }
+
+    h1 "Mi Herramienta ⚡"
+
+    card {
+      input { label: "Tu nombre" bind: nombre }
+      button {
+        text: "Saludar"
+        onClick: -> {
+          mensaje = "Hola, #{nombre}!"
+        }
+      }
+      if mensaje != "" {
+        text mensaje
+      }
+    }
+  }
+}

@@ -1,0 +1,39 @@
+#@py
+# 39_kwargs.spk — Keyword arguments **kwargs
+
+# Función con **opts
+def configurar(nombre, **opts) {
+  color = opts["color"]
+  size  = opts["size"]
+  return "#{nombre}: color=#{color}, size=#{size}"
+}
+
+print(configurar("boton", color: "red", size: 10))
+print(configurar("texto", color: "blue", size: 14))
+
+# **kwargs con valor por defecto
+def conectar(host, **opts) {
+  port    = opts["port"]
+  timeout = opts["timeout"]
+  return "#{host}:#{port} (timeout=#{timeout})"
+}
+
+print(conectar("localhost", port: 8080, timeout: 30))
+
+# Pasar hash existente con **
+config = { color: "green", size: 20 }
+print(configurar("link", **config))
+
+# Solo kwargs sin args posicionales extra
+def solo_opts(**opts) {
+  return opts["x"] + opts["y"]
+}
+
+print(solo_opts(x: 3, y: 4))
+
+# EXPECT:
+# boton: color=red, size=10
+# texto: color=blue, size=14
+# localhost:8080 (timeout=30)
+# link: color=green, size=20
+# 7

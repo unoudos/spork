@@ -1,0 +1,14 @@
+{
+"v":1,
+"hash":"937#e94c6899",
+"entries":[
+{"k":"form","at":4,"ind":"","v":{"title":"App Multi-Página","w":390,"h":350,"color":"#2e0f75","state":"cuenta = 0\nmensaje = \"Haz clic en los botones para probar\"","layout":"flow","pagex":""}},
+{"k":"ctl","at":28,"ind":"      ","v":{"id":"Heading11","t":"h1","x":0,"y":0,"w":220,"h":40,"p":{"text":"🕹️ Inicio"}}},
+{"k":"ctl","at":29,"ind":"      ","v":{"id":"Card1","t":"card","x":0,"y":0,"w":200,"h":120,"p":{"bg":"#ffffff","radius":"16","bw":"1","bc":"#e5e5ea","center":1}}},
+{"k":"ctl","at":30,"ind":"        ","v":{"id":"Label1","t":"label","x":0,"y":0,"w":100,"h":24,"p":{"text":"Valor actual: #{cuenta}","tag":"text"},"par":"Card1"}},
+{"k":"ctl","at":31,"ind":"        ","v":{"id":"Label2","t":"label","x":0,"y":0,"w":100,"h":24,"p":{"text":"mensaje","expr":1,"tag":"text"},"par":"Card1"}},
+{"k":"ctl","at":33,"ind":"      ","v":{"id":"Row1","t":"row","x":0,"y":0,"w":200,"h":56,"p":{"wrap":"1"}}},
+{"k":"ctl","at":34,"ind":"        ","v":{"id":"Button1","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Sumar 1","variant":"filled","onClick":"cuenta = suma(cuenta); mensaje = \"Aumentando...\""},"par":"Row1"}},
+{"k":"ctl","at":35,"ind":"        ","v":{"id":"Button2","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Resetear","variant":"filled","onClick":"cuenta = resetear(); mensaje = \"¡Contador reseteado!\""},"par":"Row1"}},
+{"k":"ctl","at":36,"ind":"        ","v":{"id":"Button3","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Ir a Perfil","variant":"filled","onClick":"__sporkGo(\"/perfil\")","bg":"#6200ee"},"par":"Row1"}}
+]}

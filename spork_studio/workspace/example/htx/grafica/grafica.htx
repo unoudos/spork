@@ -1,0 +1,34 @@
+
+import "cdn=chart.js@4.4.7"
+# Calcula y dibuja: interés compuesto de un ahorro (cálculo en Spork, gráfica con Chart.js)
+
+html {
+  <canvas id="grafica" style="background:#fff;border-radius:8px;padding:8px"></canvas>
+}
+
+print("Capital inicial en euros:")
+capital = float(input())
+print("Interés anual en %:")
+tasa = float(input())
+print("Años:")
+anios = int(input())
+
+anos = []
+saldo = []
+for a in 0..anios {
+  anos.push(a)
+  saldo.push(round(capital * (1 + tasa / 100) ** a, 2))
+}
+
+final = saldo[anios]
+print("Después de " + str(anios) + " años: " + str(final) + " €")
+print("Ganancia: " + str(round(final - capital, 2)) + " €")
+
+new Chart(document.getElementById("grafica"), {
+  type: "line",
+  data: {
+    labels: anos,
+    datasets: [{ label: "Saldo (€)", data: saldo, borderColor: "#0f766e", backgroundColor: "#0f766e33", fill: true, tension: 0.25 }]
+  },
+  options: { responsive: true, plugins: { title: { display: true, text: "Interés compuesto" } } }
+})

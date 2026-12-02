@@ -1,0 +1,29 @@
+{
+  "module": "mates.wasm",
+  "exports": [
+    {
+      "name": "suma_cuadrados",
+      "params": [
+        {
+          "name": "n",
+          "type": "i64"
+        }
+      ],
+      "returns": "i64"
+    },
+    {
+      "name": "hipotenusa",
+      "params": [
+        {
+          "name": "a",
+          "type": "f64"
+        },
+        {
+          "name": "b",
+          "type": "f64"
+        }
+      ],
+      "returns": "f64"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+# @title "fiibo"
+
+wasm "fiiboc.wasm" {
+  def suma(a: int, b: i64) -> i64
+  def fibonacci(n: i64) -> i64
+}
+
+on_wasm_ready {
+  print(fibonacci(45))
+  print(suma(3, 4))
+}

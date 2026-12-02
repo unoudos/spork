@@ -1,0 +1,35 @@
+#@kt
+import "web"
+import "iss_info"
+import "turtle"
+
+screensize(720, 360)
+bgpic("world.png")
+
+info = label("Cargando ISS...", 0, -150, {"color": "#ff0000", "fontSize": "18px"})
+
+iss = Turtle()
+iss.shape("iss.gif")
+iss.penup()
+iss.hideturtle()
+
+async def update_loop() {
+    while True {
+        try {
+            pos = await get_iss_pos()
+            parts = pos.split(",")
+            lat = float(parts[0])
+            lon = float(parts[1])
+            info.setText("Lat: " + str(lat) + "  Lon: " + str(lon))
+            iss.goto(lon * 2.0, lat * 2.0)
+            iss.showturtle()
+            sleep(5000)
+        } except {
+            info.setText("Cargando ISS...")
+            sleep(2000)
+        }
+    }
+}
+
+await update_loop()
+mainloop()

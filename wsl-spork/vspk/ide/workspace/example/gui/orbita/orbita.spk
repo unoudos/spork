@@ -1,0 +1,126 @@
+#@kt
+# @title "Órbita Solar"
+# @color "#0a0a2e"
+# @windowW 600
+# @windowH 660
+
+import "gui"
+
+app "Órbita Solar" {
+  page Home "/" {
+    state {
+      velocidad = 1
+      pausa     = false
+    }
+
+    h2 "☀️ Órbita Solar" { style:"font-size:22" }
+    p "2ª Ley de Kepler: el planeta barre áreas iguales en tiempos iguales"
+    html {
+<style>
+  #app { background:#0a0a2e !important; }
+  h1   { color:#c8c8ff !important; }
+  #orbit-cv { display:block; margin:8px auto; border-radius:12px;
+              background:#050510; max-width:100% !important; }
+</style>
+<canvas id="orbit-cv" width="540" height="370"></canvas>
+<script>
+(function(){
+  var cv = null, ctx = null;
+  var W=540, H=370, cx=W/2, cy=H/2;
+  var a=150, b=100, foco=Math.sqrt(a*a - b*b);
+  var solX=cx+foco, solY=cy;
+  var angle=0, trail=[], frame=0;
+
+  var stars=Array.from({length:150},function(){
+    return{x:Math.random()*W, y:Math.random()*H,
+           r:Math.random()*1.2+0.3, phase:Math.random()*6.28};
+  });
+
+  function init(){
+    cv  = document.getElementById('orbit-cv');
+    if(!cv) return;
+    ctx = cv.getContext('2d');
+    loop();
+  }
+
+  function loop(){
+    requestAnimationFrame(loop);
+
+    var _s = window.__state || {};
+    var _pausa     = !!_s.pausa;
+    var _velocidad = +_s.velocidad || 1;
+    if(_pausa) return;
+    frame++;
+    var spd = _velocidad || 1;
+
+    var px=cx+a*Math.cos(angle), py=cy+b*Math.sin(angle);
+    var dx=px-solX, dy=py-solY;
+    var dist=Math.sqrt(dx*dx+dy*dy);
+    var kf=Math.min((a*b*b)/(dist*dist)*0.001,0.06);
+    angle += spd * kf;
+
+    trail.push({x:px,y:py});
+    if(trail.length>90) trail.shift();
+
+    ctx.fillStyle='rgba(5,5,20,1)';
+    ctx.fillRect(0,0,W,H);
+
+    stars.forEach(function(s){
+      var bri=(0.5+0.5*Math.sin(frame*0.02+s.phase))*0.7+0.1;
+      ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,6.28);
+      ctx.fillStyle='rgba(200,210,255,'+bri+')'; ctx.fill();
+    });
+
+    ctx.beginPath(); ctx.ellipse(cx,cy,a,b,0,0,6.28);
+    ctx.strokeStyle='rgba(50,50,100,0.6)'; ctx.lineWidth=1; ctx.stroke();
+
+    trail.forEach(function(pt,i){
+      var t=i/trail.length;
+      ctx.beginPath(); ctx.arc(pt.x,pt.y,t*2+0.3,0,6.28);
+      ctx.fillStyle='rgba(80,160,255,'+(Math.pow(t,1.5)*0.7)+')'; ctx.fill();
+    });
+
+    ctx.beginPath(); ctx.moveTo(solX,solY); ctx.lineTo(px,py);
+    ctx.strokeStyle='rgba(255,255,60,0.15)'; ctx.lineWidth=0.5; ctx.stroke();
+
+    var pulse=1+0.04*Math.sin(frame*0.05);
+    for(var g=6;g>=1;g--){
+      ctx.beginPath(); ctx.arc(solX,solY,(24+g*6)*pulse,0,6.28);
+      ctx.fillStyle='rgba(255,160,0,'+(0.05*g)+')'; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(solX,solY,15*pulse,0,6.28);
+    ctx.fillStyle='#ffdc1e'; ctx.fill();
+    ctx.beginPath(); ctx.arc(solX-4,solY-4,7*pulse,0,6.28);
+    ctx.fillStyle='rgba(255,255,200,0.8)'; ctx.fill();
+
+    for(var g2=4;g2>=1;g2--){
+      ctx.beginPath(); ctx.arc(px,py,9+g2*3,0,6.28);
+      ctx.fillStyle='rgba(20,100,255,'+(0.07*g2)+')'; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(px,py,9,0,6.28); ctx.fillStyle='#1e64dc'; ctx.fill();
+    ctx.beginPath(); ctx.arc(px-2,py-2,5,0,6.28); ctx.fillStyle='#14aa50'; ctx.fill();
+    ctx.beginPath(); ctx.arc(px+3,py+2,3,0,6.28); ctx.fillStyle='#0e9640'; ctx.fill();
+    ctx.beginPath(); ctx.arc(px-4,py-4,3,0,6.28); ctx.fillStyle='rgba(170,200,255,0.8)'; ctx.fill();
+
+    var ma=angle*7.4, mr=20;
+    ctx.beginPath();
+    ctx.arc(px+mr*Math.cos(ma), py+mr*Math.sin(ma)*0.45, 2.5, 0, 6.28);
+    ctx.fillStyle='#bec0d0'; ctx.fill();
+
+    ctx.fillStyle='rgba(130,140,200,0.8)'; ctx.font='10px monospace'; ctx.textAlign='left';
+    ctx.fillText('dist: '+dist.toFixed(0)+' UA', 8, 16);
+    ctx.fillText('vel:  '+(kf*spd*1000).toFixed(2)+'x', 8, 30);
+    ctx.fillText('ang:  '+((angle%(6.28))/3.14*180).toFixed(1)+'°', 8, 44);
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
+</script>
+    }
+    card { bgColor:"rgba(255,255,255,0.5)" }
+    button "⏸ Pausa" { bgColor:"#0a0a2e" onClick:-> { pausa = !pausa } }
+    button "🐢 Lento" { bgColor:"#0a0a2e" onClick:-> { velocidad = 0.4 } }
+    button "▶ Normal" { bgColor:"#0a0a2e" onClick:-> { velocidad = 1 } }
+    button "⚡ Rápido" { bgColor:"#0a0a2e" onClick:-> { velocidad = 3 } }
+  }
+}

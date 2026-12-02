@@ -31,6 +31,5 @@ export const close = (): number => impl.close();
 export const run = (html: string, o: RunOptions = {}): number => impl.run(html, o);
 
 /** Abre un .htv / .spk / .wsk (con sus cabeceras title/width/height) y NO vuelve hasta que se cierra. */
-export const open = (path: string, flags = 0): number => impl.open(path, flags);
 
-export default { open, version, onMessage, evalJs, eval: evalJs, close, run, DEVTOOLS, FRAMELESS, ALWAYS_ON_TOP, NO_DMABUF };
+export default { version, onMessage, evalJs, eval: evalJs, close, run, DEVTOOLS, FRAMELESS, ALWAYS_ON_TOP, NO_DMABUF };

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6200ee">
+<title>Gráficos con Spork</title>
+<link rel="icon" type="image/x-icon" href="assets/icon.ico">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6200ee;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<h1 class="sz-h1">📊 Librería Plot</h1><p class="sz-p">Selecciona el tipo de gráfico:</p><div class="sz-card sz-center"><div class="sz-row"><button class="sz-btn sz-btn-filled" data-spork-on="click:__h0($event)">Línea</button><button class="sz-btn sz-btn-filled" data-spork-on="click:__h1($event)">Tarta</button></div></div><div class="sz-card sz-center"><div class="sz-contents" data-spork-if="es_linea"><div class="sz-chart" style="max-width:600px;margin:16px auto;width:100%" data-type="line" data-title="Ventas 2024" data-label="Ventas" data-xs="[&quot;Ene&quot;,&quot;Feb&quot;,&quot;Mar&quot;,&quot;Abr&quot;,&quot;May&quot;,&quot;Jun&quot;]" data-ys="[&quot;120&quot;,&quot;190&quot;,&quot;150&quot;,&quot;220&quot;,&quot;170&quot;,&quot;260&quot;]" data-xlabel="Mes" data-ylabel="€"></div></div><div class="sz-contents" data-spork-if="(!es_linea)"><div class="sz-chart" style="max-width:600px;margin:16px auto;width:100%" data-type="pie" data-title="Cuota de mercado" data-label="Cuota" data-xs="[&quot;A&quot;,&quot;B&quot;,&quot;C&quot;]" data-ys="[&quot;30&quot;,&quot;50&quot;,&quot;20&quot;]"></div><script>(function(){if(window.__sporkChart)return;window.__sporkChart=1;
+var COLORS=['#4d96ff','#ff6b6b','#6bcb77','#ffd93d','#ff922b','#cc5de8','#20c997','#f06595','#03dac6','#a78bfa'];
+function load(cb){if(window.Chart)return cb();var q=window.__sporkChartQ;if(q){q.push(cb);return}window.__sporkChartQ=[cb];var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js';s.onload=function(){var l=window.__sporkChartQ;window.__sporkChartQ=null;l.forEach(function(f){f()})};document.head.appendChild(s)}
+function arr(v){if(v==null||v==='')return[];if(Array.isArray(v))return v;v=String(v);if(v.charAt(0)==='['){try{return JSON.parse(v)}catch(e){}}return v.split(',')}
+function draw(el){
+  var g=function(k){return el.getAttribute('data-'+k)};
+  var type=g('type')||'bar',label=g('label')||'',title=g('title')||'',xl=g('xlabel')||'',yl=g('ylabel')||'';
+  var xs=arr(g('xs')),ys=arr(g('ys')).map(Number);
+  var key=[type,label,title,xl,yl,g('xs'),g('ys')].join('|');
+  if(el.__ck===key)return;el.__ck=key;
+  load(function(){
+    var cv=el.querySelector('canvas');if(!cv){cv=document.createElement('canvas');el.appendChild(cv)}
+    if(cv.__c)cv.__c.destroy();
+    var round=type==='pie'||type==='doughnut',col=COLORS[0];
+    var data=type==='scatter'?ys.map(function(y,i){return{x:Number(xs[i]),y:y}}):ys;
+    var ds={label:label,data:data,borderColor:col,borderWidth:2,fill:type==='line',tension:0.3,
+      backgroundColor:round?ys.map(function(_,i){return COLORS[i%COLORS.length]}):col+(type==='line'?'33':'99')};
+    cv.__c=new Chart(cv,{type:type,data:{labels:type==='scatter'?undefined:xs,datasets:[ds]},
+      options:{responsive:true,plugins:{title:{display:!!title,text:title},legend:{display:round}},
+        scales:round?{}:{x:{title:{display:!!xl,text:xl}},y:{title:{display:!!yl,text:yl}}}}});
+  });
+}
+var t=0;function scan(){if(t)return;t=requestAnimationFrame(function(){t=0;document.querySelectorAll('.sz-chart').forEach(draw)})}
+new MutationObserver(scan).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['data-type','data-label','data-title','data-xlabel','data-ylabel','data-xs','data-ys']});
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',scan);else scan();
+})();</script></div></div>
+
+
+</div></div>
+<script src="assets/spork.min.js"></script>
+<script>
+window.__state = {};
+Object.defineProperty(window, "es_linea", { configurable: true, enumerable: true, get: () => __state["es_linea"], set: v => { Spork.set("es_linea", v); } });
+
+
+function __h0(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { es_linea = true; })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h1(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { es_linea = false; })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+
+Spork.init({ "es_linea": (true) });
+
+
+
+
+
+</script>
+</body>
+</html>

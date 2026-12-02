@@ -1,0 +1,12 @@
+wasm {
+    def es_bisiesto(anno: int) -> str {
+        if anno % 4 == 0 and not (anno % 100 == 0) or anno % 400 == 0 {
+            return "el año #{anno} es bisiesto"
+        } else {
+            return "el año #{anno} es normal"
+        }
+    }              
+}                 
+
+print(es_bisiesto(1992))
+print(es_bisiesto(2015))

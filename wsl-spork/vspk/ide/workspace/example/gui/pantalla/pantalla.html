@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Emulador Pantalla 16x16</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap">
+  <style>
+:root{
+  --sz-primary:#0f766e;
+  --sz-bg:#f6f8fa;
+  --sz-surface:#ffffff;
+  --sz-on-primary:#ffffff;
+  --sz-on-surface:#1c1b1f;
+  --sz-error:#b3261e;
+  --sz-radius:12px;
+  --sz-gap:12px;
+  --sz-font:system-ui,-apple-system,sans-serif;
+  --sz-font-size:16px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;min-height:100%;font-family:var(--sz-font,system-ui,-apple-system,sans-serif);font-size:var(--sz-font-size,16px);background:var(--sz-bg,#f6f8fa);color:var(--sz-on-surface,#1c1b1f);-webkit-font-smoothing:antialiased}
+#app{width:100%;min-height:100vh}
+img,svg{display:block;max-width:100%}
+button,input,select,textarea{font:inherit}
+img,video,canvas{max-width:100%;height:auto}
+input,select,textarea,button{font-size:16px}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:#cac4d0;border-radius:4px}
+[data-ripple]{position:relative;overflow:hidden}
+[data-ripple]::after{content:'';position:absolute;inset:0;background:currentColor;opacity:0;transition:opacity 200ms;pointer-events:none;border-radius:inherit}
+[data-ripple]:hover::after{opacity:.08}[data-ripple]:active::after{opacity:.12}
+.sz-col{display:flex;flex-direction:column;gap:12px;width:100%}
+@media(min-width:480px){.sz-col{gap:14px}}
+@media(min-width:768px){.sz-col{gap:16px}}
+.sz-center{align-items:center;text-align:center}
+.sz-card{background:var(--sz-surface,#fff);border-radius:16px;padding:16px;box-shadow:0 4px 20px rgba(0,0,0,.08);border:1px solid color-mix(in srgb,var(--sz-primary,#6750A4) 12%,transparent);width:100%;display:flex;flex-direction:column;gap:12px}
+@media(min-width:480px){.sz-card{border-radius:20px;padding:18px;gap:14px}}
+@media(min-width:768px){.sz-card{border-radius:24px;padding:24px;gap:16px}}
+@media(min-width:1280px){.sz-card{padding:28px;gap:18px}}
+.sz-h1{font-size:clamp(1.4rem,5vw,2.5rem);font-weight:700;line-height:1.2;letter-spacing:-.02em;text-align:center}
+.sz-p{font-size:1rem;line-height:1.6}
+</style>
+
+  <script>
+const __state = {};
+let __rowState = {};
+function __set(key, val) {
+__state[key] = val;
+if (document.readyState === 'loading') { return; }
+__render();
+}
+function __eval(expr) {
+try {
+return (new Function(
+'__state,' + Object.keys(__state).join(','),
+'try{ return (' + expr + ') }catch(e){ return null }'
+))(__state, ...Object.values(__state));
+} catch(e) { return null; }
+}
+function __evalRow(expr) {
+try {
+return (new Function(
+'__state,__rowState,' + Object.keys(__state).join(','),
+'try{ return (' + expr + ') }catch(e){ return null }'
+))(__state, __rowState, ...Object.values(__state));
+} catch(e) { return null; }
+}
+function __applyRowBindings(root) {
+root.querySelectorAll('[data-spork-text]').forEach(function(el) {
+var v = __evalRow(el.dataset.sporkText);
+el.textContent = v == null ? '' : String(v);
+});
+root.querySelectorAll('[data-spork-if]').forEach(function(el) {
+el.style.display = __evalRow(el.dataset.sporkIf) ? '' : 'none';
+});
+root.querySelectorAll('[data-spork-attrs]').forEach(function(el) {
+var map = null;
+try { map = JSON.parse(el.dataset.sporkAttrs); } catch(e) {}
+if (!map) return;
+Object.keys(map).forEach(function(attr) {
+var v = __evalRow(map[attr]);
+if (v == null) el.removeAttribute(attr);
+else el.setAttribute(attr, String(v));
+});
+});
+root.querySelectorAll('[data-spork-style]').forEach(function(el) {
+var obj = __evalRow('(' + el.dataset.sporkStyle + ')');
+if (obj && typeof obj === 'object') {
+Object.keys(obj).forEach(function(k) {
+var kebab = k.replace(/([A-Z])/g, '-$1').toLowerCase();
+el.style[kebab] = obj[k] == null ? '' : String(obj[k]);
+});
+}
+});
+if (root.matches) {
+if (root.matches('[data-spork-text]')) {
+var vr = __evalRow(root.dataset.sporkText);
+root.textContent = vr == null ? '' : String(vr);
+}
+if (root.matches('[data-spork-if]')) {
+root.style.display = __evalRow(root.dataset.sporkIf) ? '' : 'none';
+}
+}
+}
+function __renderForBlocks() {
+document.querySelectorAll('[data-spork-for-src]').forEach(function(container) {
+var forId = container.id;
+var tmpl = document.querySelector('template[data-spork-for-template="' + forId + '"]');
+if (!tmpl) { return; }
+var arr = __eval(container.dataset.sporkForSrc);
+if (!Array.isArray(arr)) arr = [];
+container.innerHTML = '';
+var frag = document.createDocumentFragment();
+var rowVar = container.dataset.sporkForVar || 'item';
+arr.forEach(function(item) {
+var clone = tmpl.content.cloneNode(true);
+var prevRowState = __rowState;
+__rowState = {};
+__rowState[rowVar] = item;
+Array.from(clone.children).forEach(function(child) {
+child.setAttribute('data-spork-row-managed', '');
+frag.appendChild(child);
+__applyRowBindings(child);
+});
+__rowState = prevRowState;
+});
+container.appendChild(frag);
+});
+}
+function __render() {
+__renderForBlocks();
+document.querySelectorAll('[data-spork-text]').forEach(function(el) {
+if (el.closest('[data-spork-row-managed]')) return;
+var v = __eval(el.dataset.sporkText);
+el.textContent = v == null ? '' : String(v);
+});
+document.querySelectorAll('[data-spork-if]').forEach(function(el) {
+if (el.closest('[data-spork-row-managed]')) return;
+el.style.display = __eval(el.dataset.sporkIf) ? '' : 'none';
+});
+document.querySelectorAll('[data-spork-bind]').forEach(function(el) {
+var key = el.dataset.sporkBind;
+if (__state[key] == null) return;
+if (el.type === 'checkbox') { el.checked = !!__state[key]; }
+else if (String(el.value) !== String(__state[key])) el.value = __state[key];
+});
+document.querySelectorAll('[data-spork-chart-switch]').forEach(function(el) {
+var fn = window[el.dataset.sporkChartSwitch];
+var val = __eval(el.dataset.sporkIfChart);
+if (fn) fn(!!val);
+});
+document.querySelectorAll('[data-spork-chart]').forEach(function(el) {
+var fn = window[el.dataset.sporkChart];
+if (typeof fn === 'function') fn();
+});
+document.querySelectorAll('[data-spork-style]').forEach(function(el) {
+if (el.closest('[data-spork-row-managed]')) return;
+var obj = __eval('(' + el.dataset.sporkStyle + ')');
+if (obj && typeof obj === 'object') {
+Object.keys(obj).forEach(function(k) {
+var kebab = k.replace(/([A-Z])/g, '-$1').toLowerCase();
+el.style[kebab] = obj[k] == null ? '' : String(obj[k]);
+});
+}
+});
+document.querySelectorAll('[data-spork-attrs]').forEach(function(el) {
+if (el.closest('[data-spork-row-managed]')) return;
+var map = null;
+try { map = JSON.parse(el.dataset.sporkAttrs); } catch(e) {}
+if (!map) return;
+Object.keys(map).forEach(function(attr) {
+var v = __eval(map[attr]);
+if (v == null) el.removeAttribute(attr);
+else el.setAttribute(attr, String(v));
+});
+});
+}
+document.addEventListener('DOMContentLoaded', function() {
+document.querySelectorAll('[data-spork-bind]').forEach(function(el) {
+var key = el.dataset.sporkBind;
+el.addEventListener('input', function() {
+__set(key, el.type==='checkbox' ? el.checked
+: (el.type==='number'||el.type==='range') ? Number(el.value)
+: el.value);
+});
+el.addEventListener('change', function() {
+if (el.tagName === 'SELECT') __set(key, el.value);
+});
+if (__state[key] != null) el.value = __state[key];
+});
+Object.assign(__state, {
+texto_estado: "Sistema listo. 16x16 Multipunto.",
+});
+__render();
+});
+
+function print(...args){const d=document.getElementById('app');if(!d){console.log(...args);return;}const l=document.createElement('div');l.textContent=args.map(String).join(' ');d.appendChild(l);}
+function reload_server(){if(!window.$backend)return Promise.resolve();return window.$backend.__reload_server().then(r=>{if(r&&typeof r==="object")Object.entries(r).forEach(([k,v])=>{if(typeof __set==="function")__set(k,v);});}).catch(e=>console.error("[reload_server]",e));}
+const printn=print;
+function range(a,b){var s=b==null?0:a;var e=b==null?a:b;var r=[];for(var i=s;i<e;i++)r.push(i);return r;}
+function str(x){return x==null?'':`${x}`;}
+function int(x){var n=parseInt(x,10);return isNaN(n)?0:n;}
+function float(x){var n=parseFloat(x);return isNaN(n)?0.0:n;}
+function len(x){if(x==null)return 0;if(typeof x==='string'||Array.isArray(x))return x.length;return Object.keys(x).length;}
+function to_json(x){return JSON.stringify(x);}
+function from_json(s){try{return JSON.parse(s);}catch(e){return null;}}
+function keys(obj){return obj==null?[]:Object.keys(obj);}
+function values(obj){return obj==null?[]:Object.values(obj);}
+function has_key(obj,k){return obj!=null&&Object.prototype.hasOwnProperty.call(obj,k);}
+function spk_push(arr,val){var a=Array.isArray(arr)?[...arr]:[];a.push(val);return a;}
+function spk_pop(arr){if(!Array.isArray(arr)||arr.length===0)return arr;return arr.slice(0,-1);}
+
+  </script>
+  
+  <script>window.__bunPort = 9128;</script>
+  
+</head>
+<body>
+  <div id="app" class="sz-page">
+<div id="inicio-root" class="sz-col sz-center">
+  <h1 data-spork-idx="0" class="sz-h1">🖥️ Emulador Display LED 16x16</h1>
+  <p data-spork-idx="1" class="sz-p"><span data-spork-text="__state.texto_estado"></span></p>
+  <div class="sz-card">
+<div style="display:flex; flex-direction:column; align-items:center; background:#111; padding:20px; border-radius:12px; width:fit-content; margin: 0 auto;">
+          <canvas id="displayCanvas" width="256" height="256" 
+            style="width: 256px; height: 256px; image-rendering: pixelated; border: 4px solid #333; border-radius: 4px; background: #000;">
+          </canvas>
+        </div>
+    <div style="height:16px;width:100%;flex-shrink:0" aria-hidden="true"></div>
+<div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+          <button onclick="if(window.clearDisplay) window.clearDisplay()" 
+                  style="padding:10px 20px; border-radius:99px; background:#0f766e; color:#fff; font-weight:600; border:none; cursor:pointer;">
+            Limpiar Pantalla
+          </button>
+          <button onclick="if(window.demoDraw) window.demoDraw()" 
+                  style="padding:10px 20px; border-radius:99px; background:#0f766e; color:#fff; font-weight:600; border:none; cursor:pointer;">
+            Dibujar Patrón / Texto
+          </button>
+        </div>
+  </div>
+<script>
+function initEmulador() {
+        const canvas = document.getElementById('displayCanvas');
+        if (!canvas) {
+          setTimeout(initEmulador, 50);
+          return;
+        }
+        
+        const ctx = canvas.getContext('2d');
+        const SIZE = 16;
+        const SCALE = canvas.width / SIZE;
+
+        // Preservar la VRAM si ya existe para no borrarla al re-renderizar
+        if (!window.vram) {
+          window.vram = Array(SIZE).fill(0).map(() => Array(SIZE).fill('#000000'));
+        }
+
+        window.render = function() {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          for (let y = 0; y < SIZE; y++) {
+            for (let x = 0; x < SIZE; x++) {
+              ctx.fillStyle = window.vram[y][x];
+              ctx.fillRect(x * SCALE, y * SCALE, SCALE - 1, SCALE - 1);
+            }
+          }
+        };
+
+        window.clearDisplay = function() {
+          window.vram = Array(SIZE).fill(0).map(() => Array(SIZE).fill('#000000'));
+          window.render();
+        };
+
+        window.setPixel = function(x, y, color) {
+          if (x >= 0 && x < SIZE && y >= 0 && y < SIZE) {
+            window.vram[y][x] = color;
+          }
+        };
+
+        window.drawChar = function(char, startX, startY, color) {
+          const fonts = {
+            'S': [
+              [1,1,1],
+              [1,0,0],
+              [1,1,1],
+              [0,0,1],
+              [1,1,1]
+            ],
+            'P': [
+              [1,1,1],
+              [1,0,1],
+              [1,1,1],
+              [1,0,0],
+              [1,0,0]
+            ]
+          };
+          
+          let glyph = fonts[char];
+          if (!glyph) return;
+
+          for (let row = 0; row < glyph.length; row++) {
+            for (let col = 0; col < glyph[row].length; col++) {
+              if (glyph[row][col] === 1) {
+                window.setPixel(startX + col, startY + row, color);
+              }
+            }
+          }
+        };
+
+        window.demoDraw = function() {
+          window.clearDisplay();
+
+          // 1. Marco exterior
+          for(let i = 0; i < SIZE; i++) {
+            window.setPixel(i, 0, '#ff0055');
+            window.setPixel(i, SIZE - 1, '#ff0055');
+            window.setPixel(0, i, '#ff0055');
+            window.setPixel(SIZE - 1, i, '#ff0055');
+          }
+
+          // 2. Diagonal
+          for(let i = 1; i < SIZE - 1; i++) {
+            window.setPixel(i, i, '#00ffcc');
+          }
+
+          // 3. Texto
+          window.drawChar('S', 3, 6, '#ffff00');
+          window.drawChar('P', 8, 6, '#ffff00');
+
+          window.render();
+        };
+
+        // Renderizado inicial al cargar
+        window.render();
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initEmulador);
+      } else {
+        initEmulador();
+      }
+</script>
+</div>
+  </div>
+  
+  
+  
+  
+</body>
+</html>

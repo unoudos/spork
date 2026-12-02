@@ -1,0 +1,22 @@
+#@rs-spk
+# TYPED: true
+x = sqrt(2)
+print(x)
+print(x**2)
+
+angle = PI/2
+print(angle)
+print(sin(angle))
+
+width = 23
+height = 17
+area = width * height
+print("The area is  #{area}")
+print("The area is ", area) # 391
+circumference = 2 * (width + height)
+print("The circumference is  #{circumference}")
+print("The circumference is ", circumference) # 80
+
+kmh = int(input('Type the velocity in Km/h:\n' ))
+mts = kmh /3.6
+print(kmh, 'converted in m/s is ', mts, 'meters per second')

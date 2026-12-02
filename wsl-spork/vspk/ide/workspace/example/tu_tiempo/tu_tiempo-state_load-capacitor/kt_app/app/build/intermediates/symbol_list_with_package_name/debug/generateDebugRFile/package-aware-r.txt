@@ -1,0 +1,2 @@
+com.spork.tu_tiempostate_loadcapacitor
+style AppTheme

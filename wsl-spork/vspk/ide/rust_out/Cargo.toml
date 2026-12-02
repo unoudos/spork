@@ -1,0 +1,38 @@
+[package]
+name    = "studio"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = ["dates", "server"]
+http   = ["dep:ureq"]
+dates  = ["dep:chrono"]
+async  = ["dep:tokio"]
+sqlite = ["dep:rusqlite", "dep:serde_json"]
+server = ["dep:ureq"]
+
+[dependencies]
+ureq       = { version = "2", features = ["charset"], optional = true }
+chrono     = { version = "0.4", default-features = false, features = ["clock", "std"], optional = true }
+tokio      = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "macros", "time"], optional = true }
+rusqlite   = { version = "0.31", features = ["bundled"], optional = true }
+serde_json = { version = "1", optional = true }
+tiny_http  = "0.12"
+
+[build-dependencies]
+winres = "0.1"
+
+# Optimizaciones de release para binarios pequeños y rápidos
+[profile.release]
+opt-level = 3
+lto       = true
+# strip = true desactivado — en Windows strip elimina los recursos del PE
+# (icono incrustado por winres) junto con los símbolos de debug.
+
+# dev también optimizado — Spork siempre quiere binarios rápidos
+[profile.dev]
+opt-level = 3
+
+[[bin]]
+name = "studio"
+path = "src/main.rs"

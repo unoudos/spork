@@ -1,0 +1,10 @@
+#@kt
+n = 5
+resultado = 0
+rust {
+    let nn = spk_get_num(&spk_in, "n") as u64;
+    let mut acc: u64 = 1;
+    for i in 2..=nn { acc *= i; }
+    spk_out.set_num("resultado", acc as f64);
+}
+print("factorial(#{n}) = #{resultado}")

@@ -1,0 +1,8 @@
+# uso.spk
+wasm "mates.wasm" {
+  def suma(a: int, b: i64) -> i64
+  def fibonacci(n: i64) -> i64
+}
+
+print(fibonacci(45))   # → 1134903170
+print(suma(3, 4))      # → 7

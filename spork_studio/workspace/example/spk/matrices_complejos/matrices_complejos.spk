@@ -1,0 +1,98 @@
+#@py
+# Test de matrices y números complejos añadidos a prelude.rs:
+# mat_new, mat_get, mat_set, mat_add, mat_sub, mat_mul, mat_scale, mat_t,
+# mat_rows, mat_cols, mat_eye, mat_trace, mat_print, mat_eq,
+# complex, cpow, conj, phase, magnitude, fmt_c
+
+def fmt(n) {
+  return round(n, 4)
+}
+
+# ── Tests: Matrices ──────────────────────────────────────────────────────
+print("=== mat_new / mat_get / mat_set ===")
+m = mat_new(2, 3, 0)
+print("Filas: #{mat_rows(m)}, Columnas: #{mat_cols(m)}")   # 2, 3
+mat_set(m, 0, 0, 1)
+mat_set(m, 0, 1, 2)
+mat_set(m, 0, 2, 3)
+mat_set(m, 1, 0, 4)
+mat_set(m, 1, 1, 5)
+mat_set(m, 1, 2, 6)
+print("m[0][2] = #{mat_get(m, 0, 2)}")   # 3
+print("m[1][0] = #{mat_get(m, 1, 0)}")   # 4
+
+print("")
+print("=== mat_add / mat_sub ===")
+a = mat_new(2, 2, 0)
+mat_set(a, 0, 0, 1); mat_set(a, 0, 1, 2); mat_set(a, 1, 0, 3); mat_set(a, 1, 1, 4)
+b = mat_new(2, 2, 0)
+mat_set(b, 0, 0, 5); mat_set(b, 0, 1, 6); mat_set(b, 1, 0, 7); mat_set(b, 1, 1, 8)
+suma = mat_add(a, b)
+print("a+b [0][0]=#{mat_get(suma,0,0)} [0][1]=#{mat_get(suma,0,1)} [1][0]=#{mat_get(suma,1,0)} [1][1]=#{mat_get(suma,1,1)}")
+# 6, 8, 10, 12
+resta = mat_sub(b, a)
+print("b-a [0][0]=#{mat_get(resta,0,0)} [0][1]=#{mat_get(resta,0,1)} [1][0]=#{mat_get(resta,1,0)} [1][1]=#{mat_get(resta,1,1)}")
+# 4, 4, 4, 4
+
+print("")
+print("=== mat_mul (2x2 por 2x2) ===")
+# a = [[1,2],[3,4]], b = [[5,6],[7,8]]
+# a*b = [[1*5+2*7, 1*6+2*8], [3*5+4*7, 3*6+4*8]] = [[19,22],[43,50]]
+prod = mat_mul(a, b)
+print("a*b [0][0]=#{mat_get(prod,0,0)} [0][1]=#{mat_get(prod,0,1)} [1][0]=#{mat_get(prod,1,0)} [1][1]=#{mat_get(prod,1,1)}")
+# 19, 22, 43, 50
+
+print("")
+print("=== mat_scale / mat_t ===")
+escalada = mat_scale(a, 10)
+print("a*10 [0][0]=#{mat_get(escalada,0,0)} [1][1]=#{mat_get(escalada,1,1)}")   # 10, 40
+transp = mat_t(a)
+print("transpuesta(a) [0][1]=#{mat_get(transp,0,1)} [1][0]=#{mat_get(transp,1,0)}")   # 3, 2 (intercambiados)
+
+print("")
+print("=== mat_eye / mat_trace ===")
+identidad = mat_eye(3)
+print("eye(3) diagonal: [0][0]=#{mat_get(identidad,0,0)} [1][1]=#{mat_get(identidad,1,1)} [0][1]=#{mat_get(identidad,0,1)}")
+# 1, 1, 0
+print("trace(a) = #{mat_trace(a)}")   # 1 + 4 = 5
+
+print("")
+print("=== mat_eq ===")
+c = mat_new(2, 2, 0)
+mat_set(c, 0, 0, 1); mat_set(c, 0, 1, 2); mat_set(c, 1, 0, 3); mat_set(c, 1, 1, 4)
+print("a == c (mismos valores) ? #{mat_eq(a, c)}")   # true
+print("a == b (distintos)      ? #{mat_eq(a, b)}")   # false
+
+print("")
+print("=== mat_print ===")
+mat_print(a)
+# 1\t2
+# 3\t4
+
+# ── Tests: Números complejos ─────────────────────────────────────────────
+print("")
+print("=== complex / fmt_c ===")
+z1 = complex(3, 4)
+print("z1 = #{fmt_c(z1)}")   # 3 + 4i
+
+z2 = complex(1, -2)
+print("z2 = #{fmt_c(z2)}")   # 1 - 2i
+
+print("")
+print("=== magnitude / phase ===")
+print("magnitude(z1) = #{fmt(magnitude(z1))}")   # 5 (3-4-5 triángulo)
+print("phase(z1)     = #{fmt(phase(z1))}")        # ~0.9273 rad
+
+print("")
+print("=== conj ===")
+conjugado = conj(z1)
+print("conj(z1) = #{fmt_c(conjugado)}")   # 3 - 4i
+
+print("")
+print("=== cpow ===")
+# (1+0i)^2 = 1, i^2 = -1 (i = complex(0,1))
+uno_al_cuadrado = cpow(complex(1, 0), 2)
+print("1^2 = #{fmt_c(uno_al_cuadrado)}")   # 1 + 0i
+
+i_al_cuadrado = cpow(complex(0, 1), 2)
+print("i^2 = #{fmt_c(i_al_cuadrado)}")   # -1 + 0i

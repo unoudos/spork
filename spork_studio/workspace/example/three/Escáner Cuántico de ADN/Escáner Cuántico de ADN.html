@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Escáner Cuántico de ADN</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #f6f8fa; }
+#app { position: fixed; inset: 0; overflow: hidden; }
+canvas { display: block; position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; }</style>
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+
+  // ── Exponer constructores como globales (sin prefijo THREE. en Spork) ──
+  const _expose = [
+    'Mesh','Group','Points','Line','InstancedMesh',
+    'BoxGeometry','SphereGeometry','PlaneGeometry','CylinderGeometry',
+    'ConeGeometry','TorusGeometry','TorusKnotGeometry','RingGeometry',
+    'CircleGeometry','DodecahedronGeometry','IcosahedronGeometry',
+    'OctahedronGeometry','TetrahedronGeometry','CapsuleGeometry',
+    'BufferGeometry','EdgesGeometry','WireframeGeometry',
+    'MeshBasicMaterial','MeshStandardMaterial','MeshPhongMaterial',
+    'MeshLambertMaterial','MeshNormalMaterial','MeshDepthMaterial',
+    'MeshToonMaterial','LineBasicMaterial','PointsMaterial',
+    'AmbientLight','DirectionalLight','PointLight','SpotLight','HemisphereLight',
+    'PerspectiveCamera','OrthographicCamera',
+    'Vector2','Vector3','Vector4','Quaternion','Euler',
+    'Matrix3','Matrix4','Color','Fog','FogExp2',
+    'TextureLoader','CubeTextureLoader','DataTexture','CanvasTexture',
+    'Raycaster','Clock','AnimationMixer','Scene',
+    'PCFSoftShadowMap','ACESFilmicToneMapping',
+    'Object3D','BufferAttribute','Float32BufferAttribute',
+    'MathUtils','DoubleSide','FrontSide','BackSide',
+    'AdditiveBlending','NormalBlending',
+  ];
+  for (const name of _expose) {
+    if (THREE[name] !== undefined) window[name] = THREE[name];
+  }
+
+  // ── Helper para eventos DOM ──────────────────────────────────────────
+  window.on = function(ev, fn) { window.addEventListener(ev, fn); };
+
+  // ── Boot ──────────────────────────────────────────────────────────────
+  window.__initThree = function() {
+    const app = document.getElementById('app') || document.body;
+
+    window.scene    = new THREE.Scene();
+    window.clock    = new THREE.Clock();
+    window.camera   = new THREE.PerspectiveCamera(
+      75,
+      (app.clientWidth || window.innerWidth) / (app.clientHeight || window.innerHeight),
+      0.01, 1000
+    );
+
+    window.renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(app.clientWidth || window.innerWidth, app.clientHeight || window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+    renderer.toneMapping       = THREE.ACESFilmicToneMapping;
+    renderer.outputColorSpace  = 'srgb';
+
+    app.style.overflow = 'hidden';
+    renderer.domElement.style.cssText = 'position:absolute;top:0;left:0;width:100%!important;height:100%!important;display:block;';
+    app.appendChild(renderer.domElement);
+
+    if (typeof window.setup === 'function') window.setup();
+
+    window.addEventListener('resize', function() {
+      const a = document.getElementById('app') || document.body;
+      const w = a.clientWidth  || window.innerWidth;
+      const h = a.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      if (typeof window.onResize === 'function') window.onResize();
+    });
+
+    // Bucle de renderizado (exclusivo o coexistencia con Q5)
+    const hasQ5 = typeof window.Q5 !== 'undefined';
+    if (!hasQ5) {
+      (function animate() {
+        requestAnimationFrame(animate);
+        if (typeof window.draw === 'function') window.draw(clock.getDelta());
+        renderer.render(scene, camera);
+      })();
+    } else {
+      let __threeFrames = 0;
+      const _origDraw = window.draw;
+      window.draw = function() {
+        if (typeof _origDraw === 'function') _origDraw();
+        if (++__threeFrames > 1) renderer.render(scene, camera);
+      };
+    }
+  };
+
+  // ── Math helpers (compatibles con Q5) ─────────────────────────────────
+  window.constrain = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  window.lerp      = (a, b, t)   => a + (b - a) * t;
+  window.dist      = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+  window.map       = (v, a, b, c, d) => c + (v - a) / (b - a) * (d - c);
+  window.noise     = () => Math.random();
+
+  // ── Input de teclado (API compatible con Q5) ──────────────────────────
+  const _keys = new Set();
+  window.addEventListener('keydown', e => _keys.add(e.keyCode));
+  window.addEventListener('keyup',   e => _keys.delete(e.keyCode));
+  window.keyIsDown   = code => _keys.has(code);
+  window.LEFT_ARROW  = 37;
+  window.RIGHT_ARROW = 39;
+  window.UP_ARROW    = 38;
+  window.DOWN_ARROW  = 40;
+
+  // ── Carga de modelos GLTF/GLB ─────────────────────────────────────────
+  const _gltfLoader = new GLTFLoader();
+  window.loadModel = function(path, onLoaded, onProgress, onError) {
+    _gltfLoader.load(
+      path,
+      function(gltf) {
+        const done = onLoaded || window.onModelLoaded;
+        if (typeof done === 'function') done(gltf.scene, gltf);
+      },
+      function(xhr) {
+        const prog = onProgress || window.onModelProgress;
+        if (typeof prog === 'function' && xhr.total) prog(xhr.loaded / xhr.total);
+      },
+      function(err) {
+        const fail = onError || window.onModelError;
+        if (typeof fail === 'function') fail(String(err?.message ?? err));
+        else console.error('[Spork three] loadModel error:', err);
+      }
+    );
+  };
+
+  // ── Carga de entornos HDRI ────────────────────────────────────────────
+  const _rgbeLoader = new RGBELoader();
+  window.loadEnvironment = function(path, useAsBackground, onLoaded, onError) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    _rgbeLoader.load(
+      path,
+      function(hdrTexture) {
+        const envMap = pmrem.fromEquirectangular(hdrTexture).texture;
+        scene.environment = envMap;
+        if (useAsBackground) scene.background = envMap;
+        hdrTexture.dispose();
+        pmrem.dispose();
+        const done = onLoaded || window.onEnvironmentLoaded;
+        if (typeof done === 'function') done(envMap);
+      },
+      undefined,
+      function(err) {
+        const fail = onError || window.onEnvironmentError;
+        if (typeof fail === 'function') fail(String(err?.message ?? err));
+        else console.error('[Spork three] loadEnvironment error:', err);
+      }
+    );
+  };
+
+  // Arrancar tras la carga del DOM
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => window.__initThree());
+  } else {
+    window.__initThree();
+  }
+  </script>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+function setup() {
+  let luz_frontal, luz_trasera, mat_cristal, i, geo_a, atomo_a, geo_b, atomo_b, geo_conector, conector;
+  renderer.setClearColor(16777215);
+  camera.position.set(0, 4, 18);
+  camera.lookAt(0, 0, 0);
+  scene.fog = new Fog(16777215, 10, 25);
+  scene.add(new AmbientLight(15790837, 0.9));
+  luz_frontal = new DirectionalLight(43775, 2.5);
+  luz_frontal.position.set(5, 10, 5);
+  scene.add(luz_frontal);
+  luz_trasera = new DirectionalLight(16711850, 2.0);
+  luz_trasera.position.set(-5, -5, -5);
+  scene.add(luz_trasera);
+  mat_cristal = new MeshStandardMaterial({ color: 16777215, roughness: 0.01, metalness: 0.05 });
+  { const __t1 = Number(NUCLEOTIDOS);
+  for (i = Number(0); i < __t1; i++) {
+    geo_a = new SphereGeometry(0.18, 16, 16);
+    atomo_a = new Mesh(geo_a, mat_cristal);
+    scene.add(atomo_a);
+    atomos.push(atomo_a);
+    geo_b = new BoxGeometry(0.2, 0.2, 0.2);
+    atomo_b = new Mesh(geo_b, mat_cristal);
+    scene.add(atomo_b);
+    atomos.push(atomo_b);
+    geo_conector = new CylinderGeometry(0.04, 0.04, RADIO_HELICE * 2, 4);
+    conector = new Mesh(geo_conector, mat_cristal);
+    scene.add(conector);
+    atomos.push(conector);
+  } }
+}
+
+function draw(delta) {
+  let index, i, atomo_a, atomo_b, conector, progresoY, angulo_base, efecto_centro, anomalia, ang_a, rad_a, posX_a, posZ_a, posY_a, ang_b, rad_b, posX_b, posZ_b, posY_b, escala_puente;
+  t = t + delta * 1.2;
+  index = 0;
+  { const __t2 = Number(NUCLEOTIDOS);
+  for (i = Number(0); i < __t2; i++) {
+    atomo_a = atomos[index];
+    atomo_b = atomos[(index + 1)];
+    conector = atomos[(index + 2)];
+    progresoY = (i - NUCLEOTIDOS / 2) * DISTANCIA_EJE;
+    angulo_base = i * 0.12 + t;
+    efecto_centro = Math.cos(progresoY * 0.3);
+    anomalia = Math.sin(t * 2.0 + i * 0.05) * efecto_centro * 2.5;
+    ang_a = angulo_base;
+    rad_a = RADIO_HELICE + anomalia;
+    posX_a = Math.cos(ang_a) * rad_a;
+    posZ_a = Math.sin(ang_a) * rad_a;
+    posY_a = progresoY + anomalia * 0.3;
+    atomo_a.position.set(posX_a, posY_a, posZ_a);
+    atomo_a.rotation.y = (atomo_a.rotation.y + delta * 2.0);
+    ang_b = angulo_base + Math.PI;
+    rad_b = RADIO_HELICE + anomalia;
+    posX_b = Math.cos(ang_b) * rad_b;
+    posZ_b = Math.sin(ang_b) * rad_b;
+    posY_b = progresoY - anomalia * 0.3;
+    atomo_b.position.set(posX_b, posY_b, posZ_b);
+    atomo_b.rotation.x = (atomo_b.rotation.x + delta * 3.0);
+    conector.position.set((posX_a + posX_b) / 2, (posY_a + posY_b) / 2, (posZ_a + posZ_b) / 2);
+    conector.lookAt(posX_a, posY_a, posZ_a);
+    conector.rotation.x = (conector.rotation.x + Math.PI / 2);
+    escala_puente = 1.0 - efecto_centro * 0.8;
+    if (escala_puente < 0.1) {
+      escala_puente = 0.01;
+    }
+    conector.scale.set(1.0, escala_puente, 1.0);
+    index = index + 3;
+  } }
+  camera.position.x = (Math.cos(t * 0.4) * 14.0);
+  camera.position.z = (Math.sin(t * 0.4) * 14.0);
+  camera.position.y = (Math.sin(t * 0.2) * 6.0);
+  return camera.lookAt(0, 0, 0);
+}
+
+const atomos = [];
+let t = 0.0;
+const NUCLEOTIDOS = 180;
+const DISTANCIA_EJE = 0.08;
+const RADIO_HELICE = 2.5;
+
+</script>
+
+</body>
+</html>

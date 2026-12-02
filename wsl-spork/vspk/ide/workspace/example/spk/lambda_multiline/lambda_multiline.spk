@@ -1,0 +1,58 @@
+#@py
+# 34_lambda_multiline.spk — Lambdas con múltiples statements
+
+# Lambda con varios statements
+process = ->(x) {
+  doubled = x * 2
+  result = doubled + 1
+  return result
+}
+
+print(process(5))
+print(process(10))
+
+# Lambda con condicional
+classify = ->(n) {
+  if n < 0 {
+    return "negativo"
+  }
+  if n == 0 {
+    return "cero"
+  }
+  return "positivo"
+}
+
+print(classify(-5))
+print(classify(0))
+print(classify(3))
+
+# Lambda con bucle
+sum_to = ->(n) {
+  total = 0
+  for i in 1..n {
+    total += i
+  }
+  return total
+}
+
+print(sum_to(5))
+print(sum_to(10))
+
+# map con lambda multilínea
+results = map([1, 2, 3, 4, 5], ->(x) {
+  sq = x * x
+  return sq - 1
+})
+print(results[0])
+print(results[4])
+
+# EXPECT:
+# 11
+# 21
+# negativo
+# cero
+# positivo
+# 15
+# 55
+# 0
+# 24

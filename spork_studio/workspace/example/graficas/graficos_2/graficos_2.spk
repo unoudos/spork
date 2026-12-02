@@ -1,0 +1,19 @@
+# @title "Gráficos con Spork"
+# @color "#6200ee"
+
+import "graphics"
+
+app "Gráficos" {
+  page Inicio "/" {
+    h1("Ventas 2024")
+    chart { type: "line" label: "Ventas" xs: ["Ene","Feb","Mar","Abr","May","Jun"] ys: [120,190,150,220,170,260]title: "Ventas 2024" xlabel: "Mes" ylabel: "€"}
+    
+    chart {
+     type: "pie" 
+     label: "Cuota" 
+     x: ["A","B","C"]
+     ys: [30,50,20] 
+    title: "Cuota de mercado"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+"v":1,
+"hash":"1394#7e08f2c8",
+"entries":[
+{"k":"form","at":4,"ind":"","v":{"title":"Demo Visual Spork","w":400,"h":700,"color":"#6200ee","state":"count = 0\nnombre = \"\"","layout":"flow"}},
+{"k":"ctl","at":18,"ind":"      ","v":{"id":"Heading11","t":"h1","x":0,"y":0,"w":220,"h":40,"p":{"text":"Visual Spork ⚡"}}},
+{"k":"ctl","at":19,"ind":"      ","v":{"id":"Card1","t":"card","x":0,"y":0,"w":200,"h":120,"p":{"bg":"#ffffff","radius":"16","bw":"1","bc":"#e5e5ea"}}},
+{"k":"ctl","at":20,"ind":"        ","v":{"id":"Heading21","t":"h2","x":0,"y":0,"w":200,"h":34,"p":{"text":"Contador","align":"center"},"par":"Card1"}},
+{"k":"ctl","at":21,"ind":"        ","v":{"id":"Bloque1","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"text count","self":"center"},"par":"Card1"}},
+{"k":"ctl","at":24,"ind":"        ","v":{"id":"Row1","t":"row","x":0,"y":0,"w":200,"h":56,"p":{"wrap":"1"},"par":"Card1"}},
+{"k":"ctl","at":25,"ind":"          ","v":{"id":"Bloque2","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"＋","onClick":"count = count + 1","name":"mas","bg":"#00d4f0","radius":"999"},"par":"Row1"}},
+{"k":"ctl","at":26,"ind":"          ","v":{"id":"Bloque3","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"－","onClick":"count = count - 1","name":"menos","bg":"#0030f0"},"par":"Row1"}},
+{"k":"ctl","at":27,"ind":"          ","v":{"id":"Bloque4","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Reset","onClick":"count = 0","name":"reset","bg":"#3da997"},"par":"Row1"}},
+{"k":"ctl","at":30,"ind":"      ","v":{"id":"Card2","t":"card","x":0,"y":0,"w":200,"h":120,"p":{"bg":"#ffffff","radius":"16","bw":"1","bc":"#e5e5ea"}}},
+{"k":"ctl","at":31,"ind":"        ","v":{"id":"Heading22","t":"h2","x":0,"y":0,"w":200,"h":34,"p":{"text":"Saludo","align":"center"},"par":"Card2"}},
+{"k":"ctl","at":32,"ind":"        ","v":{"id":"TextBox1","t":"input","x":0,"y":0,"w":160,"h":40,"p":{"placeholder":"","type":"text","label":"Tu nombre","bind":"nombre","name":"nom","self":"center","bc":"#0cb69a","grow":"0","lalign":"center","bold":"0","align":"center","color":"#000000"},"par":"Card2"}},
+{"k":"ctl","at":35,"ind":"        ","v":{"id":"Bloque5","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"if nombre != \"\" {\n        text saludar(nombre)\n      }","self":"center"},"par":"Card2"}}
+]}

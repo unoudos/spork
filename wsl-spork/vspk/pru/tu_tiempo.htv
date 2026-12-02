@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pronóstico del Tiempo - Málaga</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: system-ui, sans-serif;
+    background: linear-gradient(135deg, #B3E5FC, #81D4FA);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #1a1a2e;
+  }
+  .card {
+    background: rgba(255,255,255,0.6);
+    backdrop-filter: blur(12px);
+    border-radius: 20px;
+    padding: 32px;
+    width: 360px;
+    text-align: center;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+  }
+  h1 { font-size: 13px; color: #5c6bc0; margin-bottom: 4px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; }
+  h2 { font-size: 26px; font-weight: 700; margin-bottom: 4px; }
+  .fecha { font-size: 13px; color: #555; margin-bottom: 20px; }
+  .temp-grande { font-size: 72px; font-weight: 300; line-height: 1; margin: 16px 0 8px; }
+  .temp-grande span { font-size: 32px; vertical-align: top; margin-top: 12px; display: inline-block; }
+  .pronostico { font-size: 16px; color: #444; margin-bottom: 20px; }
+  .max-min { display: flex; justify-content: center; gap: 16px; margin-bottom: 20px; font-size: 14px; }
+  .max-min span { background: rgba(255,255,255,0.5); padding: 4px 12px; border-radius: 20px; }
+  .iconos { display: flex; justify-content: center; gap: 12px; margin-bottom: 20px; }
+  .iconos img { width: 48px; height: 48px; }
+  .datos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dato {
+    background: rgba(255,255,255,0.5);
+    border-radius: 12px;
+    padding: 10px;
+    font-size: 13px;
+  }
+  .dato .label { color: #888; font-size: 11px; margin-bottom: 4px; }
+  .dato .valor { font-weight: 600; font-size: 15px; }
+  .loading { color: #888; font-size: 14px; padding: 20px; }
+  .error { color: #e53935; font-size: 13px; padding: 10px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Visual Spork ⚡</h1>
+  <div id="app"><div class="loading">Cargando datos del tiempo...</div></div>
+</div>
+
+<script>
+async function cargar() {
+  try {
+    // Sin servidor — proxy CORS de vspk
+    const res  = await fetch("spk://proxy/https://xml.tutiempo.net/xml/3589.xml")
+    const text = await res.text()
+    const doc  = new DOMParser().parseFromString(text, "text/xml")
+
+    const get = (parent, tag) => parent?.querySelector(tag)?.textContent?.trim() ?? ""
+    const fix = url => url.replace("http://", "https://")
+
+    const localidad = doc.querySelector("localidad")
+    const dia       = doc.querySelector("dia")
+    const hora      = doc.querySelector("hora")
+
+    const ciudad     = get(localidad, "nombre")
+    const fecha      = get(dia,  "fecha_larga")
+    const temp       = get(hora, "temperatura")
+    const pronostico = get(dia,  "texto")
+    const max_temp   = get(dia,  "temp_maxima")
+    const min_temp   = get(dia,  "temp_minima")
+    const humedad    = get(hora, "humedad")
+    const viento     = get(hora, "viento")
+    const dviento    = get(hora, "dir_viento")
+    const img_dia    = fix(get(dia,  "icono"))
+    const img_hora   = fix(get(hora, "icono"))
+    const img_luna   = fix(get(dia,  "ico_fase_luna"))
+
+    document.getElementById("app").innerHTML = `
+      <h2>${ciudad}</h2>
+      <div class="fecha">${fecha}</div>
+      <div class="temp-grande">${temp}<span>°C</span></div>
+      <div class="pronostico">${pronostico}</div>
+      <div class="max-min">
+        <span>↑ ${max_temp}°C</span>
+        <span>↓ ${min_temp}°C</span>
+      </div>
+      <div class="iconos">
+        ${img_dia  ? `<img src="${img_dia}"  title="Icono día">` : ""}
+        ${img_hora ? `<img src="${img_hora}" title="Icono hora">` : ""}
+        ${img_luna ? `<img src="${img_luna}" title="Fase luna">` : ""}
+      </div>
+      <div class="datos">
+        <div class="dato">
+          <div class="label">💧 Humedad</div>
+          <div class="valor">${humedad}%</div>
+        </div>
+        <div class="dato">
+          <div class="label">💨 Viento</div>
+          <div class="valor">${viento} km/h</div>
+        </div>
+        <div class="dato" style="grid-column: span 2">
+          <div class="label">Dirección</div>
+          <div class="valor">${dviento}</div>
+        </div>
+      </div>
+    `
+  } catch(e) {
+    document.getElementById("app").innerHTML =
+      `<div class="error">Error al cargar: ${e.message}</div>`
+  }
+}
+
+cargar()
+// Actualizar cada 10 minutos
+setInterval(cargar, 10 * 60 * 1000)
+</script>
+</body>
+</html>

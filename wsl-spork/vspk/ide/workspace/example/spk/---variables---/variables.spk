@@ -1,0 +1,12 @@
+#@py
+nombre = "Mundo"
+factor = 42
+
+bun {
+    console.log("Hola " + nombre);      // ✓ accede a nombre
+    const resultado = factor * 2;        // ✓ accede a factor
+}
+
+
+
+print(resultado)          # ✓ accede a respuesta

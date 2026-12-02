@@ -1,0 +1,8 @@
+# Ejecutar todos los tests
+bun run test/run_tests.ts
+
+# Con verificación del formatter
+bun run test/run_tests.ts --fmt
+
+# Filtrar por nombre
+bun run test/run_tests.ts --filter=pipeline

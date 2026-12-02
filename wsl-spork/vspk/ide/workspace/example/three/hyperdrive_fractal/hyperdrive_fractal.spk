@@ -1,0 +1,128 @@
+# @title "Hiperespacio Fractal Infinito"
+# @color "#020205"
+# @fullscreen true
+# @orientation "any"
+import "gui"
+import "three"
+
+anillos = []
+t = 0.0
+
+# Parámetros masivos para exprimir el motor
+TOTAL_ANILLOS = 60
+SEGMENTOS_ANILLO = 24
+RADIO_TUNEL = 5.0
+
+def setup() {
+  # Fondo espacial ultra oscuro
+  renderer.setClearColor(0x020205)
+  
+  # Activamos NIEBLA (Fog) en la escena. ¡Esto es clave profesional!
+  # La niebla oculta los objetos lejanos de forma gradual en el color del fondo.
+  scene.fog = FogExp2(0x020205, 0.035)
+
+  camera.position.set(0, 0, 0)
+  camera.lookAt(0, 0, -10)
+
+  # Iluminación de contraste cuántico (Tres puntos de luz cruzados)
+  luzCentro = AmbientLight(0x050510, 0.2)
+  scene.add(luzCentro)
+
+  luzLaser1 = DirectionalLight(0x00ffff, 4.0) # Cian eléctrico
+  luzLaser1.position.set(0, 5, -5)
+  scene.add(luzLaser1)
+
+  luzLaser2 = DirectionalLight(0xff00ff, 4.0) # Magenta puro
+  luzLaser2.position.set(5, -5, -5)
+  scene.add(luzLaser2)
+
+  # Materiales reflectantes estilo cristal de cuarzo
+  matCristal = MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.1,
+    metalness: 0.9,
+    wireframe: false
+  })
+
+  # Geometría base: una pequeña pirámide/diamante alargado
+  geoDiamante = ConeGeometry(0.15, 0.6, 4)
+
+  # GENERACIÓN DE LA ARQUITECTURA DEL TÚNEL
+  # Creamos un túnel estructurado en anillos a lo largo del eje Z (profundidad)
+  for z in range(TOTAL_ANILLOS) {
+    for i in range(SEGMENTOS_ANILLO) {
+      
+      # Creamos el nodo (Mesh)
+      diamante = Mesh(geoDiamante, matCristal)
+      
+      # Guardamos metadatos en el propio objeto para la física del draw
+      # Calculamos su ángulo base en el círculo del anillo
+      diamante.anguloBase = i * PI * 2 / SEGMENTOS_ANILLO
+      # Su posición inicial en la profundidad Z (cada anillo se aleja más)
+      diamante.profundidadZ = z * -0.8
+      
+      scene.add(diamante)
+      anillos.push(diamante)
+    }
+  }
+}
+
+def draw(delta) {
+  t = t + delta * 2.0  # Velocidad del viaje espacial
+
+  indice = 0
+  for z in range(TOTAL_ANILLOS) {
+    
+    # 1. EFECTO DEFORMACIÓN ORGÁNICA DEL ESPACIO
+    # Calculamos una desviación matemática para que todo el anillo Z se mueva en bloque.
+    # Esto curva el túnel simulando un agujero de gusano ondulante.
+    desvX = sin(t * 0.3 + z * 0.12) * 2.5
+    desvY = cos(t * 0.2 + z * 0.08) * 2.0
+
+    for i in range(SEGMENTOS_ANILLO) {
+      diamante = anillos[indice]
+
+      # 2. EFECTO AVANCE INFINITO (Moverse hacia adelante sin fin)
+      # Modificamos la profundidad restándole el tiempo para dar efecto de avance continuo.
+      currentZ = diamante.profundidadZ + t * 4.0
+      
+      # Bucle infinito del túnel: si un anillo queda detrás de la cámara, 
+      # lo teletransportamos mágicamente al fondo del túnel.
+      distanciaMaxima = TOTAL_ANILLOS * 0.8
+      if currentZ > 2.0 {
+        # Lo mandamos al final del bucle para que nunca se acabe el túnel
+        diamante.profundidadZ = diamante.profundidadZ - distanciaMaxima
+        currentZ = diamante.profundidadZ + t * 4.0
+      }
+
+      # 3. EFECTO PULSACIÓN FRACTAL
+      # El radio del túnel se contrae y se expande rítmicamente según la profundidad
+      pulsacionRadio = RADIO_TUNEL + sin(currentZ * 0.2 - t * 2.0) * 1.2
+
+      # 4. POSICIONAMIENTO TRIGONOMÉTRICO
+      posX = cos(diamante.anguloBase) * pulsacionRadio + desvX
+      posY = sin(diamante.anguloBase) * pulsacionRadio + desvY
+
+      diamante.position.set(posX, posY, currentZ)
+
+      # 5. ROTACIÓN ORIENTADA AL CENTRO DEL TÚNEL
+      # Hacemos que las pirámides apunten dinámicamente hacia el centro del vórtice
+      diamante.rotation.z = diamante.anguloBase + PI / 2
+      diamante.rotation.x = t * 0.5 + z * 0.02
+      diamante.rotation.y = t * 0.3
+
+      # Escala reactiva: los diamantes se estiran cuando el túnel se estrecha
+      escalaFactor = 1.0 + abs(sin(currentZ * 0.1)) * 0.5
+      diamante.scale.set(escalaFactor, escalaFactor, escalaFactor)
+
+      indice = indice + 1
+    }
+  }
+
+  # 6. EFECTO CÁMARA TURBULENTA
+  # La cámara tiembla ligeramente simulando la velocidad y la fuerza G del hiperespacio
+  camera.position.x = sin(t * 0.8) * 0.3
+  camera.position.y = cos(t * 0.6) * 0.3
+  # Hacemos que la cámara mire ligeramente hacia donde se curva el túnel en el fondo
+  camera.lookAt(sin(t * 0.3 + 5.0) * 1.5, cos(t * 0.2 + 5.0) * 1.5, -20)
+}

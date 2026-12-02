@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contador de palabras WASI</title>
+<style>body{margin:0;background:#1e1e2e;color:#cdd6f4;font-family:'Courier New',monospace;padding:16px}
+       #out{white-space:pre-wrap;font-size:14px;line-height:1.5}</style>
+</head>
+<body>
+<pre id="out"></pre>
+<script type="module">
+// File aquí es el File del shim, no el del browser
+import { WASI, File as WasiFile, OpenFile, ConsoleStdout, PreopenDirectory }
+  from 'https://cdn.jsdelivr.net/npm/@bjorn3/browser_wasi_shim@0.3.0/dist/index.js';
+
+(async () => {
+  const out      = document.getElementById('out');
+  const spkuiArgs = window.__spkui_args ?? [];
+  const args     = ["ej1.wasm"];
+  const fileEntries = [];
+
+  // Leer archivos via __spkui.readFile y montarlos en el FS virtual del shim
+  for (let i = 1; i < spkuiArgs.length; i++) {
+    const arg = spkuiArgs[i];
+    try {
+      const text = await __spkui.readFile(arg);
+      if (text != null) {
+        const name = arg.replace(/.*[\/]/, '');
+        const bytes = new TextEncoder().encode(text);
+        fileEntries.push([name, new WasiFile(bytes)]);
+        args.push(name);  // nombre simple — relativo al preopened '.'
+        continue;
+      }
+    } catch {}
+    args.push(arg);
+  }
+
+  const fds = [
+    new OpenFile(new WasiFile(new Uint8Array())),
+    ConsoleStdout.lineBuffered(msg => { out.textContent += msg + '\n'; }),
+    ConsoleStdout.lineBuffered(msg => { out.textContent += msg + '\n'; }),
+    new PreopenDirectory('.', fileEntries),
+  ];
+
+  const wasi = new WASI(args, [], fds);
+  const resp = await fetch("ej1.wasm");
+  const wasm = await WebAssembly.compileStreaming(resp);
+  const inst = await WebAssembly.instantiate(wasm, {
+    wasi_snapshot_preview1: wasi.wasiImport,
+  });
+  wasi.start(inst);
+})();
+</script>
+</body>
+</html>

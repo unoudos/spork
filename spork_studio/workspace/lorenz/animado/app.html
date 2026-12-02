@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>Lorenz</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6750A4;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+<script>window.__spkWasmReady=(function(){if(location.protocol==='file:')return Promise.reject(new Error('abre la página por http, no con doble clic: el navegador bloquea cargar lorenz.wasm desde file://'));return fetch('./assets/lorenz.wasm').then(function(r){if(!r.ok)throw new Error('no se pudo cargar ./assets/lorenz.wasm ('+r.status+')');return r.arrayBuffer();}).then(function(b){return WebAssembly.instantiate(b);}).then(function(r){var ex=r.instance.exports;function put(a){var f=a instanceof Float64Array?a:Float64Array.from(a);var p=ex.__alloc_f64(f.length);new Float64Array(ex.memory.buffer,p,f.length).set(f);return p}window.calcular_xs=function(n,dt){try{ex.calcular_xs(BigInt(n),dt);return new Float64Array(ex.memory.buffer,ex.__calcular_xs_ptr(),ex.__calcular_xs_len()).slice();}finally{if(ex.__free_inputs)ex.__free_inputs();}};window.calcular_zs=function(n,dt){try{ex.calcular_zs(BigInt(n),dt);return new Float64Array(ex.memory.buffer,ex.__calcular_zs_ptr(),ex.__calcular_zs_len()).slice();}finally{if(ex.__free_inputs)ex.__free_inputs();}};window.__spkWasm={mem:ex.memory,exports:ex};});})();</script>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<div class="sz-col"><div class="sz-col"><div class="sz-col"><h1 class="sz-h1">Atractor de Lorenz — 100 000 puntos</h1><p class="sz-p" style="text-align:center">Calculado en WASM, pintado en canvas sin serializar nada.</p><canvas id="lorenz-canvas" width="900" height="600"
+  style="display:block;width:100%;max-width:900px;height:auto;background:#050510;margin:16px 0;border-radius:8px"></canvas><script>window.__spkWasmReady.then(function(){
+
+function dibujar() {
+  const N = 100000, DT = 0.005;
+  const PASO = 600;                       // segmentos dibujados por fotograma
+
+  // El cálculo lo hace WASM, una sola vez
+  const t0 = performance.now();
+  const xs = calcular_xs(N, DT);
+  const zs = calcular_zs(N, DT);
+  console.log('WASM: ' + (performance.now() - t0).toFixed(1) + ' ms para ' + N + ' puntos');
+
+  const canvas = document.getElementById('lorenz-canvas');
+  const ctx    = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < xs.length; i++) {
+    if (xs[i] < minX) minX = xs[i]; if (xs[i] > maxX) maxX = xs[i];
+    if (zs[i] < minZ) minZ = zs[i]; if (zs[i] > maxZ) maxZ = zs[i];
+  }
+  const pad    = 32;
+  const scaleX = (W - pad * 2) / (maxX - minX);
+  const scaleZ = (H - pad * 2) / (maxZ - minZ);
+  const px = i => pad + (xs[i] - minX) * scaleX;
+  const pz = i => pad + (zs[i] - minZ) * scaleZ;
+
+  // ── Grabar: una pasada completa del recorrido → vídeo WebM ──
+  let rec = null, trozos = [], grabando = false, cerrando = false;
+  const btn = document.createElement('button');
+  btn.textContent = 'Grabar vídeo';
+  btn.style.cssText = 'padding:8px 16px;border:0;border-radius:8px;background:#1F7A4D;color:#fff;font-size:15px;cursor:pointer';
+  canvas.insertAdjacentElement('afterend', btn);
+  btn.onclick = async () => {
+    if (grabando || cerrando || typeof MediaRecorder === 'undefined') return;
+    let destino = null;                   // Chrome/Edge: «Guardar como» para elegir carpeta; si no, descarga normal
+    if (window.showSaveFilePicker) {
+      try { destino = await window.showSaveFilePicker({ suggestedName: 'lorenz.webm', types: [{ description: 'Vídeo WebM', accept: { 'video/webm': ['.webm'] } }] }); }
+      catch (e) { return; }               // el usuario canceló
+    }
+    const tipo = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+    rec = new MediaRecorder(canvas.captureStream(60), { mimeType: tipo, videoBitsPerSecond: 12000000 });
+    trozos = [];
+    rec.ondataavailable = e => { if (e.data.size) trozos.push(e.data); };
+    rec.onstop = async () => {
+      const blob = new Blob(trozos, { type: 'video/webm' });
+      if (destino) { const w = await destino.createWritable(); await w.write(blob); await w.close(); }
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'lorenz.webm'; a.click(); }
+      btn.textContent = 'Grabar vídeo'; cerrando = false;
+    };
+    grabando = true; btn.textContent = 'Grabando…';
+    i = 1;                                // empieza desde el principio
+    rec.start();
+  };
+
+  let i = 1;
+  function fotograma() {
+    if (cerrando) { requestAnimationFrame(fotograma); return; }   // último fotograma fijo mientras se cierra el vídeo
+    if (i >= xs.length && grabando) {     // fin de la pasada grabada
+      grabando = false; cerrando = true;
+      setTimeout(() => rec.stop(), 800);
+      requestAnimationFrame(fotograma); return;
+    }
+    if (i >= xs.length) {                 // al terminar, vuelve a empezar
+      i = 1;
+      ctx.fillStyle = '#050510';
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (i === 1) { ctx.fillStyle = '#050510'; ctx.fillRect(0, 0, W, H); }
+    ctx.lineWidth = 0.8;
+    const fin = Math.min(i + PASO, xs.length);
+    for (; i < fin; i++) {
+      const t = i / xs.length;
+      ctx.strokeStyle = `rgba(${Math.round(20 + t*200)},${Math.round(100 + t*155)},255,0.35)`;
+      ctx.beginPath();
+      ctx.moveTo(px(i - 1), pz(i - 1));
+      ctx.lineTo(px(i), pz(i));
+      ctx.stroke();
+    }
+    requestAnimationFrame(fotograma);
+  }
+  requestAnimationFrame(fotograma);
+}
+
+function intentar() {
+  if (typeof calcular_xs === 'function' && typeof __spkWasm !== 'undefined') {
+    dibujar();
+  } else {
+    setTimeout(intentar, 100);
+  }
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', intentar);
+} else { intentar(); }
+          
+});</script></div></div></div>
+
+
+</div></div>
+<script>
+window.__state = {};
+
+
+
+
+
+
+
+window.__spkWasmReady.then(function(){
+
+window.__spkWasmIsReady=true;window.dispatchEvent(new Event('spork-wasm-ready'));
+}).catch(function(e){console.error('wasm:',e);var d=document.createElement('pre');d.style.color='#c00';d.textContent='Error cargando wasm: '+e;document.body.prepend(d);});
+
+
+
+</script>
+</body>
+</html>

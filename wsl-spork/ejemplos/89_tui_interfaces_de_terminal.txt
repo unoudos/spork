@@ -1,0 +1,9 @@
+# Compilar y ejecutar
+spork run mi_herramienta.spk
+
+# Atajos de teclado generados
+# Tab / ↓      → siguiente campo
+# Shift+Tab / ↑ → campo anterior
+# Enter        → activar botón enfocado
+# Ctrl+V       → pegar portapapeles
+# Ctrl+C       → salir

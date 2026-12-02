@@ -1,0 +1,18 @@
+import "js=brain.js"
+
+app "IA" {
+  page Inicio "/" {
+    html { <pre id="out">Entrenando...</pre> }
+
+    js {
+    
+      const net = new brain.NeuralNetwork();
+      net.train([
+        { input: [0, 0], output: [0] },
+        { input: [1, 1], output: [1] }
+      ]);
+      const r = net.run([1, 1]);
+      document.getElementById("out").textContent = "IA resultado: " + r[0];
+    }
+  }
+}

@@ -1,0 +1,8 @@
+#@py
+x = 0
+loop {
+  x = x + 1
+  continue if x % 2 == 0
+  break if x > 10
+  puts(x)
+}

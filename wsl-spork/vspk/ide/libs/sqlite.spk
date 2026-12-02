@@ -1,0 +1,202 @@
+# libs/sqlite.spk — SQLite para Spork (Bun + Deno + Rust)
+# Bun:  bun:sqlite nativo
+# Deno: jsr:@db/sqlite (WebAssembly, sin compilar nada)
+# Rust: rusqlite bundled — Cargo.toml generado por spork_rs.ts al detectar import "sqlite"
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  BUN
+# ══════════════════════════════════════════════════════════════════════════════
+@if target == "bun" {
+bun {
+import { Database } from "bun:sqlite";
+type SqliteConn = { _db: Database; path: string };
+function sqlite_open(path: string): SqliteConn { return { _db: new Database(path, { create: true }), path }; }
+function sqlite_close(c: SqliteConn): void { c._db.close(); }
+function sqlite_exec(c: SqliteConn, sql: string): void { c._db.exec(sql); }
+function sqlite_run(c: SqliteConn, sql: string, params: any[] = []): void { c._db.prepare(sql).run(...params); }
+function sqlite_run1(c: SqliteConn, sql: string): void { c._db.prepare(sql).run(); }
+function sqlite_query(c: SqliteConn, sql: string): any[] { return c._db.prepare(sql).all() as any[]; }
+function sqlite_query_params(c: SqliteConn, sql: string, params: any[] = []): any[] { return c._db.prepare(sql).all(...params) as any[]; }
+function sqlite_get(c: SqliteConn, sql: string): any { return c._db.prepare(sql).get(); }
+function sqlite_get_params(c: SqliteConn, sql: string, params: any[] = []): any { return c._db.prepare(sql).get(...params); }
+function sqlite_last_id(c: SqliteConn): number { return (c._db.query<{id:number},[]>("SELECT last_insert_rowid() as id").get())?.id ?? 0; }
+function sqlite_changes(c: SqliteConn): number { return (c._db.query<{n:number},[]>("SELECT changes() as n").get())?.n ?? 0; }
+}
+}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  RUST  (rusqlite bundled)
+#
+#  El emitter convierte sqlite_open(x) en spork_call(&sqlite_open, vec![x]).
+#  Para que funcione, cada función se expone como SporkValue::Func en una
+#  variable del mismo nombre — así &sqlite_open es &SporkValue::Func(...).
+#
+#  SporkValue::Hash usa HashMap<String, SporkValue> (ver runtime.rs).
+#  spork_hash_from_pairs / spork_to_array son helpers de runtime.rs / prelude_patch.rs.
+# ══════════════════════════════════════════════════════════════════════════════
+@if target == "rust" {
+rust {
+use std::sync::Mutex;
+use std::collections::HashMap;
+use rusqlite::{Connection, params_from_iter, types::Value as RqVal};
+
+// ── Pool global ───────────────────────────────────────────────────────────────
+static __SPK_SQLITE_CONNS: Mutex<Vec<(String, Connection)>> =
+    Mutex::new(Vec::new());
+
+// ── Helpers internos ──────────────────────────────────────────────────────────
+
+fn __spk_rq_to_sv(v: RqVal) -> SporkValue {
+    match v {
+        RqVal::Null       => SporkValue::Nil,
+        RqVal::Integer(i) => SporkValue::Num(i as f64),
+        RqVal::Real(f)    => SporkValue::Num(f),
+        RqVal::Text(s)    => SporkValue::Str(s),
+        RqVal::Blob(b)    => SporkValue::Str(b.iter().map(|x| format!("{:02x}", x)).collect()),
+    }
+}
+
+fn __spk_sv_to_sql(v: &SporkValue) -> Box<dyn rusqlite::ToSql> {
+    match v {
+        SporkValue::Nil     => Box::new(rusqlite::types::Null),
+        SporkValue::Bool(b) => Box::new(*b as i64),
+        SporkValue::Num(n)  =>
+            if n.fract() == 0.0 && *n >= i64::MIN as f64 && *n <= i64::MAX as f64
+                { Box::new(*n as i64) } else { Box::new(*n) },
+        SporkValue::Str(s)  => Box::new(s.clone()),
+        _                   => Box::new(spork_to_str(v)),
+    }
+}
+
+fn __spk_query_rows(conn: &Connection, sql: &str, params: &[SporkValue])
+    -> Result<Vec<SporkValue>, rusqlite::Error>
+{
+    let p: Vec<Box<dyn rusqlite::ToSql>> = params.iter().map(__spk_sv_to_sql).collect();
+    let mut stmt = conn.prepare(sql)?;
+    let cols: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+    let rows = stmt
+        .query_map(params_from_iter(p.iter().map(|x| x.as_ref())), |row| {
+            let mut pairs: Vec<(String, SporkValue)> = Vec::new();
+            for (i, col) in cols.iter().enumerate() {
+                let val: RqVal = row.get(i)?;
+                pairs.push((col.clone(), __spk_rq_to_sv(val)));
+            }
+            Ok(spork_hash_from_pairs(pairs))
+        })?
+        .filter_map(|r| r.ok())
+        .collect();
+    Ok(rows)
+}
+
+fn __sqlite_open_fn(args: Vec<SporkValue>) -> SporkValue {
+    let path = spork_to_str(args.get(0).unwrap_or(&SporkValue::Nil));
+    let conn = Connection::open(&path)
+        .unwrap_or_else(|e| panic!("sqlite_open: {}", e));
+    conn.execute_batch("PRAGMA journal_mode=WAL;").unwrap_or_default();
+    let mut conns = __SPK_SQLITE_CONNS.lock().unwrap();
+    let idx = conns.len();
+    conns.push((path.clone(), conn));
+    // Hash { "handle": idx, "path": path } — db["path"] funciona igual que en Bun
+    spork_hash_from_pairs(vec![
+        ("handle".to_string(), SporkValue::Num(idx as f64)),
+        ("path".to_string(),   SporkValue::Str(path)),
+    ])
+}
+
+fn __sqlite_close_fn(_args: Vec<SporkValue>) -> SporkValue { SporkValue::Nil }
+
+fn __sqlite_exec_fn(args: Vec<SporkValue>) -> SporkValue {
+    let idx = spork_to_num(&spork_index(args.get(0).unwrap_or(&SporkValue::Nil), &SporkValue::Str("handle".to_string()))) as usize;
+    let sql = spork_to_str(args.get(1).unwrap_or(&SporkValue::Nil));
+    let conns = __SPK_SQLITE_CONNS.lock().unwrap();
+    conns[idx].1.execute_batch(&sql).unwrap_or_else(|e| panic!("sqlite_exec: {}", e));
+    SporkValue::Nil
+}
+
+fn __sqlite_run_fn(args: Vec<SporkValue>) -> SporkValue {
+    let idx    = spork_to_num(&spork_index(args.get(0).unwrap_or(&SporkValue::Nil), &SporkValue::Str("handle".to_string()))) as usize;
+    let sql    = spork_to_str(args.get(1).unwrap_or(&SporkValue::Nil));
+    let params = spork_to_array(args.get(2).unwrap_or(&SporkValue::Nil));
+    let ps_ref = params.borrow();
+    let p: Vec<Box<dyn rusqlite::ToSql>> = ps_ref.iter().map(__spk_sv_to_sql).collect();
+    let conns = __SPK_SQLITE_CONNS.lock().unwrap();
+    conns[idx].1.execute(&sql, params_from_iter(p.iter().map(|x| x.as_ref())))
+        .unwrap_or_else(|e| panic!("sqlite_run: {}", e));
+    SporkValue::Nil
+}
+
+fn __sqlite_run1_fn(args: Vec<SporkValue>) -> SporkValue {
+    let mut a = args;
+    a.push(SporkValue::Array(std::rc::Rc::new(std::cell::RefCell::new(vec![]))));
+    __sqlite_run_fn(a)
+}
+
+fn __sqlite_query_fn(args: Vec<SporkValue>) -> SporkValue {
+    let idx = spork_to_num(&spork_index(args.get(0).unwrap_or(&SporkValue::Nil), &SporkValue::Str("handle".to_string()))) as usize;
+    let sql = spork_to_str(args.get(1).unwrap_or(&SporkValue::Nil));
+    let conns = __SPK_SQLITE_CONNS.lock().unwrap();
+    let rows = __spk_query_rows(&conns[idx].1, &sql, &[])
+        .unwrap_or_else(|e| panic!("sqlite_query: {}", e));
+    SporkValue::Array(std::rc::Rc::new(std::cell::RefCell::new(rows)))
+}
+
+fn __sqlite_query_params_fn(args: Vec<SporkValue>) -> SporkValue {
+    let idx    = spork_to_num(&spork_index(args.get(0).unwrap_or(&SporkValue::Nil), &SporkValue::Str("handle".to_string()))) as usize;
+    let sql    = spork_to_str(args.get(1).unwrap_or(&SporkValue::Nil));
+    let params = spork_to_array(args.get(2).unwrap_or(&SporkValue::Nil));
+    let ps_ref = params.borrow();
+    let conns = __SPK_SQLITE_CONNS.lock().unwrap();
+    let rows = __spk_query_rows(&conns[idx].1, &sql, &ps_ref)
+        .unwrap_or_else(|e| panic!("sqlite_query_params: {}", e));
+    SporkValue::Array(std::rc::Rc::new(std::cell::RefCell::new(rows)))
+}
+
+fn __sqlite_get_fn(args: Vec<SporkValue>) -> SporkValue {
+    let idx = spork_to_num(&spork_index(args.get(0).unwrap_or(&SporkValue::Nil), &SporkValue::Str("handle".to_string()))) as usize;
+    let sql = spork_to_str(args.get(1).unwrap_or(&SporkValue::Nil));
+    let conns = __SPK_SQLITE_CONNS.lock().unwrap();
+    __spk_query_rows(&conns[idx].1, &sql, &[])
+        .unwrap_or_else(|e| panic!("sqlite_get: {}", e))
+        .into_iter().next().unwrap_or(SporkValue::Nil)
+}
+
+fn __sqlite_get_params_fn(args: Vec<SporkValue>) -> SporkValue {
+    let idx    = spork_to_num(&spork_index(args.get(0).unwrap_or(&SporkValue::Nil), &SporkValue::Str("handle".to_string()))) as usize;
+    let sql    = spork_to_str(args.get(1).unwrap_or(&SporkValue::Nil));
+    let params = spork_to_array(args.get(2).unwrap_or(&SporkValue::Nil));
+    let ps_ref = params.borrow();
+    let conns = __SPK_SQLITE_CONNS.lock().unwrap();
+    __spk_query_rows(&conns[idx].1, &sql, &ps_ref)
+        .unwrap_or_else(|e| panic!("sqlite_get_params: {}", e))
+        .into_iter().next().unwrap_or(SporkValue::Nil)
+}
+
+fn __sqlite_last_id_fn(args: Vec<SporkValue>) -> SporkValue {
+    let idx = spork_to_num(&spork_index(args.get(0).unwrap_or(&SporkValue::Nil), &SporkValue::Str("handle".to_string()))) as usize;
+    let conns = __SPK_SQLITE_CONNS.lock().unwrap();
+    SporkValue::Num(conns[idx].1.last_insert_rowid() as f64)
+}
+
+fn __sqlite_changes_fn(args: Vec<SporkValue>) -> SporkValue {
+    let idx = spork_to_num(&spork_index(args.get(0).unwrap_or(&SporkValue::Nil), &SporkValue::Str("handle".to_string()))) as usize;
+    let conns = __SPK_SQLITE_CONNS.lock().unwrap();
+    SporkValue::Num(conns[idx].1.changes() as f64)
+}
+
+// ── Variables SporkValue::Func — el emitter llama spork_call(&sqlite_open, ...) ──
+// Cada nombre coincide exactamente con la función Spork que el usuario invoca.
+
+let sqlite_open         = SporkValue::Func(std::rc::Rc::new(std::cell::RefCell::new(__sqlite_open_fn)));
+let sqlite_close        = SporkValue::Func(std::rc::Rc::new(std::cell::RefCell::new(__sqlite_close_fn)));
+let sqlite_exec         = SporkValue::Func(std::rc::Rc::new(std::cell::RefCell::new(__sqlite_exec_fn)));
+let sqlite_run          = SporkValue::Func(std::rc::Rc::new(std::cell::RefCell::new(__sqlite_run_fn)));
+let sqlite_run1         = SporkValue::Func(std::rc::Rc::new(std::cell::RefCell::new(__sqlite_run1_fn)));
+let sqlite_query        = SporkValue::Func(std::rc::Rc::new(std::cell::RefCell::new(__sqlite_query_fn)));
+let sqlite_query_params = SporkValue::Func(std::rc::Rc::new(std::cell::RefCell::new(__sqlite_query_params_fn)));
+let sqlite_get          = SporkValue::Func(std::rc::Rc::new(std::cell::RefCell::new(__sqlite_get_fn)));
+let sqlite_get_params   = SporkValue::Func(std::rc::Rc::new(std::cell::RefCell::new(__sqlite_get_params_fn)));
+let sqlite_last_id      = SporkValue::Func(std::rc::Rc::new(std::cell::RefCell::new(__sqlite_last_id_fn)));
+let sqlite_changes      = SporkValue::Func(std::rc::Rc::new(std::cell::RefCell::new(__sqlite_changes_fn)));
+}
+}

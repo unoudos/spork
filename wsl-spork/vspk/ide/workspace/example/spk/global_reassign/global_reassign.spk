@@ -1,0 +1,34 @@
+#@py
+# 16_global_reassign.spk — Regresión: variable global reasignada a tipo distinto
+
+# number → string
+x = 1
+x = "hola"
+print(x)
+
+# number → bool
+y = 42
+y = true
+print(y)
+
+# number → bigint
+z = 1
+z = bigint(z) * 2
+print(z)
+
+# string → number
+s = "texto"
+s = 99
+print(s)
+
+# null → number
+n = null
+n = 7
+print(n)
+
+# EXPECT:
+# hola
+# true
+# 2
+# 99
+# 7

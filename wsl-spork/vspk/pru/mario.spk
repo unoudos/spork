@@ -1,0 +1,218 @@
+
+# @title "Spork Mario Bros Q5 - Corregido"
+# @fullscreen true
+# @orientation "landscape"
+import "web"
+import "vspk"
+import "q5"
+
+# --- CONFIGURACIÓN DEL PERSONAJE (MARIO) ---
+mario_x = 100.0
+mario_y = 150.0 # Un poco más arriba para que se le vea caer
+mario_w = 25
+mario_h = 35
+mario_vx = 0.0
+mario_vy = 0.0
+mario_velocidad = 4.5
+mario_fuerza_salto = -11.5
+en_suelo = false
+
+# --- FÍSICAS ---
+gravedad = 0.5
+scroll_x = 0.0
+
+# --- ESCENARIO ---
+mapa = [
+  # Suelo principal
+  { x: 0, y: 320, w: 1200, h: 40, tipo: 1 },
+  # Bloques flotantes
+  { x: 200, y: 220, w: 30, h: 30, tipo: 2 },
+  { x: 230, y: 220, w: 30, h: 30, tipo: 1 },
+  { x: 260, y: 220, w: 30, h: 30, tipo: 2 },
+  # Tubería
+  { x: 400, y: 260, w: 50, h: 60, tipo: 3 },
+  # Bloques altos
+  { x: 550, y: 140, w: 90, h: 30, tipo: 1 },
+  # Segunda tubería
+  { x: 750, y: 240, w: 50, h: 80, tipo: 3 }
+]
+
+# --- ENEMIGOS (GOOMBAS) ---
+enemigos = [
+  { x: 480.0, y: 296.0, w: 24, h: 24, vx: -1.5, vivo: true },
+  { x: 850.0, y: 296.0, w: 24, h: 24, vx: -1.5, vivo: true }
+]
+
+puntuacion = 0
+juego_terminado = false
+
+def setup() {
+  # Tamaño fijo para garantizar que todo encaje en cualquier pantalla
+  createCanvas(640, 360)
+  frameRate(60)
+}
+
+def reiniciar_juego() {
+  global mario_x, mario_y, mario_vx, mario_vy, scroll_x, enemigos, puntuacion, juego_terminado
+  mario_x = 100.0
+  mario_y = 150.0
+  mario_vx = 0.0
+  mario_vy = 0.0
+  scroll_x = 0.0
+  puntuacion = 0
+  juego_terminado = false
+  
+  for e in enemigos {
+    e.vivo = true
+    e.vx = -1.5
+    if e.x < 600 { e.x = 480.0 } else { e.x = 850.0 }
+  }
+}
+
+def chocan(x1, y1, w1, h1, x2, y2, w2, h2) {
+  return x1 < x2 + w2 and x1 + w1 > x2 and y1 < y2 + h2 and y1 + h1 > y2
+}
+
+def draw() {
+  global mario_x, mario_y, mario_vx, mario_vy, en_suelo, scroll_x, puntuacion, juego_terminado
+  
+  background(107, 140, 255) # Fondo azul cielo
+  
+  if juego_terminado {
+    fill(255)
+    textSize(32)
+    textAlign(CENTER)
+    text("¡GAME OVER!", width / 2, height / 2)
+    textSize(16)
+    text("Pulsa ENTER para reiniciar", width / 2, height / 2 + 40)
+    if keyIsDown(ENTER) { reiniciar_juego() }
+    return
+  }
+
+  # --- 1. CONTROLES CONTÍNUOS ---
+  mario_vx = 0
+  if keyIsDown(LEFT_ARROW) {
+    mario_vx = -mario_velocidad
+  }
+  if keyIsDown(RIGHT_ARROW) {
+    mario_vx = mario_velocidad
+  }
+  
+  # Salto con Flecha Arriba o Barra Espaciadora (32)
+  if (keyIsDown(UP_ARROW) or keyIsDown(32)) and en_suelo {
+    mario_vy = mario_fuerza_salto
+    en_suelo = false
+  }
+
+  # --- 2. APLICAR GRAVEDAD ---
+  mario_vy += gravedad
+  
+  # --- 3. MOVIMIENTO Y COLISIONES EN X ---
+  mario_x += mario_vx
+  for b in mapa {
+    if chocan(mario_x, mario_y, mario_w, mario_h, b.x, b.y, b.w, b.h) {
+      if mario_vx > 0 { mario_x = b.x - mario_w }
+      if mario_vx < 0 { mario_x = b.x + b.w }
+    }
+  }
+
+  # --- 4. MOVIMIENTO Y COLISIONES EN Y ---
+  mario_y += mario_vy
+  en_suelo = false 
+  
+  for b in mapa {
+    if chocan(mario_x, mario_y, mario_w, mario_h, b.x, b.y, b.w, b.h) {
+      if mario_vy > 0 { # Cayendo sobre superficie
+        mario_y = b.y - mario_h
+        mario_vy = 0
+        en_suelo = true
+      }
+      elif mario_vy < 0 { # Chocando con el techo
+        mario_y = b.y + b.h
+        mario_vy = 0
+      }
+    }
+  }
+
+  # Límites de pantalla
+  if mario_x < 0 { mario_x = 0 }
+  if mario_y > height { juego_terminado = true } # Si cae al vacío muere
+
+  # --- 5. CONTROL DEL DESPLAZAMIENTO (SCROLL) ---
+  scroll_x = mario_x - width / 3
+  if scroll_x < 0 { scroll_x = 0 }
+
+  # --- 6. RENDERIZADO DEL MUNDO (Afectado por la cámara) ---
+  push()
+  translate(-scroll_x, 0)
+
+  # Dibujar bloques del escenario
+  for b in mapa {
+    if b.tipo == 1 {
+      fill(200, 76, 12) # Marrón Ladrillo
+      rect(b.x, b.y, b.w, b.h)
+    }
+    elif b.tipo == 2 {
+      fill(252, 152, 56) # Bloque "?"
+      rect(b.x, b.y, b.w, b.h, 4)
+      fill(255)
+      textSize(14)
+      textAlign(CENTER, CENTER)
+      text("?", b.x + b.w/2, b.y + b.h/2)
+    }
+    elif b.tipo == 3 {
+      fill(0, 168, 0) # Tubería Verde
+      rect(b.x, b.y, b.w, b.h)
+    }
+  }
+
+  # Dibujar y procesar enemigos
+  for e in enemigos {
+    if e.vivo {
+      e.x += e.vx
+      for b in mapa {
+        if b.tipo == 3 and chocan(e.x, e.y, e.w, e.h, b.x, b.y, b.w, b.h) {
+          e.vx *= -1
+          e.x += e.vx
+        }
+      }
+
+      fill(164, 40, 0) # Goomba Marrón
+      rect(e.x, e.y, e.w, e.h, 4)
+
+      # Colisión con Mario
+      if chocan(mario_x, mario_y, mario_w, mario_h, e.x, e.y, e.w, e.h) {
+        if mario_vy > 0.5 and mario_y + mario_h - mario_vy <= e.y + 8 {
+          e.vivo = false
+          mario_vy = -7 # Rebote
+          puntuacion += 100
+        } else {
+          juego_terminado = true
+        }
+      }
+    }
+  }
+
+  # --- ¡DIBUJO DE MARIO REFORZADO! ---
+  # Ahora es un rectángulo rojo brillante muy fácil de ver en el cielo azul
+  fill(255, 0, 0)
+  rect(mario_x, mario_y, mario_w, mario_h, 4)
+  
+  # Pequeño detalle visual de los ojos para saber hacia dónde mira
+  fill(255)
+  rect(mario_x + 6, mario_y + 6, 4, 6)
+  rect(mario_x + 14, mario_y + 6, 4, 6)
+
+  pop() # Fin del movimiento de cámara
+
+  # --- 7. HUD ESTÁTICO ---
+  fill(255)
+  textSize(16)
+  textAlign(LEFT)
+  text("MARIO: " + str(puntuacion), 20, 30)
+}
+
+def windowResized() {
+  # Mantenemos el lienzo estático para evitar que los cambios de pantalla rompan el juego
+  # Si quieres que escale visualmente usa los modos de Spork en la app, pero el lienzo interno es fijo.
+}

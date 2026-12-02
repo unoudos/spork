@@ -1,0 +1,232 @@
+import "gui"
+# @title "Test Kotlin"
+# @color "#3f51b5"
+
+# ── Plugin 1: simple, sin lógica real — solo confirma que el circuito
+# entero funciona (Kotlin compila, Gradle lo activa, MainActivity lo
+# registra, el JS le llega).
+kotlin {
+  // @plugin Ping
+
+  @PluginMethod
+  fun ping(call: PluginCall) {
+    val ret = JSObject()
+    ret.put("message", "pong")
+    ret.put("timestamp", System.currentTimeMillis())
+    call.resolve(ret)
+  }
+}
+
+# ── Plugin 2: recibe datos del JS, hace un cálculo de verdad en Kotlin, y
+# devuelve el resultado — confirma que el paso de argumentos call.getX()
+# y la devolución con JSObject funcionan en los dos sentidos.
+kotlin {
+  // @plugin Calc
+
+  @PluginMethod
+  fun calculate(call: PluginCall) {
+    val a = call.getDouble("a", 0.0)!!
+    val b = call.getDouble("b", 0.0)!!
+    val ret = JSObject()
+    ret.put("sum", a + b)
+    ret.put("product", a * b)
+    ret.put("sqrtA", Math.sqrt(a))
+    call.resolve(ret)
+  }
+}
+
+app "TestKotlin" {
+  page Home "/" {
+html {
+<div id="app-shell">
+  <h1>Prueba de plugins Kotlin</h1>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="card-icon">🏓</span>
+      <div>
+        <h2>Ping</h2>
+        <p class="hint">Confirma que el plugin compiló, se registró y responde.</p>
+      </div>
+    </div>
+    <button id="pingBtn">Enviar ping</button>
+
+    <div id="pingIdle" class="state">Sin llamar todavía.</div>
+    <div id="pingLoading" class="state loading" style="display:none">
+      <span class="spinner"></span> Llamando al plugin nativo...
+    </div>
+    <div id="pingResult" class="result" style="display:none">
+      <div class="result-row">
+        <span class="result-label">Respuesta</span>
+        <span class="result-value ok" id="pingMessage">—</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">Hora del dispositivo</span>
+        <span class="result-value" id="pingTime">—</span>
+      </div>
+    </div>
+    <div id="pingError" class="state error" style="display:none"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="card-icon">🧮</span>
+      <div>
+        <h2>Cálculo</h2>
+        <p class="hint">La suma, el producto y la raíz se calculan en Kotlin, no en JS.</p>
+      </div>
+    </div>
+
+    <div class="inputs">
+      <label>a <input id="numA" type="number" value="4" /></label>
+      <label>b <input id="numB" type="number" value="7" /></label>
+    </div>
+    <button id="calcBtn">Calcular</button>
+
+    <div id="calcIdle" class="state">Sin calcular todavía.</div>
+    <div id="calcLoading" class="state loading" style="display:none">
+      <span class="spinner"></span> Calculando en el plugin nativo...
+    </div>
+    <div id="calcResult" class="result-grid" style="display:none">
+      <div class="stat">
+        <span>a + b</span>
+        <strong id="calcSum">—</strong>
+      </div>
+      <div class="stat">
+        <span>a × b</span>
+        <strong id="calcProduct">—</strong>
+      </div>
+      <div class="stat">
+        <span>√a</span>
+        <strong id="calcSqrt">—</strong>
+      </div>
+    </div>
+    <div id="calcError" class="state error" style="display:none"></div>
+  </div>
+</div>
+}
+
+js {
+(async () => {
+  style = document.createElement("style")
+  style.textContent = `
+    #app-shell {
+      max-width: 440px; margin: 0 auto; padding: 28px 18px 40px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: linear-gradient(180deg, #f3f2ff 0%, #ffffff 220px);
+      min-height: 100%;
+    }
+    h1 { font-size: 1.4rem; margin: 0 0 20px; color: #1f1147; }
+    .card {
+      background: #fff; border-radius: 16px; padding: 18px;
+      margin-bottom: 18px; box-shadow: 0 6px 20px rgba(63,81,181,0.10);
+      border: 1px solid #ece9ff;
+    }
+    .card-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
+    .card-icon { font-size: 1.6rem; line-height: 1; }
+    .card h2 { margin: 0 0 4px; font-size: 1.05rem; color: #2b1a63; }
+    .hint { margin: 0; color: #7a7590; font-size: 0.82rem; line-height: 1.4; }
+    .inputs { display: flex; gap: 14px; margin-bottom: 10px; }
+    .inputs label { font-size: 0.8rem; color: #5a5470; display: flex; flex-direction: column; gap: 4px; }
+    input {
+      width: 72px; padding: 8px; border: 1px solid #d9d5f0; border-radius: 8px;
+      font-size: 0.95rem;
+    }
+    button {
+      padding: 10px 18px; border: 0; border-radius: 10px;
+      background: #3f51b5; color: #fff; font-weight: 700; font-size: 0.9rem;
+      cursor: pointer; transition: transform .08s ease, background .15s ease;
+    }
+    button:active { transform: scale(0.97); background: #32409a; }
+
+    .state { margin-top: 12px; font-size: 0.85rem; color: #9a95ab; }
+    .state.loading { display: flex; align-items: center; gap: 8px; color: #5a5470; }
+    .state.error { color: #c0392b; background: #fdecea; padding: 10px 12px; border-radius: 8px; }
+
+    .spinner {
+      width: 14px; height: 14px; border-radius: 50%;
+      border: 2px solid #d9d5f0; border-top-color: #3f51b5;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .result, .result-grid { margin-top: 14px; animation: fadeIn .25s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .result-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid #f0eefb;
+    }
+    .result-row:last-child { border-bottom: none; }
+    .result-label { color: #7a7590; font-size: 0.82rem; }
+    .result-value { font-weight: 700; color: #2b1a63; }
+    .result-value.ok { color: #1a9e6d; }
+
+    .result-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .stat {
+      background: #f7f6ff; border-radius: 12px; padding: 12px 8px;
+      display: flex; flex-direction: column; gap: 4px; text-align: center;
+    }
+    .stat span { color: #8a84a3; font-size: 0.72rem; }
+    .stat strong { color: #2b1a63; font-size: 1.15rem; }
+  `
+  document.head.appendChild(style)
+
+  ping_btn     = document.getElementById("pingBtn")
+  ping_idle    = document.getElementById("pingIdle")
+  ping_loading = document.getElementById("pingLoading")
+  ping_result  = document.getElementById("pingResult")
+  ping_error   = document.getElementById("pingError")
+  ping_message = document.getElementById("pingMessage")
+  ping_time    = document.getElementById("pingTime")
+
+  calc_btn     = document.getElementById("calcBtn")
+  calc_idle    = document.getElementById("calcIdle")
+  calc_loading = document.getElementById("calcLoading")
+  calc_result  = document.getElementById("calcResult")
+  calc_error   = document.getElementById("calcError")
+  calc_sum     = document.getElementById("calcSum")
+  calc_product = document.getElementById("calcProduct")
+  calc_sqrt    = document.getElementById("calcSqrt")
+  num_a        = document.getElementById("numA")
+  num_b        = document.getElementById("numB")
+
+  show_state = (idleEl, loadingEl, resultEl, errorEl, which) => {
+    idleEl.style.display    = which === "idle"    ? "block" : "none"
+    loadingEl.style.display = which === "loading" ? "flex"  : "none"
+    resultEl.style.display  = which === "result"  ? (resultEl === calc_result ? "grid" : "block") : "none"
+    errorEl.style.display   = which === "error"   ? "block" : "none"
+  }
+
+  ping_btn.addEventListener("click", async () => {
+    show_state(ping_idle, ping_loading, ping_result, ping_error, "loading")
+    try {
+      resp = await Capacitor.Plugins.Ping.ping()
+      ping_message.textContent = resp.message === "pong" ? "Pong ✓" : String(resp.message)
+      ping_time.textContent = new Date(Number(resp.timestamp)).toLocaleTimeString()
+      show_state(ping_idle, ping_loading, ping_result, ping_error, "result")
+    } catch (e) {
+      ping_error.textContent = `Error: ${e?.message || e}`
+      show_state(ping_idle, ping_loading, ping_result, ping_error, "error")
+    }
+  })
+
+  calc_btn.addEventListener("click", async () => {
+    show_state(calc_idle, calc_loading, calc_result, calc_error, "loading")
+    try {
+      a = parseFloat(num_a.value)
+      b = parseFloat(num_b.value)
+      resp = await Capacitor.Plugins.Calc.calculate({ a: a, b: b })
+      calc_sum.textContent     = Number(resp.sum).toLocaleString()
+      calc_product.textContent = Number(resp.product).toLocaleString()
+      calc_sqrt.textContent    = Number(resp.sqrtA).toFixed(3)
+      show_state(calc_idle, calc_loading, calc_result, calc_error, "result")
+    } catch (e) {
+      calc_error.textContent = `Error: ${e?.message || e}`
+      show_state(calc_idle, calc_loading, calc_result, calc_error, "error")
+    }
+  })
+})()
+}
+}
+}

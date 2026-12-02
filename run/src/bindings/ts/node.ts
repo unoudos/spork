@@ -14,9 +14,7 @@ const fnRun = lib.func("int spkui_run_html(const char *html, const char *title, 
 
 let keep: any = null;   // el callback registrado tiene que seguir vivo
 
-const fnOpen = lib.func("int spkui_open(const char *path, unsigned int flags)");
 const backend: Backend = {
-  open: (path: string, flags = 0) => fnOpen(path, flags),
   version: () => fnVersion(),
   onMessage(fn) {
     if (keep) koffi.unregister(keep);

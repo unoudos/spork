@@ -1,0 +1,11 @@
+#@py
+@memo
+def fib(n: i128) -> i128 {
+    if n < 3 {
+        return (1)
+    } else {
+        return (fib(n-1) + fib(n-2))
+    }
+}
+
+print(fib(64))

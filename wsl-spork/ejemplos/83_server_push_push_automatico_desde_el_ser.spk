@@ -1,0 +1,34 @@
+app "Crypto Dashboard" {
+  page Home "/" {
+    state {
+      btc    = "cargando..."
+      eth    = "cargando..."
+      ultima = ""
+    }
+
+    # Carga inicial al arrancar
+    load_server {
+      data   = http_get("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=usd")
+      parsed = from_json(data)
+      btc    = "$ #{parsed["bitcoin"]["usd"]}"
+      eth    = "$ #{parsed["ethereum"]["usd"]}"
+      ultima = "Carga inicial"
+    }
+
+    # Push automático cada 15 segundos — sin que el usuario haga nada
+    server_push every 15s {
+      data   = http_get("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=usd")
+      parsed = from_json(data)
+      btc    = "$ #{parsed["bitcoin"]["usd"]}"
+      eth    = "$ #{parsed["ethereum"]["usd"]}"
+      ultima = "Auto-actualizado"
+    }
+
+    h2 "Precios en tiempo real"
+    row {
+      card { h3 "₿ Bitcoin"   p(btc) }
+      card { h3 "Ξ Ethereum"  p(eth) }
+    }
+    p("Última actualización: #{ultima}")
+  }
+}

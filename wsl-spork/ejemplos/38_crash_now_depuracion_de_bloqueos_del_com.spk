@@ -1,0 +1,19 @@
+# Ejemplo: import circular graphics.spk → vspk → graphics (bucle infinito)
+# ❌ graphics.spk tiene `import "vspk"` y vspk.spk tiene `import "graphics"`
+#    → el compilador se cuelga resolviendo dependencias
+
+# ✅ Quitar el import redundante del archivo raíz
+# Los tags chart{}, img{}, video{}, audio{} son nativos de Spork
+# y NO necesitan ningún import para funcionar:
+
+app "Demo" {
+  page Inicio "/" {
+    # ✅ Funciona sin import "graphics"
+    chart {
+      type: "bar"
+      label: "Ventas"
+      xs: ["Ene","Feb","Mar"]
+      ys: [100, 200, 150]
+    }
+  }
+}

@@ -1,0 +1,109 @@
+# @title "App Multi-Página"
+# @color "#2e0f75"
+
+import "gui"
+
+def suma(cuenta) {
+  return cuenta + 1
+}
+
+def resetear() {
+  return 0
+}
+
+def saludar(nombre) {
+  return "¡Hola, " + nombre + "!"
+}
+
+app "Mi App Interactiva" {
+
+  page Inicio "/" {
+    state {
+      cuenta = 0
+      mensaje = "Haz clic en los botones para probar"
+    }
+
+    h1 "🕹️ Inicio"
+
+    card {
+      text "Valor actual: #{cuenta}"
+      text mensaje
+    }
+
+    row {
+      button {
+        text: "Sumar 1"
+        onClick: { cuenta = suma(cuenta); mensaje = "Aumentando..." }
+      }
+      button {
+        text: "Resetear"
+        onClick: { cuenta = resetear(); mensaje = "¡Contador reseteado!" }
+      }
+      button "Ir a Perfil" {
+        bgColor: "#6200ee"
+        onClick: { __sporkGo("/perfil") }
+      }
+    }
+  }
+
+  page Perfil "/perfil" {
+    state {
+      nombre = ""
+      saludo = "Escribe tu nombre arriba"
+    }
+
+    h1 "👤 Perfil"
+
+    card {
+      text saludo
+      input {
+        placeholder: "Tu nombre"
+        bind: nombre
+      }
+      button {
+        text: "Saludar"
+        onClick: { saludo = saludar(nombre) }
+      }
+    }
+
+    row {
+      button "← Volver al Inicio" {
+        onClick: { __sporkGo("/") }
+      }
+      button "Ver Ajustes →" {
+        bgColor: "#006633"
+        onClick: { __sporkGo("/ajustes") }
+      }
+    }
+  }
+
+  page Ajustes "/ajustes" {
+    state {
+      modo = "claro"
+      notifs = true
+    }
+
+    h1 "⚙️ Ajustes"
+
+    card {
+      text "Modo actual: #{modo}"
+      row {
+        button { text: "🌞 Claro"; onClick: { modo = "claro" } }
+        button { text: "🌙 Oscuro"; onClick: { modo = "oscuro" } }
+      }
+    }
+
+    card {
+      text "Notificaciones: #{notifs}"
+      button {
+        text: "Activar / Desactivar"
+        onClick: { notifs = !notifs }
+      }
+    }
+
+    button "← Volver al Perfil" {
+      onClick: { __sporkGo("/perfil") }
+    }
+  }
+
+}

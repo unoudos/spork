@@ -1,0 +1,82 @@
+#@py
+# Test del grupo B: filesystem adicional (f_copy, f_move, f_rename, f_delete,
+# f_append, deltree, dir_exists_q, dir_move_q, file_exists_q, dir_list,
+# dir_list_files) y path utils (path_join, path_dir, path_base, path_ext,
+# path_stem, path_abs, path_relative, cd, script_dir).
+#
+# Todo el test trabaja dentro de una carpeta temporal propia
+# (spork_test_tmp/) que crea al inicio y borra al final con deltree,
+# para no dejar rastros ni depender del directorio donde se ejecute.
+
+base = "spork_test_tmp"
+mkdir(base)
+
+# ── Path utils (no toca disco, seguro probarlo primero) ──────────────────
+print("=== Path utils ===")
+ruta = path_join(base, "sub/archivo.txt")
+print("path_join         = #{ruta}")
+print("path_dir(ruta)    = #{path_dir(ruta)}")
+print("path_base(ruta)   = #{path_base(ruta)}")
+print("path_ext(ruta)    = #{path_ext(ruta)}")
+print("path_stem(ruta)   = #{path_stem(ruta)}")
+
+# ── Filesystem: archivos ──────────────────────────────────────────────────
+print("")
+print("=== Archivos ===")
+f1 = path_join(base, "uno.txt")
+f2 = path_join(base, "dos.txt")
+
+f_write(f1, "contenido inicial")
+print("file_exists_q(f1) tras crear ? #{file_exists_q(f1)}")   # true
+
+f_copy(f1, f2)
+print("file_exists_q(f2) tras copiar ? #{file_exists_q(f2)}")   # true
+print("f_read(f2) = #{f_read(f2)}")   # contenido inicial
+
+f_append(f2, " + extra")
+print("f_read(f2) tras append = #{f_read(f2)}")   # contenido inicial + extra
+
+f_rename(f2, "tres.txt")
+f3 = path_join(base, "tres.txt")
+print("file_exists_q(f3) tras rename ? #{file_exists_q(f3)}")   # true
+print("file_exists_q(f2) tras rename ? #{file_exists_q(f2)}")   # false (ya no existe con el nombre viejo)
+
+destino = path_join(base, "movido.txt")
+f_move(f3, destino)
+print("file_exists_q(destino) tras move ? #{file_exists_q(destino)}")   # true
+
+f_delete(destino)
+print("file_exists_q(destino) tras delete ? #{file_exists_q(destino)}")   # false
+
+# ── Filesystem: directorios ───────────────────────────────────────────────
+print("")
+print("=== Directorios ===")
+subdir = path_join(base, "carpeta_a")
+mkdir(subdir)
+print("dir_exists_q(subdir) ? #{dir_exists_q(subdir)}")   # true
+
+otro = path_join(base, "carpeta_b")
+dir_move_q(subdir, otro)
+print("dir_exists_q(otro) tras dir_move_q ? #{dir_exists_q(otro)}")   # true
+print("dir_exists_q(subdir) tras dir_move_q ? #{dir_exists_q(subdir)}")   # false
+
+f_write(path_join(base, "x.txt"), "x")
+f_write(path_join(base, "y.txt"), "y")
+print("dir_list(base) (carpetas)   = #{dir_list(base)}")        # [carpeta_b]
+print("dir_list_files(base) (archivos) = #{sorted(dir_list_files(base))}")   # [x.txt, y.txt]
+
+# ── cd / script_dir ────────────────────────────────────────────────────────
+print("")
+print("=== cd / script_dir ===")
+print("script_dir() = #{script_dir()}")
+original = pwd()
+cd(base)
+print("pwd() tras cd(base) cambió ? #{pwd() != original}")   # true
+cd(original)
+print("pwd() tras volver = #{pwd() == original}")   # true
+
+# ── Limpieza: deltree borra TODO lo creado por este test ─────────────────
+print("")
+print("=== Limpieza ===")
+deltree(base)
+print("dir_exists_q(base) tras deltree ? #{dir_exists_q(base)}")   # false

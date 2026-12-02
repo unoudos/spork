@@ -1,0 +1,6 @@
+# @title "fiibo"
+import web
+import "wasm=fiiboc"
+
+print(fibonacci(45))
+print(suma(3, 4))

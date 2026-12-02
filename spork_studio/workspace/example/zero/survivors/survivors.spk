@@ -1,0 +1,231 @@
+# @title "SporkZero WebGL: Crimson Survivors"
+@mode "webgl"
+
+
+WIDTH = 800
+HEIGHT = 600
+TITLE = "Crimson Survivors - WebGL"
+BG = (24, 28, 24) # Suelo de mazmorra oscuro
+
+# Estado del Jugador (Héroe)
+# Tu API inicializa el Actor pasándole un mapa de propiedades
+jugador = Actor { 
+  x: 400.0, y: 300.0, w: 32, h: 48, 
+  color: "#00ffcc", angle: 0.0, flip_x: false 
+}
+jugador_velocidad = 200.0
+vidas = 100
+puntuacion = 0
+nivel = 1
+
+# Listas dinámicas que el runtime procesará
+enemigos = []
+proyectiles = []
+
+# Configuración de Spawns utilizando tu sistema SZClockWebGL
+# Tu runtime expone clock.schedule_interval de forma nativa
+def spawn_enemigo() {
+  if vidas <= 0 { return }
+  
+  # Spawnear en los bordes de la pantalla respecto a la posición del jugador
+  angulo_spawn = random(0.0, 6.28)
+  distancia_spawn = 450.0
+  
+  ex = jugador.x + cos(angulo_spawn) * distancia_spawn
+  ey = jugador.y + sin(angulo_spawn) * distancia_spawn
+  
+  # Variar tipos de enemigos según el nivel del juego
+  tipo = random(1, 4)
+  color_e = "#ff3333"
+  v_e = 90.0 + (nivel * 10.0)
+  vida_e = 1 + (nivel / 2)
+  
+  if tipo == 3 {
+    color_e = "#ffaa00" # Enemigo rápido
+    v_e *= 1.4
+  }
+
+  enemigos.add(Actor { 
+    x: ex, y: ey, w: 24, h: 24, 
+    color: color_e, vx: v_e, vy: vida_e 
+  })
+}
+
+def disparo_automatico() {
+  if vidas <= 0 { return }
+  
+  # Buscar al enemigo más cercano si hay alguno en el mapa
+  if enemigos.length() > 0 {
+    objetivo = enemigos[0]
+    dist_min = 999999.0
+    
+    for e in enemigos {
+      dx = e.x - jugador.x
+      dy = e.y - jugador.y
+      d = dx*dx + dy*dy
+      if d < dist_min {
+        dist_min = d
+        objetivo = e
+      }
+    }
+    
+    # Calcular ángulo exacto de disparo hacia el objetivo
+    ang = atan2(objetivo.y - jugador.y, objetivo.x - jugador.x)
+    
+    # Generar proyectil mágico aprovechando las propiedades del Actor
+    proyectiles.add(Actor {
+      x: jugador.x + 12, y: jugador.y + 16, w: 8, h: 8,
+      color: "#ffff00", angle: ang, vx: cos(ang) * 400.0, vy: sin(ang) * 400.0
+    })
+  }
+}
+
+# Inicialización de bucles de tiempo con tu API Clock
+# clock.schedule_interval ejecuta la función de manera recurrente
+clock.schedule_interval(spawn_enemigo, 0.8)
+clock.schedule_interval(disparo_automatico, 0.4)
+
+def update(dt) {
+  if vidas <= 0 {
+    if keyboard.enter { 
+      # Reinicio manual re-ubicando al actor
+      jugador.move_to(400.0, 300.0)
+      enemigos = []
+      proyectiles = []
+      vidas = 100
+      puntuacion = 0
+      nivel = 1
+    }
+    return
+  }
+
+  # 1. Movimiento del Jugador y control de orientación (flip_x)
+  mov_x = 0.0
+  mov_y = 0.0
+  
+  if keyboard.left  { mov_x -= 1.0; jugador.flip_x = true }
+  if keyboard.right { mov_x += 1.0; jugador.flip_x = false }
+  if keyboard.up    { mov_y -= 1.0 }
+  if keyboard.down  { mov_y += 1.0 }
+
+  if mov_x != 0.0 or mov_y != 0.0 {
+    # Normalizar movimiento simple
+    mag = sqrt(mov_x*mov_x + mov_y*mov_y)
+    jugador.x += (mov_x / mag) * jugador_velocidad * dt
+    jugador.y += (mov_y / mag) * jugador_velocidad * dt
+  }
+
+  # 2. Actualizar Proyectiles en base a su velocidad
+  for p in proyectiles {
+    p.x += p.vx * dt
+    p.y += p.vy * dt
+  }
+
+  # 3. Mover enemigos persiguiendo al jugador usando tu método move_toward
+  for e in enemigos {
+    # Tu API de Actor expone el método move_toward de manera nativa
+    e.move_toward(jugador.x, jugador.y, e.vx * dt)
+
+    # Colisión directa contra el jugador (AABB interna)
+    # Si chocan, el jugador recibe daño
+    if e.x < jugador.x + jugador.w and e.x + e.w > jugador.x and e.y < jugador.y + jugador.h and e.y + e.h > jugador.y {
+      vidas -= 1
+      if vidas <= 0 { vidas = 0 }
+    }
+  }
+
+  # 4. Resolver Colisiones entre Balas y Enemigos (Filtro por impacto)
+  # Como tu API WebGL no usa un set global, limpiamos las entidades filtrándolas
+  proyectiles_activos = []
+  for p in proyectiles {
+    impactado = false
+    
+    for e in enemigos {
+      if not impactado and p.x < e.x + e.w and p.x + p.w > e.x and p.y < e.y + e.h and p.y + p.h > e.y {
+        impactado = true
+        e.vy -= 1.0 # Restar vida al enemigo (almacenada temporalmente en vy)
+        
+        if e.vy <= 0.0 {
+          e.x = -9999.0 # Forzar desaparición fuera del plano
+          puntuacion += 10
+          
+          # Escalar dificultad cada 100 puntos
+          if puntuacion % 100 == 0 {
+            nivel += 1
+          }
+        }
+      }
+    }
+    
+    # Conservar el proyectil si no ha chocado y sigue cerca del jugador
+    dx = p.x - jugador.x
+    dy = p.y - jugador.y
+    if not impactado and (dx*dx + dy*dy) < 360000.0 {
+      proyectiles_activos.add(p)
+    }
+  }
+  proyectiles = proyectiles_activos
+
+  # Filtrar y eliminar los enemigos caídos en combate
+  enemigos_vivos = []
+  for e in enemigos {
+    if e.x > -5000.0 {
+      enemigos_vivos.add(e)
+    }
+  }
+  enemigos = enemigos_vivos
+}
+
+def draw() {
+  if vidas <= 0 {
+    text("HAS CAÍDO EN LA MAZMORRA", x: WIDTH / 2, y: HEIGHT / 2 - 20, size: 32, color: "#ff3333", align: "center")
+    text("Puntuación final: " + puntuacion + " | Nivel alcanzado: " + nivel, x: WIDTH / 2, y: HEIGHT / 2 + 25, size: 18, color: "#fff", align: "center")
+    text("Presiona ENTER para revivir", x: WIDTH / 2, y: HEIGHT / 2 + 70, size: 14, color: "#888", align: "center")
+    return
+  }
+
+  # --- SISTEMA DE CÁMARA INMERSIBA WEBGL ---
+  # Aprovecha tu método camera(dx, dy, fn) para fijar el scroll centrado en el héroe
+  scroll_x = (WIDTH / 2) - jugador.x - 16
+  scroll_y = (HEIGHT / 2) - jugador.y - 24
+
+  camera(scroll_x, scroll_y) {
+    # Rejilla del suelo para dar sensación real de movimiento/scroll infinito
+    start_x = int(jugador.x - 500) / 40 * 40
+    start_y = int(jugador.y - 400) / 40 * 40
+    
+    y_floor = start_y
+    while y_floor < start_y + 800 {
+      x_floor = start_x
+      while x_floor < start_x + 1000 {
+        fill_rect(x_floor, y_floor, 38, 38, color: "#1f221f")
+        x_floor += 40
+      }
+      y_floor += 40
+    }
+
+    # Pintar los enemigos utilizando la llamada directa de su método .draw() de q5
+    for e in enemigos {
+      e.draw()
+    }
+
+    # Pintar las ráfagas de proyectiles mágicos en rotación angular
+    for p in proyectiles {
+      p.draw()
+    }
+
+    # Renderizar al héroe en el centro del mundo
+    jugador.draw()
+  }
+
+  # --- INTERFAZ GRÁFICA DE USUARIO FIJA (HUD) ---
+  # Barra de vida fluida en pantalla
+  fill_rect(20, 20, 200, 16, color: "#441111")
+  fill_rect(20, 20, vidas * 2, 16, color: "#ff2244")
+  
+  text("HP: " + vidas + "%", x: 25, y: 21, size: 12, color: "#fff")
+  text("CRIMSON SURVIVORS (WebGL)", x: 240, y: 18, size: 14, color: "#00ffcc")
+  
+  text("NIVEL: " + nivel, x: WIDTH - 220, y: 18, size: 14, color: "#ffaa00")
+  text("SCORE: " + puntuacion, x: WIDTH - 120, y: 18, size: 14, color: "#ffffff")
+}

@@ -1,0 +1,10 @@
+#@kt
+import "web"
+# @title "Mi App"
+
+app "Mi App" {
+  page Home "/" {
+    state { texto = "Hola desde Android" }
+    h1 texto
+  }
+}

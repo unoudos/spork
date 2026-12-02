@@ -1,0 +1,13 @@
+
+# p001ajedrez.spk
+
+print("inicio")
+
+granos = 1
+
+for escaque in 1..65 {
+    msg = f"En el escaque #{escaque} hay #{granos}"
+    print(msg)
+    granos = bigint(granos) * 2
+}
+

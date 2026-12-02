@@ -1,0 +1,44 @@
+# 1. Función nativa de Spork (definida en tu prelude)
+print "Comprobando entorno..."
+
+# Usamos una función que tú definas para descargar archivos
+download("https://unpkg.com/brain.js@2.0.0-beta.2/dist/brain-browser.min.js", "brain.js")
+
+ 
+print "Entrenando red neuronal..."
+
+
+bun {
+    
+    const brain = require('./brain.js');
+    const net = new brain.NeuralNetwork();
+
+    net.train([
+        { input: [0, 0], output: [0] },
+        { input: [1, 1], output: [1] }
+    ]);
+
+    const resultado = net.run([1, 1]);
+    console.log("IA funcionando con Spork puro: " + resultado);
+}
+deno {
+    const { default: synaptic } = await import("npm:synaptic");
+    const { Layer, Network, Trainer } = synaptic;
+    
+    const input  = new Layer(2);
+    const hidden = new Layer(4);
+    const output = new Layer(1);
+    
+    input.project(hidden);
+    hidden.project(output);
+    
+    const net     = new Network({ input, hidden: [hidden], output });
+    const trainer = new Trainer(net);
+    
+    trainer.train([
+        { input: [0, 0], output: [0] },
+        { input: [1, 1], output: [1] }
+    ], { iterations: 1000, rate: 0.1 });
+    
+    console.log("IA resultado: " + net.activate([1, 1]));
+}

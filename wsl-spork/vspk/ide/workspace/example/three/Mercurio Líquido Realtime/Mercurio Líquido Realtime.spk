@@ -1,0 +1,128 @@
+# @title "Mercurio Líquido Realtime"
+# @color "#08080a"
+# @fullscreen true
+# @orientation "landscape"
+import "gui"
+import "three"
+
+gotas = []
+luz_faro = null
+t = 0.0
+
+# Configuración de alta densidad para suavidad visual
+TOTAL_ANILLOS = 12
+SEGMENTOS = 24
+TOTAL_NODOS = TOTAL_ANILLOS * SEGMENTOS
+
+def setup() {
+  # Fondo gris oscuro profundo de estudio fotográfico (no negro puro, para dar contraste)
+  renderer.setClearColor(0x0a0a0f)
+  
+  # Cámara con lente macro (acercada y con perspectiva dramática)
+  camera.position.set(0, 9, 15)
+  camera.lookAt(0, -1.0, 0)
+
+  # Niebla sutil para simular atmósfera o polvo en el aire del estudio
+  scene.fog = Fog(0x0a0a0f, 10, 28)
+
+  # 1. ESQUEMA DE ILUMINACIÓN DE ESTUDIO (FOTORREALISMO)
+  # Luz de ambiente: Aporta los tonos fríos reflejados en las sombras
+  scene.add(AmbientLight(0x1a2035, 0.7))
+
+  # Luz Clave (Key Light): Oro cálido hiper-brillante para simular un panel LED reflectante
+  luz_oro = DirectionalLight(0xffaa44, 4.0)
+  luz_oro.position.set(12, 15, 8)
+  scene.add(luz_oro)
+
+  # Luz de Relleno (Fill Light): Cian eléctrico para contrastar en los bordes metálicos
+  luz_cian = DirectionalLight(0x00f0ff, 3.0)
+  luz_cian.position.set(-12, 10, -8)
+  scene.add(luz_cian)
+
+  # Luz de Destello (Faro Móvil): Luz blanca concentrada que viaja por el centro
+  luz_faro = PointLight(0xffffff, 5.0, 20)
+  scene.add(luz_faro)
+
+  # 2. CONFIGURACIÓN DEL MATERIAL PBR ULTRA-REALISTA
+  # Espejo de cromo líquido: acabado perfecto, fricción óptica cero
+  mat_cromo = MeshStandardMaterial({
+    color: 0xeeeeee,
+    roughness: 0.0,    # 0 = Espejo perfecto, sin micro-imperfecciones (Look hiperrealista moderno)
+    metalness: 1.0,    # 1 = Comportamiento puramente metálico ante la luz
+    wireframe: false
+  })
+
+  # Construcción del disco de fluido concéntrico
+  for anillo in range(TOTAL_ANILLOS) {
+    radio = anillo * 0.7 + 1.2
+    
+    for s in range(SEGMENTOS) {
+      # Usamos cápsulas ultra-suavizadas que al solaparse emulan la fluidez del mercurio
+      geo = CapsuleGeometry(0.18, 0.4, 6, 12)
+      
+      gotícula = Mesh(geo, mat_cromo)
+      scene.add(gotícula)
+      gotas.push(gotícula)
+    }
+  }
+}
+
+def draw(delta) {
+  # Movimiento del tiempo ralentizado para dar sensación de masa líquida pesada
+  t = t + delta * 1.1
+
+  # Animación de la luz de destello (Órbita sobre el fluido capturando reflejos especulares)
+  luz_faro.position.set(sin(t * 2.0) * 5.0, 3.0, cos(t * 2.0) * 5.0)
+
+  index = 0
+  for anillo in range(TOTAL_ANILLOS) {
+    radio_base = anillo * 0.7 + 1.2
+    
+    for s in range(SEGMENTOS) {
+      gotícula = gotas[index]
+
+      # Ángulo radial del segmento
+      angulo = (s / SEGMENTOS) * PI * 2.0
+
+      # FUNCIÓN FRACTAL DE ONDA CINESTÉSICA
+      # Generamos interferencia de ondas cruzadas (frecuencia radial + frecuencia angular)
+      frecuencia_radial = sin(t * 2.5 - anillo * 0.6)
+      frecuencia_angular = cos(angulo * 4.0 + t * 1.5)
+      
+      # Mezclamos ambas para crear un efecto de "oleaje magnético" asimétrico
+      onda_final = frecuencia_radial * frecuencia_angular
+
+      # Posicionamiento físico en el espacio
+      posX = cos(angulo) * (radio_base + onda_final * 0.2)
+      posY = onda_final * 0.8
+      posZ = sin(angulo) * (radio_base + onda_final * 0.2)
+
+      gotícula.position.set(posX, posY, posZ)
+
+      # ORIENTACIÓN DINÁMICA (Crucial para el realismo del reflejo)
+      # Forzamos a cada micro-gota a inclinarse levemente hacia donde se mueve la ola
+      gotícula.lookAt(posX * 1.1, posY + 2.0, posZ * 1.1)
+      
+      # Añadimos un giro sutil continuo en su propio eje para variar los destellos ópticos
+      gotícula.rotation.z = gotícula.rotation.z + delta * 0.5
+
+      # ESCALA DE TENSIÓN SUPERFICIAL
+      # El mercurio real se estira al subir y se deprime al bajar (Efecto gota estirada)
+      escalaY = 1.0 + (onda_final * 0.4)
+      escalaXZ = 1.0 - (onda_final * 0.15)
+      gotícula.scale.set(escalaXZ, escalaY, escalaXZ)
+
+      index = index + 1
+    }
+  }
+
+  # 3. MOVIMIENTO CINEMATOGRÁFICO DE CÁMARA (Estilo paneo de Drone de alta gama)
+  # Movimiento lento de 360 grados que acentúa los cambios de luces en el metal
+  camera.position.x = cos(t * 0.12) * 16.0
+  camera.position.z = sin(t * 0.12) * 16.0
+  # Oscilación vertical suave para cambiar el ángulo de incidencia de los reflejos
+  camera.position.y = 8.0 + sin(t * 0.25) * 2.0
+  
+  # Enfoque clavado ligeramente por debajo del origen para dar monumentalidad
+  camera.lookAt(0, -0.5, 0)
+}

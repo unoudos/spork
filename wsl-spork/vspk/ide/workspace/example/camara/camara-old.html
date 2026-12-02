@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6200ee">
+<title>Camara</title>
+<link rel="icon" type="image/x-icon" href="assets/icon.ico">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6200ee;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<div class="sz-col"><h1 class="sz-h1">Cámara en Vivo</h1><div style="padding:20px;background:#222;color:white;font-family:Arial;">
+  
+  <video id="video" autoplay playsinline style="width:640px;height:480px;border:2px solid #333;"></video>
+  <canvas id="canvas" style="display:none;width:640px;height:480px;"></canvas>
+  <p>Funciona sin servidor. Permite acceso a la cámara.</p>
+</div><script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
+  .then(stream => {
+    video.srcObject = stream;
+    video.onloadedmetadata = () => {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      draw();
+    };
+  })
+  .catch(err => console.error('Error cámara:', err));
+
+function draw() {
+  ctx.drawImage(video, 0, 0);
+  requestAnimationFrame(draw);
+}
+      </script></div>
+
+
+</div></div>
+<script>
+window.__state = {};
+
+
+
+
+
+
+
+
+
+
+
+</script>
+</body>
+</html>

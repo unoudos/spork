@@ -1,0 +1,36 @@
+# ═══════════════════════════════════════════════════════════════
+# test_parallel.spk — @parallel enciende rayon en Spork PURO
+# (sin bloque rust{}). El emitter debe emitir par_iter y meter
+# rayon en Cargo.toml solo, vía requiredCrates.
+# ═══════════════════════════════════════════════════════════════
+
+# ── función @parallel: todas sus cadenas nativas van en paralelo ─
+@parallel
+def procesar(datos: num_array) -> float {
+  # map + filter + sum, todo en paralelo (par_iter fusionado)
+  return datos.map(-> |x| { x * 1.5 }).filter(-> |x| { x > 5.0 }).sum()
+}
+
+# ── otra @parallel con min/max (variantes reduce de rayon) ──────
+@parallel
+def extremos(datos: num_array) -> float {
+  return datos.map(-> |x| { x * 2.0 }).max()
+}
+
+# ── una función NORMAL (secuencial) para contraste ─────────────
+def procesar_seq(datos: num_array) -> float {
+  return datos.map(-> |x| { x * 1.5 }).filter(-> |x| { x > 5.0 }).sum()
+}
+
+notas: num_array = [1.0, 4.0, 6.0, 3.0, 8.0, 2.0, 7.0]
+
+print("paralelo (map*1.5, filter>5, sum):")
+print(procesar(notas))
+
+print("secuencial (mismo cálculo):")
+print(procesar_seq(notas))
+
+print("paralelo max tras *2:")
+print(extremos(notas))
+
+print("=== fin parallel ===")

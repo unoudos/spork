@@ -1,0 +1,85 @@
+# @title "Curvas de Lissajous (Python)"
+# @color "#6750a4"
+# @fcolor "#fff"
+# @windowW 760
+# @windowH 720
+# Interfaz HTML con spork.css; el cálculo lo hace assets/curvas.py (proc). spork run grafico.htv
+<link rel="stylesheet" href="assets/spork.min.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/gh/unoudos/spork-ui@main/spork.css'">
+<style>
+  .fila { display:flex; align-items:center; gap:12px; margin:6px 0 }
+  .fila .sz-label { width:110px; flex:none }
+  .fila input[type=range] { flex:1; accent-color:var(--sz-primary) }
+  .fila output { width:48px; text-align:right; font-variant-numeric:tabular-nums }
+  #lienzo { width:100%; max-width:640px; aspect-ratio:1; background:#0b1020; border-radius:12px; display:block; margin:10px auto }
+  #info { text-align:center; opacity:.75; font-size:.9em; min-height:1.4em }
+  .err { color:var(--sz-error) }
+</style>
+  <h1 class="sz-h1">Curvas de Lissajous</h1>
+  <p style="text-align:center;opacity:.75;margin:0">La interfaz es HTML con spork.css; los puntos los calcula <b>assets/curvas.py</b> (proc).</p>
+  <div class="sz-card">
+    <div class="fila"><label class="sz-label">Frecuencia a</label><input id="a" type="range" min="1" max="12" step="1" value="3"><output id="a_o">3</output></div>
+    <div class="fila"><label class="sz-label">Frecuencia b</label><input id="b" type="range" min="1" max="12" step="1" value="2"><output id="b_o">2</output></div>
+    <div class="fila"><label class="sz-label">Fase</label><input id="d" type="range" min="0" max="6.28" step="0.01" value="0.5"><output id="d_o">0.50</output></div>
+    <div class="fila"><label class="sz-label">Puntos</label><input id="n" type="range" min="50" max="5000" step="50" value="800"><output id="n_o">800</output></div>
+    <canvas id="lienzo" width="640" height="640"></canvas>
+    <div id="info">Conectando con Python…</div>
+    <div style="text-align:center"><button class="sz-btn sz-btn-filled" id="rnd">Al azar</button></div>
+  </div>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var cv = $('lienzo'), ctx = cv.getContext('2d'), info = $('info');
+  var pid = 0, pendiente = null, ocupado = false, cola = Promise.resolve();
+
+  function pinta(r) {
+    var W = cv.width, H = cv.height, pts = r.pts, i;
+    ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
+    var g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#7dd3fc'); g.addColorStop(1, '#c084fc');
+    ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath();
+    for (i = 0; i < pts.length; i++) {
+      var x = (pts[i][0] * 0.46 + 0.5) * W, y = (0.5 - pts[i][1] * 0.46) * H;
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+    info.className = '';
+    info.textContent = pts.length + ' puntos · longitud ' + r.largo + ' · ' + r.cruces + ' cruces · Python tardó ' + r.ms + ' ms';
+  }
+
+  function recibe(linea) {
+    ocupado = false;
+    var r; try { r = JSON.parse(linea); } catch (e) { info.className = 'err'; info.textContent = 'Respuesta no válida: ' + linea; return; }
+    if (r.error) { info.className = 'err'; info.textContent = 'Python: ' + r.error; } else pinta(r);
+    if (pendiente) { var l = pendiente; pendiente = null; envia(l); }   // si mientras tanto movieron algo, manda solo la última petición
+  }
+
+  function envia(linea) {
+    if (!pid) { pendiente = linea; return; }
+    if (ocupado) { pendiente = linea; return; }
+    ocupado = true;
+    window.__spkui.invoke('procSend', { id: pid, line: linea });
+  }
+
+  function pide() {
+    var v = function (i) { return +$(i).value; };
+    $('a_o').textContent = v('a'); $('b_o').textContent = v('b'); $('d_o').textContent = v('d').toFixed(2); $('n_o').textContent = v('n');
+    envia(JSON.stringify({ a: v('a'), b: v('b'), d: v('d'), n: v('n') }));
+  }
+
+  ['a', 'b', 'd', 'n'].forEach(function (i) { $(i).addEventListener('input', pide); });
+  $('rnd').addEventListener('click', function () {
+    $('a').value = 1 + Math.floor(Math.random() * 12); $('b').value = 1 + Math.floor(Math.random() * 12); $('d').value = (Math.random() * 6.28).toFixed(2); pide();
+  });
+
+  if (!(window.__spkui && window.__spkui.invoke)) { info.className = 'err'; info.textContent = 'Esta página necesita spkui (spork run grafico.htv): lanza Python con proc().'; return; }
+  window.addEventListener('message', function (e) {
+    var d = e.data; if (!d || !d.__spkui_proc || d.__spkui_proc !== pid) return;
+    if (d.k === 'out') recibe(d.line);
+    else if (d.k === 'err') { info.className = 'err'; info.textContent = 'Python (stderr): ' + d.line; }
+    else if (d.k === 'exit') { pid = 0; info.className = 'err'; info.textContent = 'Python terminó (código ' + d.code + '). ¿Está Python en el PATH?'; }
+  });
+  window.__spkui.invoke('procOpen', { path: 'assets/curvas' }).then(function (id) { pid = id; pide(); },
+    function (e) { info.className = 'err'; info.textContent = String(e && e.message || e); });
+})();
+</script>

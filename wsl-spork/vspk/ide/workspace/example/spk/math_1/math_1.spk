@@ -1,0 +1,33 @@
+#@py
+print(abs(-5))
+print(sqrt(16))
+print(ceil(3.2))
+print(floor(3.8))
+print(round(3.567, 2))
+print(pow(2, 10))
+print(max(3, 7, 1, 9, 2))
+print(min(3, 7, 1, 9, 2))
+print(clamp(15, 0, 10))
+print(is_prime(17))
+print(is_prime(18))
+print(array(range(5)))
+print(array(range(2, 8)))
+print(PI)
+print(TAU)
+
+# EXPECT:
+# 5
+# 4
+# 4
+# 3
+# 3.57
+# 1024
+# 9
+# 1
+# 10
+# true
+# false
+# [ 0, 1, 2, 3, 4 ]
+# [ 2, 3, 4, 5, 6, 7 ]
+# 3.141592653589793
+# 6.283185307179586

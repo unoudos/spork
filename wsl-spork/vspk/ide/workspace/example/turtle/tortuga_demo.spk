@@ -1,0 +1,96 @@
+# @title "Tortuga Spork"
+# @color "#111111"
+# @fcolor "#111111"
+
+
+import "turtle"
+
+paso = 80
+angulo = 91
+
+def dibujar_cuadrado() {
+    turtle_clear()
+    pu()
+    goto(-paso / 2, -paso / 2)
+    seth(0)
+    pd()
+    for i in 0..3 { fd(paso); rt(90) }
+}
+
+def dibujar_triangulo() {
+    turtle_clear()
+    pu()
+    goto(-paso / 2, -paso / 3)
+    seth(0)
+    pd()
+    for i in 0..2 { fd(paso); rt(120) }
+}
+
+def dibujar_estrella() {
+    turtle_clear()
+    pu()
+    goto(-paso / 2, 0)
+    seth(0)
+    pd()
+    for i in 0..4 { fd(paso); rt(144) }
+}
+
+def dibujar_octagono() {
+    turtle_clear()
+    pu()
+    goto(-paso / 2, paso / 2)
+    seth(0)
+    pd()
+    for i in 0..7 { fd(paso); rt(45) }
+}
+
+def dibujar_espiral() {
+    turtle_clear()
+    home()
+    seth(0)
+    i = 0
+    while i < 60 {
+        fd(i * 2)
+        rt(angulo)
+        i = i + 1
+    }
+}
+
+def dibujar_arcoiris() {
+    colores = ["#e63946","#f4a261","#2a9d8f","#457b9d","#9b5de5","#f15bb5"]
+    turtle_clear()
+    home()
+    seth(0)
+    i = 0
+    while i < 36 {
+        color(colores[i % 6])
+        fd(i * 3)
+        rt(angulo)
+        i = i + 1
+    }
+}
+
+def limpiar() {
+    turtle_clear()
+    home()
+    seth(0)
+}
+
+if __main__ {
+    screensize(800, 600, "#ffffff")
+    tracer(0)
+    speed(80)
+    hideturtle()
+    color("#00d4aa")
+    pensize(2)
+
+    button("Cuadrado",  -240, -260, dibujar_cuadrado)
+    button("Triángulo", -120, -260, dibujar_triangulo)
+    button("Estrella",     0, -260, dibujar_estrella)
+    button("Octógono",   120, -260, dibujar_octagono)
+    button("Espiral",    240, -260, dibujar_espiral)
+    button("Arcoíris",  -60, -210, dibujar_arcoiris)
+    button("Limpiar",    60, -210, limpiar)
+
+    mainloop()
+}

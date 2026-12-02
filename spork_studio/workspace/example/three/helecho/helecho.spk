@@ -1,0 +1,65 @@
+import "gui"
+import "three"
+points = 0
+maxPoints = 60000
+positions = null
+geometry = null
+cloud = null
+x = 0.0
+y = 0.0
+angle = 0.0
+
+def setup() {
+  camera.position.z = 8
+  camera.position.y = 4
+
+  positions = Float32Array(maxPoints * 3)
+  geometry = BufferGeometry()
+  geometry.setAttribute("position", BufferAttribute(positions, 3))
+
+  material = PointsMaterial(color: 0x33cc66, size: 0.02, transparent: true, opacity: 0.7)
+
+  cloud = Points(geometry, material)
+  scene.add(cloud)
+
+  light = AmbientLight(0xffffff, 1.0)
+  scene.add(light)
+}
+
+def draw() {
+  i = 0
+  while i < 400 {
+    if points < maxPoints {
+      r = random(1.0)
+      if r < 0.01 {
+        nx = 0.0
+        ny = 0.16 * y
+      } elif r < 0.86 {
+        nx = 0.85*x + 0.04*y
+        ny = -0.04*x + 0.85*y + 1.6
+      } elif r < 0.93 {
+        nx = 0.2*x - 0.26*y
+        ny = 0.23*x + 0.22*y + 1.6
+      } else {
+        nx = -0.15*x + 0.28*y
+        ny = 0.26*x + 0.24*y + 0.44
+      }
+      x = nx
+      y = ny
+      idx = points * 3
+      positions[idx] = x - 1.0
+      positions[idx + 1] = y - 5.0
+      positions[idx + 2] = 0.0
+      points = points + 1
+    }
+    i = i + 1
+  }
+  if points > 0 {
+    geometry.attributes.position.needsUpdate = true
+    geometry.setDrawRange(0, points)
+  }
+  angle = angle + 0.005
+  camera.position.x = sin(angle) * 8
+  camera.position.z = cos(angle) * 8
+  camera.lookAt(0, 0, 0)
+}

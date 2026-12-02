@@ -1,0 +1,26 @@
+import "web"
+# @title "Dashboard"
+# @color "#0f766e"
+
+import "plot"
+
+app "Dashboard" {
+  page Inicio "/" {
+    state { tipo = "bar" }
+
+    h1 "Dashboard de ventas"
+
+    row {
+      button { text: "Barras"  onClick: -> { tipo = "bar"  } }
+      button { text: "Línea"   onClick: -> { tipo = "line" } }
+      button { text: "Tarta"   onClick: -> { tipo = "pie"  } }
+    }
+
+    chart {
+      type:   tipo
+      label:  "Ventas 2024"
+      xs:     ["Ene","Feb","Mar","Abr"]
+      ys:     [120, 190, 150, 220]
+    }
+  }
+}

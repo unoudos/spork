@@ -1,0 +1,2822 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manual de Spork 2</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --paper: #ffffff;
+      --ink: #20242c;
+      --muted: #667085;
+      --line: #d9dee7;
+      --accent: #0f766e;
+      --accent-soft: #e6f4f1;
+      --code-bg: #111827;
+      --code-ink: #edf2f7;
+      --warn-bg: #fff7ed;
+      --warn-line: #fed7aa;
+      --info-bg: #eff6ff;
+      --info-line: #bfdbfe;
+      --radius: 8px;
+      --shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); line-height: 1.6; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 100vh; }
+    aside { position: sticky; top: 0; height: 100vh; overflow: auto; padding: 28px 22px; border-right: 1px solid var(--line); background: #fbfcfe; }
+    .brand { display: grid; gap: 6px; margin-bottom: 24px; }
+    .brand strong { font-size: 24px; line-height: 1.15; }
+    .brand span { color: var(--muted); font-size: 14px; }
+    nav { display: grid; gap: 4px; font-size: 14px; }
+    nav a { display: block; padding: 7px 9px; border-radius: 6px; color: #344054; }
+    nav a:hover { background: var(--accent-soft); color: var(--accent); text-decoration: none; }
+    nav .nav-section { padding: 12px 9px 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    main { max-width: 1100px; width: 100%; padding: 44px 48px 80px; }
+    .hero { padding: 34px; margin-bottom: 28px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .hero h1 { margin: 0 0 10px; font-size: clamp(34px, 5vw, 56px); line-height: 1; }
+    .hero p { max-width: 760px; margin: 0; color: var(--muted); font-size: 18px; }
+    .status { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+    .pill { display: inline-flex; align-items: center; min-height: 30px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: #344054; font-size: 13px; font-weight: 650; }
+    section { margin: 34px 0; padding: 28px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
+    h2 { margin: 0 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 28px; line-height: 1.2; }
+    h3 { margin: 24px 0 10px; font-size: 20px; line-height: 1.25; }
+    h3:first-child { margin-top: 0; }
+    p { margin: 10px 0; }
+    ul, ol { padding-left: 22px; margin: 10px 0; }
+    li + li { margin-top: 5px; }
+    table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+    th, td { padding: 10px 12px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { background: #f2f5f8; font-weight: 700; }
+    code { font-family: "Cascadia Code", "Fira Code", Consolas, monospace; font-size: 0.92em; }
+    :not(pre) > code { padding: 2px 5px; border-radius: 5px; background: #eef2f7; color: #182230; }
+    pre { overflow: auto; margin: 12px 0 18px; padding: 16px; border-radius: var(--radius); background: var(--code-bg); color: var(--code-ink); line-height: 1.5; tab-size: 2; }
+    pre code { color: inherit; font-size: 13.5px; }
+    .note { margin: 14px 0; padding: 13px 15px; border: 1px solid var(--warn-line); border-radius: var(--radius); background: var(--warn-bg); color: #7c2d12; }
+    .info { margin: 14px 0; padding: 13px 15px; border: 1px solid var(--info-line); border-radius: var(--radius); background: var(--info-bg); color: #1e3a5f; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .mini { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: #fbfcfe; }
+    .mini h3 { margin-top: 0; }
+    .toplink { display: inline-block; margin-top: 14px; font-size: 13px; font-weight: 700; }
+    .step { display: flex; gap: 14px; margin: 14px 0; }
+    .step-num { flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+    .step-body { flex: 1; }
+    :not(pre) > code { overflow-wrap: anywhere; }
+    main { min-width: 0; }
+    .topbar, .scrim { display: none; }
+    @media (max-width: 900px) {
+      body.nav-open { overflow: hidden; }
+      .topbar { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 30; padding: 10px 14px; background: #fbfcfe; border-bottom: 1px solid var(--line); }
+      .topbar strong { font-size: 16px; }
+      .menu-btn { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 20px; line-height: 1; color: var(--ink); cursor: pointer; }
+      .scrim { position: fixed; inset: 0; z-index: 35; background: rgba(15, 23, 42, .45); }
+      body.nav-open .scrim { display: block; }
+      .layout { display: block; }
+      aside { position: fixed; top: 0; left: 0; z-index: 40; width: min(86vw, 320px); height: 100vh; height: 100dvh; padding: 22px 16px; border-right: 1px solid var(--line); border-bottom: 0; transform: translateX(-102%); transition: transform .2s ease; box-shadow: var(--shadow); }
+      body.nav-open aside { transform: none; }
+      nav { display: grid; grid-template-columns: 1fr; }
+      nav a { padding: 10px 9px; }
+      main { padding: 14px 12px 56px; }
+      .hero, section { padding: 16px; margin: 18px 0; scroll-margin-top: 64px; }
+      .hero p { font-size: 16px; }
+      h2 { font-size: 22px; }
+      h3 { font-size: 18px; }
+      .grid { grid-template-columns: 1fr; }
+      table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      th, td { padding: 8px 10px; }
+      pre { padding: 12px; margin-left: -4px; margin-right: -4px; }
+      pre code { font-size: 12.5px; }
+      .step { flex-direction: column; }
+    }
+    @media (max-width: 420px) {
+      .hero h1 { font-size: 30px; }
+      .pill { font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" id="menuBtn" aria-label="Abrir el índice" aria-expanded="false">☰</button>
+  <strong>Manual de Spork 2 ⚡</strong>
+</header>
+<div class="scrim" id="scrim"></div>
+<div class="layout">
+  <aside>
+    <div class="brand">
+      <strong>Spork 2 ⚡</strong>
+      <span>Manual de uso del lenguaje</span>
+    </div>
+    <nav>
+      <div class="nav-section">Empezar</div>
+      <a href="#inicio">Inicio rápido</a>
+      <a href="#novedades">Novedades</a>
+      <a href="#instalacion">Instalación y comandos</a>
+      <a href="#primer-programa">Tu primer programa</a>
+      <div class="nav-section">Lenguaje</div>
+      <a href="#sintaxis">Sintaxis básica</a>
+      <a href="#control">Control de flujo y range</a>
+      <a href="#funciones">Funciones</a>
+      <a href="#tipos">Tipos de datos</a>
+      <a href="#pipeline">Pipeline <code>|</code></a>
+      <a href="#structs">Structs</a>
+      <a href="#errores">Errores comunes</a>
+      <a href="#crash-now" style="padding-left:22px;font-size:13px;opacity:.8">↳ <code>#crash_now()</code></a>
+      <div class="nav-section">Avanzado</div>
+      <a href="#raw">Bloques raw</a>
+      <a href="#python-uv" style="padding-left:22px;font-size:13px;opacity:.8">↳ python{} con uv</a>
+      <a href="#wasm">WebAssembly</a>
+      <a href="#wasm-pack" style="padding-left:22px;font-size:13px;opacity:.8">↳ wasm{} (wasm-pack)</a>
+      <a href="#wasmc" style="padding-left:22px;font-size:13px;opacity:.8">↳ wasmc{}</a>
+      <a href="#on-wasm-ready" style="padding-left:34px;font-size:12px;opacity:.7">↳ on_wasm_ready{}</a>
+      <a href="#wasi" style="padding-left:22px;font-size:13px;opacity:.8">↳ wasi{}</a>
+      <a href="#crate" style="padding-left:22px;font-size:13px;opacity:.8">↳ @crate — dependencias</a>
+      <a href="#io">I/O y ficheros</a>
+      <a href="#red">Red, JSON y CSV</a>
+      <a href="#sistema">Sistema y procesos</a>
+      <a href="#math">Matemáticas y fechas</a>
+      <a href="#imports">Imports</a>
+      <div class="nav-section">Interfaces</div>
+      <a href="#visual">Web (Visual Spork)</a>
+      <a href="#visual-servidor" style="padding-left:22px;font-size:13px;opacity:.8">↳ Servidor reactivo</a>
+      <a href="#visual-server-push" style="padding-left:34px;font-size:12px;opacity:.7">↳ server_push{}</a>
+      <a href="#visual-reload" style="padding-left:34px;font-size:12px;opacity:.7">↳ reload_server()</a>
+      <a href="#visual-handlers" style="padding-left:22px;font-size:13px;opacity:.8">↳ Handlers completos</a>
+      <a href="#visual-gap" style="padding-left:22px;font-size:13px;opacity:.8">↳ gap / spacer</a>
+      <a href="#vspk">Ventana nativa (vspk) y formatos</a>
+      <a href="#vspk-media" style="padding-left:22px;font-size:13px;opacity:.8">↳ Cámara / micrófono</a>
+      <a href="#vspk-assets" style="padding-left:22px;font-size:13px;opacity:.8">↳ Assets sin base64</a>
+      <a href="#movil">Android y móvil</a>
+      <a href="#movil-kt" style="padding-left:22px;font-size:13px;opacity:.8">↳ Target kt (Kotlin)</a>
+      <a href="#sketch">Sketch (Q5 / Three)</a>
+      <a href="#turtle">Turtle graphics</a>
+      <a href="#plot">Gráficos con plot</a>
+      <a href="#tui">TUI (terminal)</a>
+      <a href="#sporkzero">SporkZero (juegos)</a>
+      <div class="nav-section">Proyecto</div>
+      <a href="#proyecto">Estructura de proyecto</a>
+      <a href="#ejemplos">Ejemplos completos</a>
+    </nav>
+  </aside>
+
+  <main>
+
+    <!-- HERO -->
+    <div class="hero" id="inicio">
+      <h1>Manual de Spork 2</h1>
+      <p>Spork 2 es un lenguaje con sintaxis cómoda (estilo Python/Ruby) que se compila a JavaScript para Bun y para el navegador, a Rust (wasm/wasi y rust{}) y a Kotlin para Android. La idea central: escribir Spork en vez de JS y que el navegador (HTML5) sirva para la gran mayoría de apps; lo que el navegador no puede hacer (USB, puerto serie, segundo plano, cálculo pesado) lo cubre un servidor local, un bloque <code>rust{}</code> o un módulo <code>wasmc{}</code>. Las apps con ventana se abren en <strong>vspk</strong> (ventana nativa). Este manual también se lee bien desde el móvil.</p>
+      <div class="status">
+        <span class="pill">📄 .spk · .htv · .htx</span>
+        <span class="pill">⚡ Bun (por defecto)</span>
+        <span class="pill">🌐 import "web": HTML + Tailwind</span>
+        <span class="pill">🖥️ Ventana nativa: vspk (wry/tao)</span>
+        <span class="pill">🤖 Android: Kotlin + WebView</span>
+        <span class="pill">🔷 wasm{} · wasmc{} · wasi{}</span>
+        <span class="pill">🐢 Turtle graphics</span>
+        <span class="pill">🎮 SporkZero (sobre PixiJS)</span>
+      </div>
+    </div>
+
+    <!-- NOVEDADES -->
+    <section id="novedades">
+      <h2>Novedades y cambios (octubre–noviembre 2026)</h2>
+      <p>Spork 2 se ha simplificado: <strong>tres targets</strong> (Bun, Rust y Kotlin), un único comando principal (<code>spork run</code>) y el navegador como centro de las apps.</p>
+
+      <h3>Qué hay de nuevo</h3>
+      <table>
+        <tr><th>Novedad</th><th>Qué es</th><th>Dónde</th></tr>
+        <tr><td><code>import "web"</code></td><td>Nombre preferido de Visual Spork. <code>import "gui"</code> es exactamente lo mismo y se sigue admitiendo siempre.</td><td><a href="#visual">Web</a></td></tr>
+        <tr><td>Ventana nativa con vspk</td><td>Las apps <code>import "web"</code> se abren en una ventana vspk (con su icono); Chrome es solo el respaldo si no se encuentra vspk.</td><td><a href="#vspk">vspk</a></td></tr>
+        <tr><td><code>.htv</code> y <code>.htx</code></td><td><code>.htv</code> = HTML o <code>.spk</code> con estructura web. <code>.htx</code> = app de consola dentro de una ventana que simula una consola (misma app en escritorio y Android).</td><td><a href="#vspk">vspk</a></td></tr>
+        <tr><td>Cabeceras de target</td><td><code>#@rs</code>, <code>#@kt</code>, <code>#@wasi</code>, <code>#@pwa</code> y <code>#@worker</code> eligen el destino del mismo <code>spork run</code>. Bun es el valor por defecto y no se declara.</td><td><a href="#instalacion">Comandos</a></td></tr>
+        <tr><td><code>val</code> / <code>var</code></td><td><code>val</code> = constante, <code>var</code> = mutable explícito. <code>val</code> es palabra reservada.</td><td><a href="#sintaxis">Sintaxis</a></td></tr>
+        <tr><td>Structs tipo Julia</td><td>Datos tipados, inmutables por defecto, con las funciones fuera del struct. Sustituyen a las clases.</td><td><a href="#structs">Structs</a></td></tr>
+        <tr><td><code>loop { }</code> y condicionales postfijos</td><td>Bucle infinito, y <code>break if cond</code> / <code>next if cond</code>.</td><td><a href="#control">Control</a></td></tr>
+        <tr><td><code>wasm{}</code> (wasm-pack)</td><td>Módulos Rust con <code>wasm-bindgen</code>: se compilan con <code>wasm-pack</code> <em>antes</em> de armar la página y se cargan desde <code>assets/</code>. Funciona en web, en <code>spork run</code> y en Android (<code>#@kt</code>).</td><td><a href="#wasm-pack">wasm{}</a></td></tr>
+        <tr><td><code>wasm "x.wasm" { … }</code> en Bun</td><td>Un script Bun carga un <code>.wasm</code> real (por ejemplo el que genera <code>wasmc{}</code>) y llama a sus funciones como a cualquier otra. Sin <code>on_wasm_ready</code> ni base64.</td><td><a href="#wasmc">wasmc{}</a></td></tr>
+        <tr><td><code>wasi{}</code></td><td>Programas WebAssembly completos (WASI) que corren en vspk con Wasmtime, o en el navegador con un polyfill.</td><td><a href="#wasi">wasi{}</a></td></tr>
+        <tr><td>Target <code>kt</code> (Android)</td><td>Host Kotlin con WebView y plugins nativos bajo el namespace <code>spk.*</code>.</td><td><a href="#movil">Android y móvil</a></td></tr>
+        <tr><td>Sin base64</td><td>El runtime web va como ficheros <code>assets/spork.min.js</code> y <code>spork.min.css</code>; imágenes, fuentes y <code>.wasm</code> también son ficheros reales.</td><td><a href="#vspk-assets">Assets</a></td></tr>
+        <tr><td>SporkZero sobre PixiJS</td><td>Se rehace usando directamente la API de PixiJS. <code>q5</code>, <code>three</code> y <code>p5sound</code> pasan a ser librerías <code>.spk</code> independientes.</td><td><a href="#sporkzero">SporkZero</a></td></tr>
+        <tr><td>Manual para móvil</td><td>El índice se despliega con el botón ☰, las tablas y el código se desplazan en horizontal.</td><td>—</td></tr>
+      </table>
+
+      <h3>Qué se ha quitado</h3>
+      <table>
+        <tr><th>Eliminado</th><th>Alternativa</th></tr>
+        <tr><td>Deno: <code>spork -d</code>, bloque <code>deno{}</code>, <code>@if target == "deno"</code></td><td>Bun, y Rust + Tokio cuando haga falta paralelismo de red</td></tr>
+        <tr><td>Neutralino (<code>spork run neu</code>)</td><td>vspk (wry/tao)</td></tr>
+        <tr><td>Clases, herencia, <code>self</code>, <code>super</code>, <code>@property</code>, <code>@staticmethod</code>, <code>@classmethod</code></td><td><a href="#structs">Structs</a> + funciones</td></tr>
+        <tr><td><code>ts{}</code> y <code>@if target == "bun"</code></td><td><code>bun{}</code> / <code>js{}</code>; no hace falta condicional porque Bun es el único runtime JS</td></tr>
+        <tr><td><code>import "node:fs"</code> y código Node</td><td>APIs nativas de Bun</td></tr>
+        <tr><td>WASM incrustado en base64 dentro del HTML</td><td>El <code>.wasm</code> como fichero real</td></tr>
+        <tr><td>Modos <code>zero/webgl</code>, <code>zero/three</code>, <code>zero/phaser</code> y la API <code>screen.*</code> de SporkZero</td><td>SporkZero sobre PixiJS (en reconstrucción); <code>q5</code>/<code>three</code> como libs</td></tr>
+        <tr><td>Capacitor, <code>swift{}</code> e iOS</td><td>Target <code>kt</code> (host Kotlin con WebView). Los plugins nativos se importan como <code>spk.*</code>; <code>capacitor.*</code> sigue como alias de compatibilidad.</td></tr>
+        <tr><td>Targets Python, C++, Nim, C# y Skia/CanvasKit</td><td>No forman parte de Spork 2 (el bloque <code>python{}</code> se mantiene, ejecutado con <code>uv</code>)</td></tr>
+      </table>
+
+      <div class="info">
+        <strong>En estudio (todavía no activo):</strong> tipado inferido obligatorio — todo mutable por defecto, constantes con <code>val</code>, y un hash o array con tipos mezclados pasaría a ser error (se usaría un struct o una tupla <code>(a, b)</code>). Hoy el lenguaje sigue siendo dinámico.<br><strong>Pendiente:</strong> funciones XML nativas (<code>xml_get</code>, <code>xml_get_all</code>, con el soporte XML de Bun 1.4): todavía no existen en el prelude.
+      </div>
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- INSTALACIÓN -->
+    <section id="instalacion">
+      <h2>Instalación y comandos</h2>
+
+      <h3>Instalación</h3>
+      <pre><code># Requisito: Bun instalado (https://bun.sh)
+
+# Opcionales según lo que vayas a usar:
+#   vspk (ventana nativa) — sin él, las apps web se abren en Chrome
+#   Rust + cargo          — rust{}, wasmc{}, wasi{} y #@rs
+#   uv                    — bloques python{} (instala las librerías Python solo)
+#   Android SDK           — #@kt (Android)</code></pre>
+
+      <h3>Comandos</h3>
+      <table>
+        <tr><th>Comando</th><th>Descripción</th></tr>
+        <tr><td><code>spork run app.spk</code></td><td>Compila y ejecuta con Bun. Si el archivo es una app visual (<code>import "web"</code> o <code>"gui"</code>, <code>import "q5"</code> / <code>"three"</code> / <code>"pixi"</code>, o empieza con <code>app{}</code> / <code>page{}</code>), se abre en una ventana vspk; si vspk no está, en Chrome (<code>--chrome</code> lo fuerza); si no, en el navegador.</td></tr>
+        <tr><td><code>spork run app.htv</code></td><td>Abre una app HTML/Spork con estructura web en ventana.</td></tr>
+        <tr><td><code>spork run app.htx</code></td><td>App de consola dentro de una ventana que simula una consola.</td></tr>
+        <tr><td><code>spork web app.spk</code></td><td>También <code>spork run web app.spk</code> y <code>spork watch app.spk</code>. App visual → <code>archivo.html</code> y un servidor local con recarga automática, desde el puerto 3001. <code>--open</code> abre el navegador; <code>--port=N</code> fija el puerto.</td></tr>
+        <tr><td><code>spork help</code></td><td>Muestra la ayuda.</td></tr>
+      </table>
+
+      <h3>Cabeceras de target</h3>
+      <p>Las primeras líneas de comentario del <code>.spk</code> cambian el destino del mismo <code>spork run</code>. Sin cabecera, el destino es Bun.</p>
+      <table>
+        <tr><th>Cabecera</th><th>Destino</th></tr>
+        <tr><td><code>#@rs</code></td><td>Rust (<code>cargo run</code>). Es también la que compila los bloques <code>wasmc{}</code> a <code>.wasm</code>. Con una app visual abre una ventana nativa Rust (wry/tao).</td></tr>
+        <tr><td><code>#@kt</code></td><td>Kotlin / Android. Ver <a href="#movil">Android y móvil</a>.</td></tr>
+        <tr><td><code>#@wasi</code></td><td>Rust → WASM/WASI. Ver <a href="#wasi">wasi{}</a>.</td></tr>
+        <tr><td><code>#@pwa</code></td><td>App visual como PWA instalable (carpeta <code>archivo_pwa/</code>, servida en localhost).</td></tr>
+        <tr><td><code>#@worker</code></td><td>Web Worker (<code>assets/archivo.worker.js</code>); se usa con <code>worker("archivo.htx")</code> desde una app visual.</td></tr>
+      </table>
+
+      <div class="note">
+        <strong>Solo existe <code>spork run</code>.</strong> No hay <code>spork build</code>, <code>spork compile</code> ni <code>spork help funcs</code>, ni los comandos de Deno, Neutralino o Capacitor. Lo que antes eran <code>spork build pwa</code> y <code>spork compile wasmc</code> ahora se pide con las cabeceras <code>#@pwa</code> y <code>#@rs</code>.
+      </div>
+
+      <h3>Qué deja junto al fuente</h3>
+      <ul>
+        <li><code>spork run</code> deja el <code>.ts</code> generado junto al <code>.spk</code> y no lo borra.</li>
+        <li>Las apps web escritas en <code>.spk</code> dejan además un <code>archivo.html</code> junto al fuente. Los <code>.htv</code> y <code>.htx</code> no generan ninguna copia.</li>
+        <li>El icono de la ventana: <code>@icon</code> o un <code>&lt;nombre&gt;.png</code>/<code>.ico</code> junto al <code>.spk</code>. Sin icono propio, vspk usa su <code>vspk.ico</code> (también como favicon).</li>
+      </ul>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- PRIMER PROGRAMA -->
+    <section id="primer-programa">
+      <h2>Tu primer programa</h2>
+      <p>Crea un archivo <code>hola.spk</code> y escribe:</p>
+      <pre><code>nombre = input("¿Cómo te llamas? ")
+print(f"Hola, {nombre}!")
+print("Tienes #{len(nombre)} letras en tu nombre.")</code></pre>
+
+      <p>Ejecútalo:</p>
+      <pre><code>spork run hola.spk</code></pre>
+
+      <p>Ahora un programa algo más completo — contador con funciones:</p>
+      <pre><code>def factorial(n) {
+  if n &lt;= 1 { return 1 }
+  return n * factorial(n - 1)
+}
+
+numeros = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+for n in numeros {
+  print("#{n}! = #{factorial(n)}")
+}</code></pre>
+
+      <div class="info">
+        <strong>Convención de nombres:</strong> funciones que devuelven booleano terminan en <code>_q</code> (de "query"): <code>empty_q</code>, <code>nil_q</code>, <code>even_q</code>. Funciones que operan sobre arrays tienen sufijo <code>_a</code>: <code>min_a</code>, <code>max_a</code>.
+      </div>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- SINTAXIS BÁSICA -->
+    <section id="sintaxis">
+      <h2>Sintaxis básica</h2>
+
+      <h3>Variables</h3>
+      <pre><code>nombre = "Victor"
+edad   = 30
+precio = 9.99
+activo = true
+vacio  = nil
+
+# Tipado opcional
+contador: int = 0
+
+# val = constante (inmutable), var = mutable explícito
+val PI2 = 6.28318
+var total = 0
+
+# Variable de módulo — para reasignarla dentro de una función, decláralo allí con global
+config = { debug: false }
+
+def activar_debug() {
+  global config
+  config = { debug: true }
+}</code></pre>
+
+      <h3>Strings e interpolación</h3>
+      <pre><code>saludo = "Hola, #{nombre}. Tienes #{edad} años."
+print(saludo)
+
+# Dos sintaxis equivalentes para interpolación:
+puts("Precio: #{precio}€")   # con #{}
+print(f"Precio: {precio}€")   # con f"" y {}  ← igual que Python
+
+# Dentro de #{} o {} va cualquier expresión
+puts("El doble es #{edad * 2}")
+print(f"El doble es {edad * 2}")   # equivalente
+print("Lista: #{join([1,2,3], ", ")}")
+
+# Con end= también funcionan 
+for i in range(5) { print(f"{i} ", end="") }  # equivalente
+print("")   # → 0 1 2 3 4
+
+# Multilinea
+texto = "línea uno
+línea dos
+línea tres"</code></pre>
+
+      <h3>Comentarios</h3>
+      <pre><code># Comentario de una línea
+
+#=
+  Comentario
+  de varias líneas
+=#</code></pre>
+
+      <h3>Operadores</h3>
+      <table>
+        <tr><th>Tipo</th><th>Operadores</th></tr>
+        <tr><td>Aritméticos</td><td><code>+  -  *  /  //  %  **</code></td></tr>
+        <tr><td>Comparación</td><td><code>==  !=  &gt;  &gt;=  &lt;  &lt;=</code></td></tr>
+        <tr><td>Lógicos</td><td><code>and  or  not  &amp;&amp;  ||</code></td></tr>
+        <tr><td>Asignación compuesta</td><td><code>+=  -=  *=  /=  //=  %=  **=</code></td></tr>
+        <tr><td>Asign. compuesta en prop.</td><td><code>obj.x += 1</code> </td></tr>
+        <tr><td>Rangos</td><td><code>1..10</code> inclusivo, <code>1...10</code> exclusivo</td></tr>
+      </table>
+
+      <h3>Print — variantes</h3>
+      <table>
+        <tr><th>Función</th><th>Comportamiento</th></tr>
+        <tr><td><code>print("texto")</code></td><td>Con salto de línea</td></tr>
+        <tr><td><code>printn("texto")</code></td><td>Alias de print (con salto de línea)</td></tr>
+        <tr><td><code>print("x", end="")</code></td><td>Sin salto de línea — igual que Python</td></tr>
+        <tr><td><code>print("x", end=" | ")</code></td><td>Separador personalizado</td></tr>
+        <tr><td><code>write("texto")</code></td><td>Sin salto de línea — alternativa directa</td></tr>
+        <tr><td><code>pp(objeto)</code></td><td>Pretty-print JSON con indentación</td></tr>
+        <tr><td><code>print_err("msg")</code></td><td>Escribir en stderr</td></tr>
+        <tr><td><code>warn("msg")</code></td><td>console.warn</td></tr>
+        <tr><td><code>debug("msg")</code></td><td>console.debug</td></tr>
+      </table>
+      <pre><code>print("Hola")       # → Hola
+print("Mundo")     # → Mundo  (idéntico a print)
+pp({ a: 1, b: 2 }) # → { "a": 1, "b": 2 } con indentación
+
+# end="" — sin salto de línea, igual que Python
+
+for i in range(5) { print(f"{i} ", end="") }   # equivalente
+print("")            # → 0 1 2 3 4
+
+# end con separador
+for i in range(5) { print(f"{i}", end=" | ") }
+print("")            # → 0 | 1 | 2 | 3 | 4 |
+
+# write — equivalente directo a end=""
+for i in range(5) { write("#{i} ") }
+print("")            # → 0 1 2 3 4
+
+# Lo más idiomático — construir el string y un solo print
+print(range(5) | map -> { str(_) } | join(" "))   # → 0 1 2 3 4</code></pre>
+
+      <h3>Tuplas</h3>
+      <pre><code># Crear con paréntesis
+punto = (10, 20)
+color = (255, 128, 0)
+
+# El uso más útil: destructuring
+x, y = (10, 20)
+r, g, b = (255, 128, 0)
+print("x=#{x} y=#{y}")
+
+# Devolver múltiples valores desde una función
+def min_max(arr) {
+  return (min_a(arr), max_a(arr))
+}
+
+minimo, maximo = min_max([3, 1, 4, 1, 5, 9])
+print("Min: #{minimo}, Max: #{maximo}")   # Min: 1, Max: 9</code></pre>
+      <div class="info">Las tuplas en Spork son arrays por debajo — JavaScript no tiene tuplas nativas. La diferencia es semántica: úsalas para agrupar valores relacionados que devuelves juntos.</div>
+
+      <h3>Spread y kwargs</h3>
+      <pre><code>nums  = [1, 2, 3]
+todos = [0, *nums, 4]     # [0, 1, 2, 3, 4]
+
+def configurar(nombre, **opts) {
+  print("#{nombre}: modo #{opts["modo"]}")
+}
+
+configurar("app", **{ modo: "dev" })</code></pre>
+
+      <h3>Punto de entrada — <code>if __main__</code></h3>
+      <p>Para que un archivo funcione tanto como script ejecutable como librería importable, usa <code>if __main__ {}</code> — compila a <code>if (import.meta.main)</code> en JS.</p>
+      <pre><code>def suma(a, b) { return a + b }
+def resta(a, b) { return a - b }
+
+# Este bloque solo se ejecuta si el archivo se invoca directamente
+if __main__ {
+  print(suma(3, 4))    # → 7
+  print(resta(10, 3))  # → 7
+}</code></pre>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+    <section id="control">
+      <h2>Control de flujo</h2>
+
+      <h3>If / elif / else</h3>
+      <pre><code>if edad >= 18 {
+  print("Mayor de edad")
+} elif edad >= 16 {
+  print("Casi mayor")
+} else {
+  print("Menor de edad")
+}
+
+# Ternario
+estado = edad >= 18 ? "adulto" : "menor"</code></pre>
+
+      <h3>Case / when</h3>
+      <pre><code>case nota {
+  when 9..10 { print("Sobresaliente") }
+  when 7..8  { print("Notable") }
+  when 5..6  { print("Aprobado") }
+  else       { print("Suspenso") }
+}</code></pre>
+
+      <h3>Bucles</h3>
+      <pre><code># For sobre rango .. (inclusivo) o ... (exclusivo)
+for i in 1..5  { print(i) }    # → 1 2 3 4 5
+for i in 1...5 { print(i) }    # → 1 2 3 4
+
+# Descendente — automático cuando from > to
+for i in 5..1  { print(i) }    # → 5 4 3 2 1
+for i in 5...1  { print(i) }   # → 4 3 2 1
+
+# For con range()
+for i in range(5)        { print(i) }   # → 0 1 2 3 4
+for i in range(1, 6)     { print(i) }   # → 1 2 3 4 5
+for i in range(0, 10, 2) { print(i) }   # → 0 2 4 6 8
+for i in range(5, 0, -1) { print(i) }   # → 5 4 3 2 1
+
+# For sobre array
+for item in ["a", "b", "c"] { print(item) }
+
+# While
+i = 0
+while i &lt; 5 {
+  print(i)
+  i += 1
+}
+
+# loop — bucle infinito; se sale con break
+loop {
+  linea = input("> ")
+  break if linea == "salir"
+}
+
+# break y next (continue) con condición postfija
+for n in 1..10 {
+  next if n == 3
+  break if n == 7
+  print(n)
+}
+
+# Break y continue de la forma clásica
+for n in 1..10 {
+  if n == 3 { continue }
+  if n == 7 { break }
+  print(n)
+}</code></pre>
+
+      <h3>Manejo de errores</h3>
+      <pre><code>try {
+  contenido = f_read("datos.txt")
+  print(contenido)
+} except e {
+  print("Error: #{e}")
+} finally {
+  print("Siempre se ejecuta")
+}</code></pre>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- FUNCIONES -->
+    <section id="funciones">
+      <h2>Funciones</h2>
+
+      <h3>Definición básica</h3>
+      <p>Las funciones se definen con <code>def</code> o con <code>fn</code> (alias estilo Rust) — son completamente equivalentes.</p>
+      <pre><code>def saludar(nombre = "mundo") {
+  print("Hola, #{nombre}")
+}
+
+# fn es alias exacto de def
+fn saludar(nombre = "mundo") {
+  print("Hola, #{nombre}")
+}
+
+saludar("Victor")   # → Hola, Victor
+saludar()           # → Hola, mundo</code></pre>
+
+      <h3>Parámetros tipados, splat y kwargs</h3>
+      <pre><code>def doble(x: int) {
+  return x * 2
+}
+
+def suma(*nums) {
+  return nums | reduce(->(a, b) { a + b })
+}
+
+def crear_usuario(nombre, **opts) {
+  return { nombre: nombre, admin: opts["admin"] }
+}
+
+print(suma(1, 2, 3, 4))          # → 10
+print(crear_usuario("Ana", **{ admin: true }))</code></pre>
+
+      <h3>Funciones async</h3>
+      <pre><code>async def obtener_datos(url) {
+  datos = await http_get(url)
+  return from_json(datos)
+}
+
+# async fn — equivalente exacto
+async fn obtener_datos(url) {
+  datos = await http_get(url)
+  return from_json(datos)
+}
+
+usuarios = await obtener_datos("https://api.ejemplo.com/users")</code></pre>
+
+      <h3>Lambdas</h3>
+      <pre><code># Lambda con un parámetro implícito (_)
+doble    = -> { _ * 2 }
+positivo = -> { _ > 0 }
+
+# Lambda con parámetros explícitos
+sumar = ->(a, b) { a + b }
+
+print(doble(5))       # → 10
+print(sumar(3, 4))    # → 7</code></pre>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- TIPOS DE DATOS -->
+    <section id="tipos">
+      <h2>Tipos de datos</h2>
+
+      <div class="grid">
+        <div class="mini">
+          <h3>Strings</h3>
+          <pre><code>s = "hola mundo"
+upcase(s)            # "HOLA MUNDO"
+downcase(s)          # "hola mundo"
+to_upper(s)          # alias de upcase
+to_lower(s)          # alias de downcase
+strip(s)             # quitar espacios
+trim_start(s)        # solo inicio
+trim_end(s)          # solo final
+length(s)            # 10
+len(s)               # 10 — alias de length
+s.length             # 10 — acceso de propiedad
+s.len                # 10 — alias de propiedad
+split(s, " ")        # ["hola", "mundo"]
+replace(s, "hola", "adiós")
+contains(s, "mundo") # true
+starts_with(s, "hola")
+ends_with(s, "mundo")
+starts_q(s, "hola")  # alias
+ends_q(s, "mundo")   # alias
+reverse(s)
+substring(s, 0, 4)   # "hola"
+slice(s, 0, 4)        # alias
+chars(s)             # ["h","o","l","a"," "...]
+chomp(s)             # quitar el salto de línea final
+pad_left(s, 15)      # "     hola mundo"
+pad_right(s, 15)     # "hola mundo     "
+count_substr(s, "o") # 2
+index_of(s, "mundo") # 5
+match_q(s, "hol.*")  # true (regex)
+scan(s, "[a-z]+")    # todas las coincidencias
+word_wrap(s, 40)     # ajustar a N chars
+sprintf("{0} tiene {1} letras", s, length(s))   # marcadores {0}, {1}…
+repeat(s, 3)         # "hola mundohola mundohola mundo"
+unichr(65)           # "A"
+to_hex(255)          # "ff"
+from_hex("ff")       # 255</code></pre>
+        </div>
+        <div class="mini">
+          <h3>Arrays</h3>
+          <pre><code>a = [1, 2, 3, 4, 5]
+push(a, 6)           # añadir al final
+pop(a)               # quitar el último
+shift(a)             # quitar el primero
+unshift(a, 0)        # añadir al inicio
+first(a)             # 1
+last(a)              # 6
+size(a)              # longitud
+a.length             # longitud — propiedad JS
+a.len                # longitud — alias de propiedad
+sort(a)              # ordenar
+uniq(a)              # sin duplicados
+reverse_a(a)         # invertir
+flatten([[1,2],[3]])  # [1,2,3]
+compact([1,nil,2])   # [1,2]
+take(a, 3)           # [1,2,3]
+drop(a, 2)           # [3,4,5]
+slice(a, 1, 3)       # [2,3]
+fill(3, 0)           # [0,0,0]
+rotate(a, 2)         # [3,4,5,1,2]
+shuffle(a)           # orden aleatorio
+sample(a)            # elemento aleatorio
+each_with_index(a, ->(x,i) { print("#{i}: #{x}") })
+chunk(a, 2)          # [[1,2],[3,4],[5]]
+each_slice(a, 2, ->(g) { print(g) })   # llama a la función con cada grupo
+include_q(a, 3)      # true
+index_of(a, 3)       # 2</code></pre>
+        </div>
+        <div class="mini">
+          <h3>Hashes</h3>
+          <pre><code>h = { nombre: "Victor", edad: 30 }
+h["nombre"]              # "Victor"
+h["ciudad"] = "BCN"      # añadir clave
+keys(h)                  # ["nombre", "edad", ...]
+values(h)                # ["Victor", 30, ...]
+has_key_q(h, "nombre")   # true
+merge(h, { pais: "ES" }) # nuevo hash combinado
+merge_b(h, { pais: "ES" }) # modifica h en sitio
+deep_merge(h1, h2)       # merge recursivo
+delete(h, "edad")
+size(h)                  # número de claves
+select_keys(h, ["nombre"])   # { nombre: "Victor" }
+reject_keys(h, ["edad"])     # sin "edad"
+map_values(h, -> { _ * 2 })  # transforma valores
+transform_keys(h, -> { upcase(_) }) # transforma claves
+rename_key(h, "nombre", "name")
+to_a(h)                  # [[k,v], ...]
+dig(h, "a", "b", "c")   # acceso seguro anidado</code></pre>
+        </div>
+        <div class="mini">
+          <h3>Conversiones</h3>
+          <pre><code>int("42")        # 42
+float("3.14")    # 3.14
+str(42)          # "42"
+bool(1)          # true
+type(42)         # "number"
+type_of(42)      # alias de type
+is_int_q(42)     # true
+is_str_q("x")   # true
+is_bool_q(true)  # true
+is_hash_q({})   # true
+is_array_q([])   # true
+is_nil(nil)      # true
+nil_q(nil)       # true
+not_nil_q(x)     # true si no es nil
+defined_q(x)     # true si está definido
+empty_q([])      # true
+to_json(obj)     # serializar
+from_json(str)   # deserializar
+to_hex(255)      # "ff"
+from_hex("ff")   # 255</code></pre>
+        </div>
+      </div>
+
+      <h3>Destructuring</h3>
+      <pre><code>a, b, c = [1, 2, 3]
+print(a)    # 1
+print(b)    # 2
+
+# En un forIn a for loop
+pares = [["Ana", 30], ["Luis", 25]]
+for nombre, edad in pares {
+  print("#{nombre} tiene #{edad} años")
+}</code></pre>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- PIPELINE -->
+    <section id="pipeline">
+      <h2>Pipeline <code>|</code></h2>
+      <p>El operador <code>|</code> pasa el resultado de una expresión como primer argumento de la siguiente función. Es la característica más expresiva de Spork para trabajar con colecciones.</p>
+
+      <pre><code># Sin pipeline
+resultado = join(map(filter(sort([3,1,4,1,5,9,2,6]), -> { _ > 3 }), -> { _ * 2 }), ", ")
+
+# Con pipeline — mismo resultado, mucho más legible
+resultado = [3, 1, 4, 1, 5, 9, 2, 6]
+  | uniq
+  | filter -> { _ > 3 }
+  | sort
+  | map -> { _ * 2 }
+  | join(", ")
+
+print(resultado)   # → "8, 10, 12, 18"</code></pre>
+
+      <h3>Funciones de transformación</h3>
+      <table>
+        <tr><th>Función</th><th>Descripción</th><th>Ejemplo</th></tr>
+        <tr><td><code>map</code></td><td>Transformar cada elemento</td><td><code>| map -> { _ * 2 }</code></td></tr>
+        <tr><td><code>filter</code></td><td>Quedarse con los que cumplen</td><td><code>| filter -> { _ > 0 }</code></td></tr>
+        <tr><td><code>reduce</code></td><td>Acumular en un valor</td><td><code>| reduce(->(a,b) { a+b })</code></td></tr>
+        <tr><td><code>flat_map</code></td><td>Map + aplanar un nivel</td><td><code>| flat_map -> { [_, _*10] }</code></td></tr>
+        <tr><td><code>sort</code></td><td>Ordenar ascendente</td><td><code>| sort</code></td></tr>
+        <tr><td><code>sort_by</code></td><td>Ordenar por campo</td><td><code>| sort_by -> { _.edad }</code></td></tr>
+        <tr><td><code>group_by</code></td><td>Agrupar por clave</td><td><code>| group_by -> { _ % 2 }</code></td></tr>
+        <tr><td><code>partition</code></td><td>Dividir en [cumple, no cumple]</td><td><code>| partition -> { _ > 3 }</code></td></tr>
+        <tr><td><code>chunk</code></td><td>Dividir en grupos de N</td><td><code>| chunk(3)</code></td></tr>
+        <tr><td><code>sliding</code></td><td>Ventanas deslizantes</td><td><code>| sliding(3)</code></td></tr>
+        <tr><td><code>zip_with</code></td><td>Combinar dos arrays</td><td><code>| zip_with(b, ->(x,y){x+y})</code></td></tr>
+      </table>
+
+      <h3>Funciones de consulta</h3>
+      <table>
+        <tr><th>Función</th><th>Descripción</th></tr>
+        <tr><td><code>find</code></td><td>Primer elemento que cumple</td></tr>
+        <tr><td><code>find_index</code></td><td>Índice del primer match</td></tr>
+        <tr><td><code>any_q</code></td><td>¿Alguno cumple?</td></tr>
+        <tr><td><code>all_q</code></td><td>¿Todos cumplen?</td></tr>
+        <tr><td><code>none_q</code></td><td>¿Ninguno cumple?</td></tr>
+        <tr><td><code>count</code></td><td>Total o cuántos cumplen</td></tr>
+        <tr><td><code>tally</code></td><td>Frecuencias de cada valor</td></tr>
+        <tr><td><code>frequencies</code></td><td>Alias de tally</td></tr>
+      </table>
+
+      <h3>Funciones de agregación</h3>
+      <table>
+        <tr><th>Función</th><th>Descripción</th></tr>
+        <tr><td><code>sum</code></td><td>Suma total</td></tr>
+        <tr><td><code>sum_by</code></td><td>Suma de fn(x) para cada elemento</td></tr>
+        <tr><td><code>average</code></td><td>Media aritmética</td></tr>
+        <tr><td><code>average_by</code></td><td>Media de fn(x)</td></tr>
+        <tr><td><code>min_a</code></td><td>Mínimo</td></tr>
+        <tr><td><code>max_a</code></td><td>Máximo</td></tr>
+        <tr><td><code>min_by</code></td><td>Elemento con menor fn(x)</td></tr>
+        <tr><td><code>max_by</code></td><td>Elemento con mayor fn(x)</td></tr>
+        <tr><td><code>join</code></td><td>Unir a string</td></tr>
+      </table>
+
+      <h3>Utilidades</h3>
+      <pre><code># tap: efecto secundario sin romper el pipeline
+resultado = datos
+  | sort
+  | tap -> { print("Ordenado: #{join(_, ", ")}") }
+  | filter -> { _ > 3 }
+
+# each: iterar sin transformar
+[1, 2, 3] | each -> { print(_) }
+
+# Pipeline con objetos
+personas = [p1, p2, p3]   # cada uno { nombre: "...", edad: N }
+
+resumen = personas
+  | sort_by -> { _.edad }
+  | filter -> { _.edad >= 18 }
+  | map -> { "#{_.nombre} (#{_.edad})" }
+  | join(", ")</code></pre>
+
+      <h3>Programación funcional</h3>
+
+      <h4 style="margin:16px 0 8px;font-size:16px">Colecciones — nuevas funciones</h4>
+      <pre><code># reject — contrario de filter
+adultos   = personas | filter  -> { _.edad >= 18 }
+menores   = personas | reject  -> { _.edad >= 18 }
+
+# pluck — extraer campo de cada elemento
+nombres   = personas | pluck("nombre")       # ["Ana", "Bea", "Carlos"]
+
+# pick / omit — subconjunto de hash
+completo  = { nombre: "Ana", edad: 30, email: "a@b.com" }
+publico   = pick(completo, "nombre", "email")    # { nombre: "Ana", email: "a@b.com" }
+sin_email = omit(completo, "email")              # { nombre: "Ana", edad: 30 }
+
+# assoc / dissoc — inmutabilidad
+original  = { x: 1, y: 2 }
+movido    = assoc(original, "x", 99)     # { x: 99, y: 2 }  — original sin tocar
+sin_y     = dissoc(original, "y")        # { x: 1 }
+
+# reduce seguro (no explota con array vacío)
+nums = [1, 2, 3, 4, 5]
+suma = reduce(nums, ->(a, b) { a + b })          # 15
+suma = reduce(nums, ->(a, b) { a + b }, 0)       # 15 con valor inicial
+vacio = reduce([], ->(a, b) { a + b })           # nil (no explota)</code></pre>
+      
+
+      <h4 style="margin:16px 0 8px;font-size:16px">Composición de funciones</h4>
+      <pre><code># partial — aplicación parcial
+def sumar(a, b) { return a + b }
+sumar5 = partial(sumar, 5)
+print(sumar5(3))             # → 8
+print(sumar5(10))            # → 15
+
+# compose — de derecha a izquierda
+def doble(x) { return x * 2 }
+def sumar1(x) { return x + 1 }
+doble_luego_mas1 = compose(sumar1, doble)
+print(doble_luego_mas1(4))   # → 9  (4*2 + 1)
+
+# pipe — de izquierda a derecha (más legible con datos)
+procesar = pipe(doble, sumar1)
+print(procesar(4))           # → 9  (igual que compose pero en orden natural)
+
+# deep_get / deep_set — acceso por ruta
+datos = { user: { address: { city: "Madrid" } } }
+ciudad = deep_get(datos, "user.address.city")         # → "Madrid"
+movido = deep_set(datos, "user.address.city", "BCN")  # copia inmutable</code></pre>
+      
+
+      <h4 style="margin:16px 0 8px;font-size:16px">Pipelines asíncronos</h4>
+      <pre><code># await_map — map asíncrono (todas las promesas en paralelo)
+urls = ["https://api.ejemplo.com/1", "https://api.ejemplo.com/2"]
+datos = await_map(urls, ->(url) { http_get(url) })
+
+# await_filter — filter asíncrono
+activos = await_filter(usuarios, ->(u) { check_activo(u.id) })
+
+# await_all — esperar todas las promesas
+resultados = await_all([fetch_json(url1), fetch_json(url2), fetch_json(url3)])</code></pre>
+      
+
+      <div class="info">
+        <strong>Resumen de nuevas funciones FP:</strong><br>
+        <code>reject</code>, <code>pluck</code>, <code>pick</code>, <code>omit</code>, <code>assoc</code>, <code>dissoc</code>,
+        <code>deep_get</code>, <code>deep_set</code>, <code>partial</code>, <code>compose</code>, <code>pipe</code>,
+        <code>reduce</code> (mejorado), <code>await_map</code>, <code>await_filter</code>, <code>await_all</code>
+      </div>
+      
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- CLASES Y STRUCTS -->
+    <section id="structs">
+      <h2>Structs</h2>
+      <p>Spork 2 <strong>ya no tiene programación orientada a objetos</strong>: no existen <code>class</code>, herencia, <code>self</code>, <code>super</code> ni los decoradores <code>@property</code>, <code>@staticmethod</code> y <code>@classmethod</code>. El modelo es el de Julia y Rust: datos tipados en un <code>struct</code> y funciones normales que los reciben.</p>
+
+      <h3>Definir y usar un struct</h3>
+      <pre><code>struct Punto {
+  x: int            # sin prefijo = val → inmutable
+  y: int
+}
+
+struct Contador {
+  var n: int = 0    # var → mutable, con valor por defecto
+  val paso: int
+}
+
+def distancia(a: Punto, b: Punto) {
+  return sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2)
+}
+
+p = Punto(10, 20)
+q = Punto(13, 24)
+print(distancia(p, q))   # → 5
+print(p.x)               # → 10</code></pre>
+
+      <div class="info">
+        Reglas: los campos son <strong>inmutables por defecto</strong>; <code>var</code> marca un campo mutable y <code>val</code> (o nada) uno inmutable. Las funciones asociadas viven <strong>fuera</strong> del struct — no hay métodos internos.
+      </div>
+
+      <h3>Migrar de clases a structs</h3>
+      <pre><code># Antes (ya no existe)         # Ahora
+# class User {                 struct User {
+#   def __init__(n, e) {         nombre: str
+#     self.nombre = n            edad: int
+#     self.edad = e            }
+#   }
+#   def info() { ... }         def info(u: User) {
+# }                              return "#{u.nombre} (#{u.edad} años)"
+#                              }
+# u.info()                     info(u)</code></pre>
+
+      <h3>Cómo se emite en cada target</h3>
+      <table>
+        <tr><th>Target</th><th>Resultado</th></tr>
+        <tr><td>Bun / navegador (JS)</td><td>Objeto plano; <code>Object.freeze</code> si todos los campos son <code>val</code></td></tr>
+        <tr><td>Rust</td><td><code>struct</code> nativo con <code>#[derive(Debug, Clone)]</code> y una función constructora tipada (la mutabilidad la decide el binding)</td></tr>
+        <tr><td>Kotlin</td><td><code>data class</code> con <code>val</code>/<code>var</code> por campo</td></tr>
+      </table>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- ERRORES COMUNES -->
+    <section id="errores">
+      <h2>Errores comunes al empezar</h2>
+
+      <h3>Comparar arrays con ==</h3>
+      <pre><code># ❌ Esto siempre es false — compara referencias
+[1, 2, 3] == [1, 2, 3]
+
+# ✅ Usar to_json para comparar contenido
+to_json([1, 2, 3]) == to_json([1, 2, 3])</code></pre>
+
+      <h3>Multilínea</h3>
+      <p>Las llamadas, los arrays, los hashes y los arrays de hashes pueden repartirse en varias líneas, también con coma final:</p>
+      <pre><code>resultado = max(
+  1,
+  2
+)
+
+personas = [
+  { nombre: "Ana", edad: 30 },
+  { nombre: "Luis", edad: 25 },
+]</code></pre>
+      <p>Lo que no admite es partir la lista de parámetros de un <code>def</code> en varias líneas:</p>
+      <pre><code># ❌ Error de sintaxis ("Se esperaba el nombre del parámetro")
+def suma(a,
+         b) { return a + b }
+
+# ✅ En una sola línea
+def suma(a, b) { return a + b }</code></pre>
+
+      <h3>reduce con dos parámetros</h3>
+      <pre><code># ❌ El parámetro implícito _ solo funciona con un argumento
+[1,2,3] | reduce -> { acc + _ }
+
+# ✅ Parámetros explícitos para funciones de dos argumentos
+[1,2,3] | reduce(->(a, b) { a + b })
+
+# Lo mismo aplica a zip_with
+[1,2,3] | zip_with([4,5,6], ->(x, y) { x + y })</code></pre>
+
+      <h3>Claves reservadas en hashes</h3>
+      <pre><code># ❌ false y true son keywords, no sirven como claves literales
+{ false: 3, true: 2 }
+
+# ✅ Acceder con string si el resultado viene de count_by, etc.
+resultado = datos | count_by -> { _ > 0 }
+resultado["true"]
+resultado["false"]</code></pre>
+
+      <h3 id="crash-now"><code>#crash_now()</code> — depuración de bloqueos del compilador</h3>
+      <p>Cuando el compilador se queda bloqueado sin error visible, <code>#crash_now()</code> te permite localizar exactamente qué línea lo causa usando bisección binaria: ve comentando mitades del código hasta encontrar el fragmento que congela la compilación.</p>
+
+      <div class="grid">
+        <div>
+          <p><strong>Causas frecuentes de bloqueo</strong></p>
+          <ul style="margin:8px 0 0 16px;font-size:14px;line-height:1.8">
+            <li>Tags UI que el emitter no reconoce dentro de <code>app{}</code></li>
+            <li>Propiedades con nombre reservado en un bloque <code>chart{}</code></li>
+            <li>Importaciones circulares entre librerías <code>.spk</code></li>
+            <li>Un <code>}</code> extra que deja el parser en bucle infinito</li>
+          </ul>
+        </div>
+        <div>
+          <p><strong>Técnica de bisección</strong></p>
+          <pre style="margin:0"><code># Paso 1 — comenta la mitad inferior del archivo
+# ¿Compila? → el bug está en la mitad comentada
+# ¿Sigue bloqueado? → el bug está en la mitad visible
+
+# Paso 2 — repite en la mitad problemática
+# hasta aislar la línea exacta</code></pre>
+        </div>
+      </div>
+
+      <pre><code># Ejemplo: import circular graphics.spk → vspk → graphics (bucle infinito)
+# ❌ graphics.spk tiene `import "vspk"` y vspk.spk tiene `import "graphics"`
+#    → el compilador se cuelga resolviendo dependencias
+
+# ✅ Quitar el import redundante del archivo raíz
+# Los tags chart{}, img{}, video{}, audio{} son nativos de Spork
+# y NO necesitan ningún import para funcionar:
+
+app "Demo" {
+  page Inicio "/" {
+    # ✅ Funciona sin import "graphics"
+    chart {
+      type: "bar"
+      label: "Ventas"
+      xs: ["Ene","Feb","Mar"]
+      ys: [100, 200, 150]
+    }
+  }
+}</code></pre>
+      
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- BLOQUES RAW -->
+    <section id="raw">
+      <h2>Bloques raw</h2>
+      <p>Los bloques raw incrustan código nativo cuando algo no se expresa bien en Spork, o para usar librerías externas directamente.</p>
+
+      <table>
+        <tr><th>Bloque</th><th>Uso</th><th>Target</th></tr>
+        <tr><td><code>bun {}</code></td><td>JS/TS nativo para Bun. En el target Rust GUI se lanza como subproceso con JSON bridge — mismo mecanismo que <code>python{}</code>.</td><td>Bun / vspk (GUI Rust)</td></tr>
+        <tr><td><code>js {}</code></td><td>JavaScript para el navegador</td><td>Web / Visual Spork</td></tr>
+        <tr><td><code>html {}</code></td><td>HTML literal</td><td>Web / Visual Spork</td></tr>
+        <tr><td><code>python {}</code></td><td>Ejecuta Python vía <code>uv</code>, comparte variables. En Rust GUI: subproceso <code>CREATE_NO_WINDOW</code>.</td><td>Bun / vspk (GUI)</td></tr>
+        <tr><td><code>rust {}</code></td><td>Código Rust incrustado. Necesita la cabecera <code>#@rs</code>; en un script Bun el bloque se ignora con un aviso. Ver <a href="#raw">más abajo</a>.</td><td>#@rs</td></tr>
+        <tr><td><code>kotlin {}</code></td><td>Código Kotlin nativo para Android, con las directivas <code>@androidDependency</code>, <code>@androidManifestAttr</code> y <code>@androidAbiFilters</code></td><td>Android (<code>#@kt</code>)</td></tr>
+        <tr><td><code>wasi {}</code></td><td>Programa WebAssembly completo (WASI): corre en vspk con Wasmtime o en el navegador con polyfill. Ver <a href="#wasi">wasi{}</a>.</td><td>vspk / Web</td></tr>
+        <tr><td><code>wasm {}</code></td><td>Módulo Rust con wasm-bindgen (se compila con <code>wasm-pack</code>): <code>def</code> tipadas cuyo cuerpo es Rust, o Rust crudo. Se carga desde <code>assets/</code>. Ver <a href="#wasm-pack">wasm{}</a>.</td><td>Web / Android</td></tr>
+        <tr><td><code>wasmc {}</code></td><td>WASM puro sin wasm-bindgen — ABI C nativa, sin glue JS. Más ligero. Ver <a href="#wasmc">wasmc{}</a>.</td><td>Web / vspk / Bun</td></tr>
+      </table>
+
+      <pre><code># bun{}: acceder a las APIs nativas de Bun
+bun {
+  const uuid = crypto.randomUUID()
+  console.log(uuid)
+}
+
+# python{}: llamar a librerías Python desde Spork
+python {
+  import pandas as pd
+  df = pd.read_csv("ventas.csv")
+  total = float(df["importe"].sum())
+}
+print("Total: #{total}")   # la variable total vuelve a Spork
+
+# html{}: HTML literal en apps Visual Spork
+html {
+  &lt;video controls style="width:100%">
+    &lt;source src="video.mp4" type="video/mp4">
+  &lt;/video>
+}</code></pre>
+
+      <h3 id="python-uv">Bloque <code>python{}</code> — Python con <code>uv</code></h3>
+      <p>Un bloque <code>python{}</code> ejecuta código Python real en un subproceso y se comunica con Spork por JSON. Se lanza con <a href="https://docs.astral.sh/uv/" target="_blank" rel="noopener"><code>uv</code></a>, así que las librerías que importes se instalan solas la primera vez, sin <code>pip</code> ni entornos virtuales.</p>
+
+      <pre><code>python {
+  import numpy as np
+  datos = [3, 1, 4, 1, 5, 9, 2, 6]
+  media = float(np.mean(datos))
+  ordenado = np.sort(datos).tolist()
+}
+print("Media: #{media}")        # las variables vuelven a Spork
+print("Orden: #{ordenado}")</code></pre>
+
+      <h4>Cómo se ejecuta</h4>
+      <ul>
+        <li>Spork lanza <code>uv run --no-project --with &lt;paquetes&gt;</code>: no toca ningún proyecto ni deja entornos en tu carpeta.</li>
+        <li><strong>Dónde busca uv:</strong> primero el propio de Spork (<code>%APPDATA%\spork\uv.exe</code> en Windows, <code>~/.spork/uv</code> en Linux/macOS) y luego <code>uv</code> del <code>PATH</code>. Si no encuentra ninguno, usa <code>python3</code> / <code>python</code> / <code>py</code> sin instalar paquetes.</li>
+        <li>Si el código tiene un error de sintaxis, lo detecta al compilar. Si falla al ejecutarse, el error sale como <code>[spork:python] …</code> con el mensaje de Python.</li>
+      </ul>
+
+      <h4>Paquetes</h4>
+      <p>Los paquetes se deducen de los <code>import</code> / <code>from … import</code> del bloque (la biblioteca estándar se ignora). Cuando el nombre del módulo no coincide con el del paquete, Spork lo traduce:</p>
+      <table>
+        <tr><th>Import</th><th>Paquete</th><th>Import</th><th>Paquete</th></tr>
+        <tr><td><code>PIL</code></td><td>Pillow</td><td><code>bs4</code></td><td>beautifulsoup4</td></tr>
+        <tr><td><code>cv2</code></td><td>opencv-python</td><td><code>yaml</code></td><td>PyYAML</td></tr>
+        <tr><td><code>sklearn</code></td><td>scikit-learn</td><td><code>dotenv</code></td><td>python-dotenv</td></tr>
+        <tr><td><code>skimage</code></td><td>scikit-image</td><td><code>dateutil</code></td><td>python-dateutil</td></tr>
+      </table>
+      <p>Para fijar versiones o paquetes que no aparecen en un <code>import</code>, escribe una línea <code># uv: …</code> dentro del bloque. Si existe, <strong>sustituye</strong> a la detección automática:</p>
+      <pre><code>python {
+  # uv: pandas==2.2.3, openpyxl
+  import pandas as pd
+  df = pd.read_excel("ventas.xlsx")
+  total = float(df["importe"].sum())
+}</code></pre>
+      <p>Algunos casos se resuelven solos: <code>pydub</code> añade <code>audioop-lts</code> en Python 3.13 o superior, donde <code>audioop</code> ya no existe.</p>
+
+      <h4>Variables entre Spork y Python</h4>
+      <table>
+        <tr><th>Dirección</th><th>Qué pasa</th></tr>
+        <tr><td><strong>Spork → Python</strong></td><td>Las variables de Spork cuyo nombre aparece en el bloque llegan como variables de Python.</td></tr>
+        <tr><td><strong>Python → Spork</strong></td><td>Las variables que asignes a nivel superior (las que no empiezan por <code>_</code>) vuelven a Spork al terminar el bloque.</td></tr>
+        <tr><td><strong>Tipos</strong></td><td><code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>list</code>, <code>dict</code> y <code>None</code>. Los arrays de NumPy se convierten con <code>.tolist()</code>; cualquier otro objeto se convierte a texto, así que pasa a tipos simples (<code>float(…)</code>, <code>.tolist()</code>) antes de terminar.</td></tr>
+        <tr><td><strong><code>print</code></strong></td><td>Lo que imprima Python sale por la consola del programa.</td></tr>
+      </table>
+      <p>Si el bloque define una función (<code>def nombre(a, b): …</code>), Spork la llama usando como argumentos las variables que se llamen igual que sus parámetros, y devuelve el resultado. Es la forma que usa <a href="#visual"><code>$backend</code></a> para exponer funciones Python a la página.</p>
+
+      <div class="info">
+        <strong>Dónde funciona:</strong> en Bun y en vspk (y como <code>$backend</code> de una app visual). No existe en el navegador puro ni en Android, porque necesita lanzar un subproceso. Para el código largo, <code>python { use: "mi_script.py" }</code> carga el bloque desde un archivo.
+      </div>
+
+      <h3>Referencia a archivo externo — <code>use:</code></h3>
+      <p>Cualquier bloque raw puede cargar su código desde un archivo externo en vez de inlinearlo:</p>
+      <pre><code># En vez de escribir el código dentro del bloque:
+python { use: "mi_script.py" }
+bun    { use: "helper.ts" }
+rust   { use: "calculo.rs" }
+
+# Útil cuando el script es largo, quieres reutilizarlo en varios .spk,
+# o para que tu editor lo coloree con su propio resaltado de sintaxis.
+# La ruta es relativa al .spk — Spork lee el archivo en tiempo de compilación.</code></pre>
+
+      <h3>Bloque <code>rust{}</code> — cómputo de alto rendimiento</h3>
+      <p>Para cálculos numéricos intensivos donde Python o JS son demasiado lentos. El bloque se compila con <code>cargo run</code> cada vez en un directorio temporal — <strong>no hay cache entre ejecuciones</strong>. Se invoca como subproceso real.</p>
+      <div class="note">
+        <strong>Pendiente de revisar:</strong> en el Spork 2 actual <code>spork run</code> solo cambia de target por la cabecera (<code>#@rs</code>, <code>#@kt</code>, <code>#@wasi</code>…): ya no detecta <code>rust{}</code> por sí solo y, en un script Bun, el bloque <code>rust{}</code> se ignora con un aviso. El protocolo de variables (<code>spk_in</code> / <code>spk_out</code>) que se describe aquí es el de la versión anterior (subproceso lanzado desde Bun) y no se ha vuelto a comprobar con el compilador nuevo.
+      </div>
+      <pre><code># Helecho de Barnsley — 1 millón de puntos con Rust
+n = 1000000
+
+rust {
+    let n = spk_get_num(&spk_in, "n") as usize;
+    let mut x = 0.0f64; let mut y = 0.0f64;
+    let mut seed: u64 = 12345;
+    let mut pts: Vec&lt;f64&gt; = Vec::with_capacity(n * 2);
+    for _ in 0..n {
+        seed ^= seed &lt;&lt; 13; seed ^= seed &gt;&gt; 7; seed ^= seed &lt;&lt; 17;
+        let r = (seed as f64) / (u64::MAX as f64);
+        let (nx, ny);
+        if r &lt; 0.01 { nx=0.0; ny=0.16*y; }
+        else if r &lt; 0.86 { nx=0.85*x+0.04*y; ny=-0.04*x+0.85*y+1.6; }
+        else if r &lt; 0.93 { nx=0.2*x-0.26*y; ny=0.23*x+0.22*y+1.6; }
+        else { nx=-0.15*x+0.28*y; ny=0.26*x+0.24*y+0.44; }
+        x=nx; y=ny;
+        pts.push(x); pts.push(y);
+    }
+    // Modo binario: bytes f64 crudos en vez de JSON — ~40x más rápido
+    spk_out.set_array_num_bin("puntos", &pts);
+}
+
+print("Calculados: #{size(puntos)} valores")  # puntos vuelve a Spork</code></pre>
+
+      <div class="info">
+        <strong>stdout — <code>println!</code> sí funciona.</strong> El subproceso se lanza con <code>stdout: inherit</code>, así que <code>println!</code> y <code>eprintln!</code> aparecen directamente en la consola de Spork. No interfieren con el protocolo de variables (que usa archivos temporales, no stdout).
+      </div>
+
+      <p>Para dependencias de crates.io usa <a href="#crate"><code>@crate</code></a>.</p>
+
+      <h3>Cómo se ejecuta</h3>
+      <p>Con la cabecera <code>#@rs</code> en las primeras líneas del <code>.spk</code>, <code>spork run app.spk</code> lo compila con <code>cargo run</code>.</p>
+      <div class="info">
+        <strong>Protocolo de variables:</strong> las variables del scope Spork se pasan al bloque como JSON en un archivo temporal. El bloque las lee con <code>spk_get_num(&amp;spk_in, "clave")</code> / <code>spk_get_str</code> / <code>spk_get_bool</code> / <code>spk_get_array_num</code> y escribe outputs con <code>spk_out.set_num("clave", valor)</code> / <code>set_str</code> / <code>set_bool</code>. Para arrays grandes usa el modo binario (<code>set_array_num_bin</code> / <code>spk_get_array_num_bin</code>) que escribe bytes f64 little-endian — medido ~40x más rápido para 1M números.
+      </div>
+      <div class="note">
+        <strong>Limitaciones del bridge JSON:</strong> los valores de entrada son planos — números, strings, booleans, arrays de f64/string. No se pueden pasar hashes/objetos anidados como valor de entrada directamente (el parser JSON del bridge es una implementación mínima sin serde). Para estructuras complejas, serializa a JSON string en Spork y deserializa dentro del bloque con tu propio parser. Los outputs tienen la misma restricción de tipos planos.
+      </div>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- WASM -->
+    <section id="wasm">
+      <h2>WebAssembly — <code>wasm{}</code>, <code>wasmc{}</code> y <code>wasi{}</code></h2>
+      <p>Spork 2 tiene tres formas de WebAssembly: <code>wasm{}</code> (Rust con <code>wasm-bindgen</code>, compilado con <code>wasm-pack</code>) para módulos de cálculo que viven en la página, <code>wasmc{}</code> para módulos puros sin glue JS y <code>wasi{}</code> para programas completos. Corren en el navegador, en una ventana de app y en el móvil.</p>
+
+      <div class="note">
+        <strong><code>wasm{}</code> es el modo recomendado para páginas.</strong> Spork compila el módulo con <code>wasm-pack</code> <em>primero</em> y luego construye la página, que carga el <code>.wasm</code> y su glue <code>.js</code> como ficheros reales desde <code>assets/</code> (nunca en base64). Necesitas Rust y <code>wasm-pack</code> instalados.
+      </div>
+
+      <h3 id="wasm-pack"><code>wasm{}</code> — wasm-bindgen / wasm-pack</h3>
+      <p>Dentro del bloque declaras funciones tipadas con <code>def</code>; su cuerpo es Rust en un bloque <code>rust { … }</code>. Un <code>rust { … }</code> suelto a nivel del bloque sirve para estado y utilidades (por ejemplo un <code>static mut</code>). Las funciones quedan exportadas y se llaman desde el JS de la página como si fueran globales.</p>
+
+      <pre><code>import "web"
+
+wasm {
+  rust {
+    static mut BUF: Vec&lt;u8&gt; = Vec::new();
+  }
+
+  def rellenar(n: int): bool {
+    rust {
+      let mut v = vec![0u8; n as usize];
+      for i in 0..v.len() { v[i] = (i % 256) as u8; }
+      unsafe { BUF = v; }
+    }
+    return true
+  }
+
+  def buf_ptr(): int { rust { return unsafe { BUF.as_ptr() as i32 }; } }
+  def buf_len(): int { rust { return unsafe { BUF.len() as i32 }; } }
+}
+
+app "Demo" {
+  page Home "/" {
+    js {
+      rellenar(1000000)
+      // lectura sin copiar de la memoria del wasm
+      const datos = __spkWasm.u8(buf_ptr(), buf_len())
+      console.log(datos.length, datos[10])
+    }
+  }
+}</code></pre>
+
+      <h4>Qué ocurre al ejecutar</h4>
+      <ol>
+        <li><code>spork run</code> detecta el bloque <code>wasm{}</code> y compila con <code>wasm-pack build --target web --release</code>. Si el <code>.spk</code> no ha cambiado, reutiliza el resultado anterior.</li>
+        <li>El paquete resultante (<code>&lt;nombre&gt;.js</code> y <code>&lt;nombre&gt;_bg.wasm</code>) se copia a <code>assets/</code> junto a la página, y la página lo carga desde ahí.</li>
+        <li>Las funciones exportadas se publican como globales y los bloques <code>js{}</code> de la página esperan a que el wasm esté listo antes de ejecutarse. También puedes usar <code>on_wasm_ready { … }</code>, que es un alias de <code>js{}</code> con ese significado.</li>
+      </ol>
+
+      <h4>Desde JavaScript</h4>
+      <table>
+        <tr><th>Elemento</th><th>Qué es</th></tr>
+        <tr><td>funciones de <code>wasm{}</code></td><td>Disponibles como funciones globales (<code>rellenar(…)</code>).</td></tr>
+        <tr><td><code>__spkWasm.mem</code></td><td>La memoria lineal del módulo (<code>WebAssembly.Memory</code>).</td></tr>
+        <tr><td><code>__spkWasm.u8(ptr, len)</code> · <code>f64(ptr, len)</code> · <code>i32(ptr, len)</code></td><td>Vistas tipadas sobre la memoria del wasm: lectura sin copiar. Se piden con un puntero y una longitud devueltos por tus funciones.</td></tr>
+        <tr><td>evento <code>spork-wasm-ready</code></td><td>Se dispara en <code>window</code> cuando el módulo ya está cargado.</td></tr>
+      </table>
+
+      <h4>Rust crudo y crates</h4>
+      <p>Si prefieres escribir el módulo entero en Rust, usa <code>wasm { rust { … } }</code> con <code>use wasm_bindgen::prelude::*;</code> y <code>#[wasm_bindgen]</code> en cada función exportada, y declara las dependencias con <a href="#crate"><code>@crate</code></a>:</p>
+      <pre><code>@crate "wasm-bindgen" "0.2"
+@crate "web-sys" {
+  version = "0.3"
+  features = ["Window", "Document", "HtmlCanvasElement", "CanvasRenderingContext2d"]
+}
+
+wasm {
+  rust {
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen]
+    pub fn suma(a: i32, b: i32) -&gt; i32 { a + b }
+  }
+}</code></pre>
+
+      <h4>Dónde corre</h4>
+      <ul>
+        <li><strong>Navegador / ventana de app:</strong> el navegador no carga módulos ni <code>.wasm</code> desde <code>file://</code>. Por eso, con <code>wasm{}</code>, <code>spork run</code> sirve la página por <code>http</code> y la abre en una ventana de Chrome en modo app (no usa vspk). En Windows el servidor queda en segundo plano y se cierra al cerrar la ventana; con <code>--console</code> lo ves en la consola.</li>
+        <li><strong>Servidor suelto:</strong> junto al <code>.html</code> se genera <code>&lt;nombre&gt;_server.ts</code>. Se lanza con <code>bun &lt;nombre&gt;_server.ts [puerto] [--no-open]</code>; usa el puerto 3100 y, si está ocupado, prueba los siguientes. Abre el navegador solo.</li>
+        <li><strong>Android:</strong> con <code>#@kt</code> el <code>wasm{}</code> se compila primero y su paquete se copia a los <code>assets/</code> del APK. El WebView lo carga igual que en la web.</li>
+      </ul>
+
+      <div class="info">
+        <strong>Limitaciones:</strong> necesita <code>wasm-pack</code> (la primera compilación tarda por las dependencias de Rust); el módulo no tiene ficheros ni red propios (para eso, <code>web-sys</code> o el JS de la página); y desde <code>file://</code> directo no carga, hay que abrirlo por http.
+      </div>
+
+      <h3 id="wasmc"><code>wasmc{}</code> — WASM puro, sin glue JS</h3>
+      <p><code>wasmc{}</code> compila a WebAssembly con la ABI C nativa (<code>extern "C"</code>). El resultado es un <code>.wasm</code> ligero, sin wasm-bindgen y cargable directamente con <code>WebAssembly.instantiate()</code>. Es el sitio ideal para DSP y arrays grandes con <code>float_array</code> (memoria lineal zero-copy).</p>
+
+      <p>Un módulo <code>wasmc{}</code> vive en su propio fichero y se compila con la cabecera <code>#@rs</code>:</p>
+      <pre><code># mates.spk
+#@rs
+wasmc {
+  def suma(a: int, b: i64) -&gt; i64 {
+    return a + b
+  }
+
+  @memo
+  def fibonacci(n: i64) -&gt; i64 {
+    if n &lt;= 1 { return n }
+    return fibonacci(n - 1) + fibonacci(n - 2)
+  }
+}</code></pre>
+      <p><code>spork run mates.spk</code> compila el módulo: genera <code>wasmc_out/</code> y copia <code>mates.wasm</code> junto al <code>.spk</code>. El comando antiguo <code>spork compile wasmc</code> ya no existe.</p>
+
+      <h4>Usarlo desde un script Bun</h4>
+      <p>Otro <code>.spk</code> (un script normal, sin cabecera) declara las firmas con <code>wasm "fichero.wasm" { … }</code> y llama a las funciones como a cualquier otra. El <code>.wasm</code> es un fichero real, nunca base64, y se busca junto al <code>.spk</code>.</p>
+      <pre><code># uso.spk
+wasm "mates.wasm" {
+  def suma(a: int, b: i64) -&gt; i64
+  def fibonacci(n: i64) -&gt; i64
+}
+
+print(fibonacci(45))   # → 1134903170
+print(suma(3, 4))      # → 7</code></pre>
+      <ul>
+        <li>Los parámetros <code>int</code>, <code>i64</code> y <code>u64</code> se convierten solos a <code>BigInt</code> al entrar. Un resultado <code>i64</code> vuelve como número normal si cabe en 53 bits y como <code>BigInt</code> si no.</li>
+        <li>Si falta el <code>.wasm</code>, el programa se detiene con el aviso «No se encuentra …».</li>
+        <li>No hace falta <code>on_wasm_ready</code>: el módulo ya está cargado cuando se ejecuta el código que va después. Un bloque <code>on_wasm_ready { … }</code> es un alias de <code>js{}</code>, así que su cuerpo es JavaScript, no Spork (ver <a href="#on-wasm-ready">más abajo</a>).</li>
+        <li>No mezcles en el mismo fichero la cabecera <code>#@rs</code> y el bloque <code>wasm "…"</code>: el primero compila el módulo y el segundo lo consume.</li>
+      </ul>
+
+      <h4>Usarlo desde una página</h4>
+      <p>En una app web carga el <code>.wasm</code> desde un bloque <code>js{}</code> con <code>WebAssembly.instantiate()</code>, o llámalo desde un Web Worker con <code>worker("mates.wasm")</code> (junto al <code>.wasm</code> debe estar <code>mates.wasm.json</code>, el manifiesto del módulo): <code>await w.call("suma", 2, 3)</code>.</p>
+      <div class="info">
+        Si solo quieres calcular y mostrar, no necesitas un módulo aparte: <a href="#wasi"><code>wasi{}</code> / <code>#@wasi</code></a> compila el programa entero a WebAssembly y lo ejecuta Wasmtime.
+      </div>
+
+      <h3>Tipos en la frontera</h3>
+      <table>
+        <tr><th>Tipo Spork</th><th>Tipo C/WASM</th><th>Nota</th></tr>
+        <tr><td><code>int</code></td><td><code>i64</code></td><td>int → i64 por defecto en wasmc</td></tr>
+        <tr><td><code>i32</code> / <code>int32</code></td><td><code>i32</code></td><td>—</td></tr>
+        <tr><td><code>i64</code> / <code>int64</code></td><td><code>i64</code></td><td>Cruza como BigInt</td></tr>
+        <tr><td><code>i128</code> / <code>int128</code></td><td><code>i128</code></td><td>En la ABI C se trunca a i64 — usar con cuidado</td></tr>
+        <tr><td><code>float</code> / <code>f64</code></td><td><code>f64</code></td><td>—</td></tr>
+        <tr><td><code>f32</code></td><td><code>f32</code></td><td>—</td></tr>
+        <tr><td><code>str</code></td><td>ptr + len</td><td>Genera <code>__fn_ptr()</code> y <code>__fn_len()</code> automáticamente</td></tr>
+        <tr><td><code>float_array</code></td><td>ptr i32</td><td>Array de f64 en memoria lineal, zero-copy</td></tr>
+      </table>
+      <div class="note">
+        <strong>Límite de <code>i64</code>:</strong> <code>fibonacci(92)</code> es el máximo sin desbordar. Para valores mayores devuelve <code>-> str</code> desde un bloque <code>rust{}</code> interno que calcule con una crate de precisión arbitraria (<a href="#crate"><code>@crate</code></a>).
+      </div>
+
+      <h3><code>@memo</code></h3>
+      <p>Añade una caché <code>thread_local</code> a la función; las llamadas recursivas también pasan por ella, no solo las externas. Esencial en recursivas como Fibonacci.</p>
+
+      <h3>Memoria zero-copy — <code>float_array</code></h3>
+      <p>Para devolver arrays grandes (coordenadas, audio, señales) sin serializar nada, declara el retorno como <code>float_array</code>. El patrón tiene dos pasos separados a propósito: primero se ejecutan <strong>todas</strong> las funciones y después se lee con <code>.read()</code>, porque cada llamada puede crecer la memoria (<code>memory.grow()</code>) e invalidar los buffers capturados antes.</p>
+      <pre><code>wasmc {
+  def calcular(n: int): float_array {
+    result = []
+    for i in range(n) {
+      push(result, float(i) * 1.5)
+    }
+    return result
+  }
+}
+
+js {
+  calcular(10000);                   // ejecutar primero
+  const datos = calcular.read();     // leer después — Float64Array zero-copy
+  console.log(datos[0], datos.length);
+}</code></pre>
+      <p>Para otros tipos (píxeles <code>u8</code>, audio <code>f32</code>, índices <code>i32</code>) el objeto <code>__spkWasm</code> ofrece vistas sobre la memoria lineal: <code>__spkWasm.u8(ptr, len)</code>, <code>.f64()</code>, <code>.f32()</code> y <code>.i32()</code>. Son vistas sin copia: lo que escribe WASM se ve en JS al instante.</p>
+
+      <h3 id="on-wasm-ready"><code>on_wasm_ready{}</code> — JavaScript cuando el wasm{} está listo</h3>
+      <p><code>on_wasm_ready { … }</code> es un alias de <code>js{}</code>: su cuerpo es siempre <strong>JavaScript</strong> (con comentarios <code>//</code>), tanto dentro de una <code>page{}</code> como a nivel superior. En una app con un <code>wasm{}</code> propio, Spork envuelve el código para que espere a que el módulo esté cargado (<code>window.__spkWasmReady</code>); sin <code>wasm{}</code> se ejecuta directamente. En los scripts Bun no hace falta (ver <a href="#wasmc">wasmc{}</a>).</p>
+      <pre><code>app "Lorenz" {
+  page Home "/" {
+    html {
+      &lt;canvas id="lorenz-canvas" width="900" height="600"&gt;&lt;/canvas&gt;
+    }
+
+    on_wasm_ready {
+      const N = 100000;
+      calcular_xs(N, 0.005);          // primero todas las llamadas
+      calcular_zs(N, 0.005);
+      const xs = calcular_xs.read();  // después las lecturas
+      const zs = calcular_zs.read();
+      const ctx = document.getElementById('lorenz-canvas').getContext('2d');
+      // ... dibujar con xs y zs
+    }
+  }
+}</code></pre>
+
+      <h3>Límites del sandbox</h3>
+      <ul>
+        <li><strong>Sin <code>println!</code>, ficheros, red ni syscalls</strong> dentro de <code>wasmc{}</code>. Para depurar escribe un resultado desde JS, o usa <code>wasi{}</code> / <code>rust{}</code> si necesitas stdout.</li>
+        <li>Solo funciones <code>def</code> y bloques <code>rust{}</code>; el resto de bloques raw se ignora con aviso.</li>
+        <li>Sin threads por defecto (single-thread en el navegador).</li>
+        <li>Módulos WASM de terceros (compilados con Emscripten, como SQLite3 u OpenCV) se cargan como ficheros <code>.wasm</code> reales.</li>
+      </ul>
+
+      <h3 id="wasi"><code>wasi{}</code> — programas completos</h3>
+      <p><code>wasi{}</code> compila un programa entero a WASI. A diferencia de <code>wasmc{}</code>, tiene acceso a stdout, ficheros y red a través de funciones del host:</p>
+      <ul>
+        <li><strong>En vspk:</strong> lo ejecuta Wasmtime; el host (vspk) le da el sistema de ficheros y la red, como hace WASI pero con vspk/Bun de anfitrión. Una app <code>.htx</code> usa una consola real (PTY).</li>
+        <li><strong>En el navegador:</strong> con la cabecera <code>#@wasi-web</code> se usa el polyfill <code>@bjorn3/browser_wasi_shim</code>.</li>
+        <li>Se selecciona con el bloque <code>wasi{}</code> o con la cabecera <code>#@wasi</code>: el bloque manda (<code>wasi{}</code> → WASI, <code>wasmc{}</code> → WASM puro, nada → Bun).</li>
+      </ul>
+      <pre><code>#@wasi
+# Un programa normal de consola, compilado a WebAssembly
+nombre = "mundo"
+print("Hola, #{nombre}, desde WASI")</code></pre>
+      <div class="info">
+        <code>wasi{}</code> está en evolución: usa la cabecera <code>#@wasi</code> para el programa completo y consulta este manual para las funciones disponibles.
+      </div>
+
+      <h3>¿Cuándo usar cada uno?</h3>
+      <table>
+        <tr><th></th><th><code>wasm{}</code></th><th><code>wasmc{}</code></th><th><code>wasi{}</code></th><th><code>rust{}</code></th><th><code>bun{}</code> / <code>js{}</code></th></tr>
+        <tr><td><strong>Para qué</strong></td><td>Cálculo pesado con Rust + acceso a la página</td><td>DSP, simulaciones, arrays grandes</td><td>Programas completos</td><td>Cálculo pesado y I/O en desktop</td><td>Lógica de negocio, DOM, APIs</td></tr>
+        <tr><td><strong>Corre en</strong></td><td>Navegador / ventana de app (http), móvil</td><td>Navegador, vspk, móvil</td><td>vspk, navegador (polyfill)</td><td>vspk / Bun (subproceso)</td><td>Bun / navegador</td></tr>
+        <tr><td><strong>Overhead de llamada</strong></td><td>Mínimo — misma VM</td><td>Mínimo — misma VM</td><td>Bajo</td><td>Alto — proceso + JSON</td><td>Ninguno</td></tr>
+        <tr><td><strong>Arrays grandes</strong></td><td>Memoria compartida (puntero + longitud)</td><td>Zero-copy (memoria lineal)</td><td>Memoria WASM</td><td>Binario f64 en disco</td><td>JS directo</td></tr>
+        <tr><td><strong>Ficheros / red</strong></td><td>❌ (web-sys opcional)</td><td>❌</td><td>✅ vía host</td><td>✅</td><td>✅</td></tr>
+        <tr><td><strong>En móvil</strong></td><td>✅ (<code>#@kt</code>)</td><td>✅</td><td>✅ (WebView)</td><td>❌</td><td>✅ (JS)</td></tr>
+      </table>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- @CRATE -->
+    <section id="crate">
+      <h2><code>@crate</code> — dependencias de crates.io</h2>
+      <p>El decorador <code>@crate</code> declara dependencias de <a href="https://crates.io" target="_blank" rel="noopener">crates.io</a> directamente en el <code>.spk</code>. Spork las añade automáticamente al <code>Cargo.toml</code> correspondiente sin sobreescribir el resto del archivo.</p>
+
+      <pre><code># Versión simple — se convierte en: tokio = "1"
+@crate "tokio" "1"
+
+# Con features TOML inline — se convierte en:
+# tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+@crate "tokio" '{ version = "1", features = ["rt-multi-thread", "macros"] }'
+
+# Múltiples crates apiladas
+@crate "dashu" "0.4"
+@crate "serde" '{ version = "1", features = ["derive"] }'
+wasmc {
+  rust { use dashu::Integer; use serde::Serialize; }
+}</code></pre>
+
+      <h3>Comportamiento</h3>
+      <ul>
+        <li><strong><code>@crate</code> + <code>rust{}</code></strong> → inyecta en <code>rust_out/Cargo.toml</code>. Si la crate ya está, no la duplica.</li>
+        <li><strong><code>@crate</code> + <code>wasmc{}</code></strong> → inyecta en <code>wasmc_out/Cargo.toml</code>, que siempre se regenera.</li>
+      </ul>
+
+      <h3>Ejemplo completo — descarga paralela con tokio</h3>
+      <pre><code>#@rs
+@crate "tokio" '{ version = "1", features = ["rt-multi-thread", "macros"] }'
+
+urls = map(range(1, 66), -> |i| {
+  "http://ejemplo.com/datos?n=#{i}"
+})
+
+contenidos = []
+rust {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all().build().unwrap();
+
+    let url_list: Vec&lt;String&gt; = match &urls {
+        SporkValue::Array(a) => a.borrow().iter().map(spork_to_str).collect(),
+        _ => vec![],
+    };
+
+    let resultados: Vec&lt;String&gt; = rt.block_on(async {
+        let tareas: Vec&lt;_&gt; = url_list.into_iter().map(|u| {
+            tokio::task::spawn_blocking(move || {
+                match ureq::get(&u).call() {
+                    Ok(resp) => { let mut b=Vec::new(); use std::io::Read;
+                                   resp.into_reader().read_to_end(&mut b).ok();
+                                   b.iter().map(|&c| c as char).collect() }
+                    Err(_) => String::new(),
+                }
+            })
+        }).collect();
+        let mut out = Vec::new();
+        for t in tareas { out.push(t.await.unwrap_or_default()); }
+        out
+    });
+
+    contenidos = SporkValue::Array(Rc::new(RefCell::new(
+        resultados.into_iter().map(SporkValue::Str).collect()
+    )));
+}
+
+for i in 1..65 { print(contenidos[i-1]) }</code></pre>
+
+      <div class="info">
+        <strong>Antes de <code>@crate</code></strong> había que editar <code>rust_out/Cargo.toml</code> manualmente y añadir un comentario en el <code>.spk</code> explicando cómo hacerlo. Ahora la dependencia vive junto al código que la usa — en el mismo archivo, en la misma línea que le corresponde.
+      </div>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- I/O Y FICHEROS -->
+    <section id="io">
+      <h2>I/O y ficheros</h2>
+      <h3>Formato de strings</h3>
+      <pre><code># sprintf / format — marcadores numerados {0}, {1}…
+sprintf("{0} tiene {1} años", nombre, edad)
+round(3.14159, 2)         # 3.14  (para fijar decimales)
+
+# format hace lo mismo que sprintf
+format("Hola {0}", "Victor")
+
+# Otras utilidades de texto
+pad_left("42", 6)        # "    42"
+pad_right("hola", 8)     # "hola    "
+word_wrap("texto largo...", 40)
+repeat("abc", 3)          # "abcabcabc"
+</code></pre>
+
+      <div class="grid">
+        <div class="mini">
+          <h3>Consola</h3>
+          <pre><code>print("sin salto de línea")
+print(f"con salto de línea", end="\n")
+pp({ a: 1 })        # pretty-print
+print_err("error")
+warn("advertencia")
+nombre = input("¿Nombre? ")</code></pre>
+        </div>
+        <div class="mini">
+          <h3>Ficheros de texto</h3>
+          <pre><code>contenido = f_read("archivo.txt")
+f_write("archivo.txt", "nuevo")
+f_append("log.txt", "línea\n")
+lineas = f_lines("archivo.txt")
+f_exists_q("archivo.txt")
+f_copy("origen.txt", "destino.txt")
+f_move("viejo.txt", "nuevo.txt")
+f_delete("archivo.txt")
+f_glob("*.txt")       # listar por patrón</code></pre>
+        </div>
+        <div class="mini">
+          <h3>JSON y CSV</h3>
+          <pre><code>datos = read_json("config.json")
+write_json("config.json", { v: "1.0" })
+
+filas = read_csv("datos.csv")
+write_csv("salida.csv", filas)
+
+# También inline
+str_json = to_json({ a: 1 })
+obj = from_json('{"a":1}')
+str_csv = to_csv([{ a: 1 }])
+arr = from_csv("a,b\n1,2")</code></pre>
+        </div>
+        <div class="mini">
+          <h3>Rutas</h3>
+          <pre><code>path_join("carpeta", "archivo.txt")
+path_base("ruta/archivo.txt")    # "archivo.txt"
+path_dir("ruta/archivo.txt")     # "ruta"
+path_ext("archivo.txt")          # ".txt"
+path_extension("archivo.txt")    # alias
+path_stem("archivo.txt")         # "archivo"
+path_name("archivo.txt")         # alias de stem
+path_noextension("ruta/a.txt")   # "a" (solo el nombre, sin carpeta ni extensión)
+path_absolute("archivo.txt")     # ruta absoluta
+path_relative("ruta/a", "ruta")  # "../a"
+path_exists_q("archivo.txt")     # true/false
+path_combine("a", "b", "c")      # "a/b/c"
+script_dir()   # directorio del .spk actual
+pwd()          # directorio actual
+cd("nueva/ruta")
+mkdir("nueva/carpeta")
+dir_list(".")
+dir_exists_q("carpeta")</code></pre>
+        </div>
+      </div>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- RED, JSON Y CSV -->
+    <section id="red">
+      <h2>Red, JSON y CSV</h2>
+
+      <h3>HTTP</h3>
+      <pre><code>html  = http_get("https://example.com")
+resp  = http_post("https://api.ejemplo.com/datos", { nombre: "Victor" })
+datos = fetch_json("https://api.ejemplo.com/items")
+download("https://example.com/imagen.png", "local.png")</code></pre>
+
+      <h3>Criptografía y ZIP</h3>
+      <pre><code>sha256("hola mundo")
+sha1("hola mundo")
+md5("hola mundo")
+base64_encode("hola mundo")
+base64_decode(enc)
+to_hex(datos)
+from_hex("deadbeef")
+read_bytes("archivo.bin")
+write_bytes("archivo.bin", bytes)
+
+zip_create(["a.txt", "b.txt"], "archivo.zip")
+zip_extract("archivo.zip", "carpeta_destino")
+zip_list("archivo.zip")</code></pre>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- SISTEMA Y PROCESOS -->
+    <section id="sistema">
+      <h2>Sistema y procesos</h2>
+      <pre><code># Ejecutar comandos
+resultado = run("ls", "-la")
+print(resultado.stdout)
+print(resultado.stderr)
+print(resultado.exit_code)
+print(resultado.lines)         # array de líneas
+
+resultado = run_args("ffmpeg", ["-i", "video.mp4", "video.webm"])
+lineas    = run_lines("git", ["log", "--oneline"])
+salida    = exec("git status")  # string directo
+
+# Procesos
+ps_start("servidor.exe")
+ps_kill("servidor.exe")
+ps_exists_q("servidor.exe")
+ps_wait("servidor.exe")        # esperar a que termine
+ps_output("servidor.exe")      # capturar output
+ps_list()                      # lista de procesos
+
+# Directorios y ficheros del sistema
+mkdir("nueva/carpeta")
+deltree("carpeta_vieja")
+dir_list(".")                  # listar directorio
+dir_list_files(".")            # solo archivos
+dir_exists_q("carpeta")
+dir_move_q("origen", "destino")
+
+# Red
+ping_q("google.com")           # true/false
+port_open_q("localhost", 3000) # true/false
+dns_resolve("google.com")
+my_ip()
+
+# Servicios (Windows)
+service_q("nombre-servicio")
+
+# Info del sistema
+whoami()
+hostname()
+env("PATH")
+exitp(0)
+sleep(1000)                    # esperar N ms</code></pre>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- MATEMÁTICAS Y FECHAS -->
+    <section id="math">
+      <h2>Matemáticas y fechas</h2>
+
+      <div class="grid">
+        <div class="mini">
+          <h3>Matemáticas</h3>
+          <pre><code>abs(-5)        round(3.7)
+floor(3.7)     ceil(3.2)
+sqrt(16)       cbrt(27)       pow(2, 8)
+max(1, 2, 3)   min(1, 2, 3)
+PI             E              TAU
+
+gcd(12, 8)     lcm(4, 6)
+clamp(x, 0, 100)
+even_q(4)      odd_q(3)
+is_prime(17)   divmod(17, 5)  # [3, 2]
+sign(-5)       # -1
+rand()         rand(1, 10)    # aleatorio
+
+# Trigonometría
+sin(PI)        cos(0)         tan(PI/4)
+asin(1)        acos(0)        atan(1)
+deg_to_rad(90) rad_to_deg(PI)
+
+# Logaritmos
+log(E)         log10(100)     log(8, 2)  # log base 2
+
+# Tipos numéricos
+int64(x)       bigint(x)
+is_nan_q(x)    is_inf_q(x)    is_finite_q(x)</code></pre>
+        </div>
+        <div class="mini">
+          <h3>Fechas</h3>
+          <pre><code>ahora = now()
+hoy   = today()
+year()    month()   day()
+time()    date()    timestamp()
+
+fecha = date_parse("2025-01-15")
+date_format(fecha, "iso")      # 2025-01-15 (también "short", "medium", "long")
+date_add(ahora, 7)        # +7 días
+date_diff(fecha_a, fecha_b)
+date_before_q(a, b)
+date_after_q(a, b)</code></pre>
+        </div>
+      </div>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- IMPORTS -->
+    <section id="imports">
+      <h2>Imports</h2>
+      <pre><code># Librerías propias en libs/ (se buscan subiendo por el árbol)
+import "mi_lib"
+import "sqlite"          # libs/sqlite.spk
+
+# Interfaz web
+import "web"             # apps HTML (ventana vspk o navegador) — nombre preferido
+import "gui"             # lo mismo que "web"; se admite siempre
+
+# Gráficos y juegos (librerías .spk independientes)
+import "q5"              # sketch 2D estilo p5 — define setup()/draw()
+import "three"           # sketch 3D con Three.js (globals expuestos)
+import "three2"          # = three + loadModel()/loadEnvironment() (GLTF/HDRI)
+import "p5sound"         # audio estilo p5
+import "pixi"            # SporkZero: juegos 2D con PixiJS
+import "turtle"          # gráficos tipo Logo sobre Canvas 2D
+import "plot"            # gráficos Chart.js (compatible matplotlib)
+import "tui"             # interfaz de terminal
+
+# URLs externas
+import "https://ejemplo.com/lib.spk"</code></pre>
+
+      <div class="note">
+        Ya no existe <code>import "node:fs"</code> ni ningún módulo de Node: Spork usa solo las APIs nativas de Bun.
+      </div>
+
+      <h3><code>import "web"</code> e <code>import "gui"</code></h3>
+      <p>Son la misma cosa: <code>web</code> es el nombre actual y <code>gui</code> se mantiene por compatibilidad. Ambos activan el modo de apps HTML.</p>
+      <table>
+        <tr><th>Cuándo usarlo</th><th>Qué pasa</th></tr>
+        <tr>
+          <td><code>import "web"</code> al inicio del archivo</td>
+          <td>El <code>.spk</code> se abre como ventana vspk (o Chrome de respaldo). Puedes mezclar la sintaxis <code>app{}</code> con <code>html{}</code>, <code>js{}</code> o <code>bun{}</code>.</td>
+        </tr>
+        <tr>
+          <td><code>import "q5"</code> / <code>"three"</code> / <code>"three2"</code></td>
+          <td>Solo cargan la librería gráfica. Un sketch necesita además <code>import "web"</code> para abrirse en ventana.</td>
+        </tr>
+      </table>
+
+      <pre><code># Modo 1 — app{} con componentes
+import "web"
+
+app "Mi App" {
+  page Inicio "/" {
+    h1 "Hola"
+  }
+}
+
+# Modo 2 — HTML directo
+import "web"
+
+html {
+  &lt;h1 style="font-family:sans-serif;text-align:center"&gt;Hola desde HTML puro&lt;/h1&gt;
+}
+
+js {
+  document.querySelector('h1').style.color = '#6200ee'
+}</code></pre>
+
+      <div class="info">
+        Las funciones del prelude (<code>map</code>, <code>filter</code>, <code>sort</code>, <code>http_get</code>, etc.) están siempre disponibles sin import. Solo necesitas <code>import</code> para librerías propias o externas.
+      </div>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- SKETCH -->
+    <section id="sketch">
+      <h2>Sketch — gráficos y 3D</h2>
+      <p>Q5, Three (y p5sound) son librerías <code>.spk</code> independientes — ya no cuelgan de SporkZero. Se importan con <code>import "q5"</code>, <code>import "three"</code> o <code>import "three2"</code>. Q5 y Three son mutuamente exclusivos — no puedes usar Q5 junto con ninguna versión de Three en el mismo archivo.</p>
+
+      <h3>Q5.js — gráficos 2D estilo p5</h3>
+      <p>Q5 es una librería compatible con p5.js. Define <code>setup()</code> y <code>draw()</code> — Spork los llama automáticamente en modo global.</p>
+      <pre><code>import "web"
+import "q5"
+
+def setup() {
+  createCanvas(400, 400)
+  background(30)
+}
+
+def draw() {
+  fill(255, 100, 0)
+  circle(mouseX, mouseY, 40)
+}</code></pre>
+      <pre><code># Ejecutar como ventana desktop (deja también mi_sketch.html junto al .spk)
+spork run mi_sketch.spk</code></pre>
+
+      <h3>Three.js — gráficos 3D</h3>
+      <p>Three.js corre <strong>solo en el navegador/WebView</strong> — nunca en Bun. Spork importa el módulo ESM de Three y expone sus constructores como globals (<code>Mesh</code>, <code>BoxGeometry</code>, <code>MeshStandardMaterial</code>, <code>DirectionalLight</code>...) para que los uses directamente, sin prefijo <code>THREE.</code>. Define <code>setup()</code> y <code>draw()</code> — igual que Q5, Spork los llama automáticamente. <code>scene</code>, <code>camera</code>, <code>renderer</code> y <code>clock</code> ya existen como globals antes de que <code>setup()</code> se ejecute.</p>
+      <pre><code>import "web"
+import "three"
+
+cube = null
+
+def setup() {
+  camera.position.z = 5
+
+  geo  = BoxGeometry(1, 1, 1)
+  mat  = MeshStandardMaterial({ color: 0x6200ee })
+  cube = Mesh(geo, mat)
+  scene.add(cube)
+  scene.add(AmbientLight(0xffffff, 0.8))
+}
+
+def draw(delta) {
+  cube.rotation.y += delta * 1.0
+}
+
+def onResize() { }   # opcional</code></pre>
+
+      <div class="note">
+        <strong>Q5 y Three son mutuamente exclusivos.</strong> El compilador genera un error si intentas importar ambos en el mismo archivo. Las variables globales (como <code>cube</code> arriba) se compilan a variables JS normales en modo sketch — no pasan por el sistema de estado reactivo de Visual Spork (<code>state{}</code>), así que no necesitas <code>state{}</code> en absoluto en un sketch.
+      </div>
+
+      <h3 id="three2">Three2 — modelos GLTF/GLB e iluminación HDRI</h3>
+      <p><code>import "three2"</code> es una evolución de <code>import "three"</code> con todo lo mismo (mismos globals, mismos hooks <code>setup</code>/<code>draw</code>/<code>onResize</code>) más dos capacidades nuevas: carga asíncrona de modelos 3D (<code>.glb</code>/<code>.gltf</code>) y mapas de entorno HDRI para reflejos realistas (PBR). No son intercambiables a medias — si tu código usa <code>loadModel</code> o <code>loadEnvironment</code>, debes importar <code>"three2"</code>, no <code>"three"</code>; esas funciones no existen en la versión clásica.</p>
+
+      <h4 style="margin:18px 0 8px;font-size:16px">Cargar un modelo GLTF/GLB</h4>
+      <pre><code>import "web"
+import "three2"
+
+model = null
+
+def setup() {
+  light1 = DirectionalLight(0xffffff, 2.0)
+  light1.position.set(3, 5, 2)
+  scene.add(light1)
+
+  loadModel("modelo.glb")
+}
+
+def onModelLoaded(loaded) {
+  model = loaded
+  model.scale.set(1, 1, 1)
+  scene.add(model)
+}
+
+def onModelError(msg) {
+  print("Error modelo: " + msg)
+}
+
+def onModelProgress(pct) {
+  # pct entre 0.0 y 1.0 — opcional
+}
+
+def draw() {
+  if model != null {
+    model.rotation.y = model.rotation.y + 0.005
+  }
+}</code></pre>
+
+      <h4 style="margin:18px 0 8px;font-size:16px">Cargar un entorno HDRI</h4>
+      <pre><code>import "web"
+import "three2"
+
+def setup() {
+  # false = no usar el HDRI como fondo visible, solo como mapa de reflejos
+  loadEnvironment("studio.hdr", false)
+}
+
+def onEnvironmentLoaded() {
+  print("Entorno listo")
+}
+
+def onEnvironmentError(msg) {
+  print("Error HDRI: " + msg)
+}</code></pre>
+
+      <table>
+        <tr>
+          <th>Función</th>
+          <th>Hooks llamados</th>
+        </tr>
+        <tr>
+          <td><code>loadModel(ruta)</code></td>
+          <td><code>onModelLoaded(model)</code>, <code>onModelError(msg)</code>, <code>onModelProgress(pct)</code></td>
+        </tr>
+        <tr>
+          <td><code>loadEnvironment(ruta, usarComoFondo)</code></td>
+          <td><code>onEnvironmentLoaded()</code>, <code>onEnvironmentError(msg)</code></td>
+        </tr>
+      </table>
+
+      <div class="note">
+        <strong><code>studio.hdr</code> y <code>modelo.glb</code> no vienen con Spork</strong> — son assets que tú aportas, igual que una imagen o un sonido. Colócalos junto al <code>.spk</code> con el nombre exacto que pasas a <code>loadModel</code>/<code>loadEnvironment</code>. Si el archivo no existe, el loader llama a su callback de error correspondiente (<code>onModelError</code>/<code>onEnvironmentError</code>) — si no defines ese hook, el error solo se imprime en la consola del navegador/WebView y la escena se queda sin ese contenido (puede verse como pantalla negra si era tu única fuente de luz o geometría). Puedes descargar HDRIs y modelos gratuitos en <a href="https://polyhaven.com" target="_blank" rel="noopener">polyhaven.com</a>.
+      </div>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- TURTLE GRAPHICS -->
+    <section id="turtle">
+      <h2>Turtle graphics</h2>
+      <p>La librería <code>turtle.spk</code> implementa gráficos tipo Logo sobre Canvas 2D del navegador. Se importa con <code>import "turtle"</code> y no necesita <code>import "web"</code> extra — Spork detecta el import y genera el HTML con el canvas automáticamente.</p>
+
+      <pre><code>import "turtle"
+
+# Configuración inicial (opcionales)
+turtle.speed(5)        # 1–10, o "fastest" para sin animación
+turtle.bgcolor("black")
+turtle.pencolor("cyan")
+turtle.pensize(2)
+
+# Movimiento
+turtle.forward(100)    # fd(100) — alias
+turtle.backward(50)    # bk(50)
+turtle.right(90)       # rt(90)
+turtle.left(45)        # lt(45)
+turtle.goto(0, 0)      # mover a coordenadas absolutas
+turtle.home()          # volver al origen, heading 0
+
+# Lápiz
+turtle.penup()         # pu() — levantar lápiz
+turtle.pendown()       # pd() — bajar lápiz
+turtle.pencolor("red")
+turtle.fillcolor("#ff0")
+turtle.pensize(3)
+
+# Figuras
+turtle.begin_fill()
+for i in range(6) {
+  turtle.forward(80)
+  turtle.right(60)
+}
+turtle.end_fill()
+
+# Estado y utilidades
+turtle.position()      # [x, y] actuales
+turtle.heading()       # ángulo actual (0 = derecha)
+turtle.distance(0, 0)  # distancia al punto dado
+turtle.reset()         # borrar todo, volver al origen
+turtle.clear()         # borrar trazos, mantener posición
+turtle.hideturtle()    # ht() — ocultar el cursor
+turtle.showturtle()    # st()
+turtle.stamp()         # dejar marca de la tortuga en el canvas
+
+# Texto
+turtle.write("Hola", { font: "16px sans-serif", align: "center" })
+
+# Eventos
+def on_click(x, y) {
+  turtle.goto(x, y)
+}
+turtle.onclick(on_click)
+
+def on_reset() {
+  turtle.reset()
+}
+turtle.on_reset(on_reset)</code></pre>
+
+      <h3>Ejemplo — espiral de colores</h3>
+      <pre><code>import "turtle"
+
+turtle.speed("fastest")
+turtle.bgcolor("#111")
+
+colores = ["#e74c3c","#e67e22","#f1c40f","#2ecc71","#3498db","#9b59b6"]
+
+for i in range(200) {
+  turtle.pencolor(colores[i % size(colores)])
+  turtle.pensize(i / 80 + 1)
+  turtle.forward(i * 0.9)
+  turtle.right(91)
+}
+turtle.hideturtle()</code></pre>
+
+      <div class="info">
+        <strong>Arquitectura:</strong> turtle.spk usa tres capas de canvas apiladas — fondo (bgcolor), trazos permanentes, y cursor animado encima. El bucle de animación mueve la tortuga paso a paso con <code>requestAnimationFrame</code>; <code>speed("fastest")</code> desactiva la animación y dibuja todo de golpe. Ejecuta con <code>spork run app.spk</code>.
+      </div>
+
+      <table>
+        <tr><th>Función</th><th>Alias</th><th>Descripción</th></tr>
+        <tr><td><code>turtle.forward(n)</code></td><td><code>turtle.fd(n)</code></td><td>Avanzar n píxeles</td></tr>
+        <tr><td><code>turtle.backward(n)</code></td><td><code>turtle.bk(n)</code></td><td>Retroceder n píxeles</td></tr>
+        <tr><td><code>turtle.right(deg)</code></td><td><code>turtle.rt(deg)</code></td><td>Girar a la derecha</td></tr>
+        <tr><td><code>turtle.left(deg)</code></td><td><code>turtle.lt(deg)</code></td><td>Girar a la izquierda</td></tr>
+        <tr><td><code>turtle.penup()</code></td><td><code>turtle.pu()</code></td><td>Levantar lápiz (mover sin dibujar)</td></tr>
+        <tr><td><code>turtle.pendown()</code></td><td><code>turtle.pd()</code></td><td>Bajar lápiz</td></tr>
+        <tr><td><code>turtle.hideturtle()</code></td><td><code>turtle.ht()</code></td><td>Ocultar cursor</td></tr>
+        <tr><td><code>turtle.showturtle()</code></td><td><code>turtle.st()</code></td><td>Mostrar cursor</td></tr>
+        <tr><td><code>turtle.goto(x, y)</code></td><td><code>turtle.setpos(x,y)</code></td><td>Mover a coordenadas absolutas</td></tr>
+        <tr><td><code>turtle.setheading(deg)</code></td><td><code>turtle.seth(deg)</code></td><td>Fijar ángulo absoluto</td></tr>
+        <tr><td><code>turtle.circle(r)</code></td><td>—</td><td>Dibujar círculo de radio r</td></tr>
+        <tr><td><code>turtle.dot(size, color)</code></td><td>—</td><td>Punto en posición actual</td></tr>
+      </table>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- PLOT -->
+    <section id="plot">
+      <h2>Gráficos con <code>plot</code></h2>
+      <p>La librería <code>plot.spk</code> es una capa compatible con matplotlib sobre Chart.js. Se usa principalmente dentro de apps Visual Spork con el tag <code>chart{}</code>, pero también expone una API imperativa (<code>plt.*</code>) para crear gráficos desde código.</p>
+
+      <h3>Uso en Visual Spork — tag <code>chart{}</code></h3>
+      <pre><code>import "web"
+import "plot"
+
+app "Dashboard" {
+  page Inicio "/" {
+    state { tipo = "bar" }
+
+    row {
+      button { text: "Barras"  onClick: -> { tipo = "bar"   } }
+      button { text: "Línea"   onClick: -> { tipo = "line"  } }
+      button { text: "Tarta"   onClick: -> { tipo = "pie"   } }
+      button { text: "Radar"   onClick: -> { tipo = "radar" } }
+    }
+
+    chart {
+      type:    tipo
+      label:   "Ventas 2024"
+      xs:      ["Ene","Feb","Mar","Abr","May","Jun"]
+      ys:      [120, 190, 150, 220, 170, 260]
+      title:   "Ventas mensuales"
+      xlabel:  "Mes"
+      ylabel:  "€"
+      colors:  ["#0f766e","#0284c7","#7c3aed","#dc2626","#d97706","#16a34a"]
+    }
+  }
+}</code></pre>
+
+      <h3>Tipos de gráfico disponibles</h3>
+      <table>
+        <tr><th>Valor <code>type:</code></th><th>Descripción</th></tr>
+        <tr><td><code>"bar"</code></td><td>Barras verticales</td></tr>
+        <tr><td><code>"bar_h"</code> / <code>"barh"</code></td><td>Barras horizontales</td></tr>
+        <tr><td><code>"line"</code></td><td>Línea (con o sin relleno)</td></tr>
+        <tr><td><code>"pie"</code></td><td>Tarta</td></tr>
+        <tr><td><code>"doughnut"</code></td><td>Dona</td></tr>
+        <tr><td><code>"radar"</code></td><td>Araña / radar</td></tr>
+        <tr><td><code>"scatter"</code></td><td>Dispersión (puntos)</td></tr>
+        <tr><td><code>"bubble"</code></td><td>Burbujas</td></tr>
+        <tr><td><code>"area"</code></td><td>Área (line con fill)</td></tr>
+        <tr><td><code>"histogram"</code></td><td>Histograma</td></tr>
+        <tr><td><code>"stacked_bar"</code></td><td>Barras apiladas</td></tr>
+        <tr><td><code>"grouped_bar"</code></td><td>Barras agrupadas (múltiples datasets)</td></tr>
+      </table>
+
+      <h3>API imperativa — <code>plt.*</code></h3>
+      <pre><code>import "web"
+import "plot"
+
+# Matplotlib-style: figure → subplot → datos → show
+plt.figure({ figsize: [800, 400], title: "Análisis" })
+
+# Subplot 1x2 — dos gráficos en fila
+plt.subplot(1, 2, 1)
+plt.bar(["Ene","Feb","Mar"], [120, 190, 150])
+plt.title("Barras")
+plt.xlabel("Mes")
+plt.ylabel("€")
+
+plt.subplot(1, 2, 2)
+plt.plot([0, 1, 2, 3, 4], [0, 1, 4, 9, 16])
+plt.title("Cuadrática")
+
+plt.tight_layout()
+plt.show()   # renderiza en el canvas del HTML</code></pre>
+
+      <h3>Múltiples datasets en un chart{}</h3>
+      <pre><code>import "web"
+import "plot"
+
+app "Multi" {
+  page Inicio "/" {
+    chart {
+      type:     "grouped_bar"
+      xs:       ["Q1","Q2","Q3","Q4"]
+      datasets: [
+        { label: "2023", ys: [100, 120, 115, 140], color: "#0f766e" },
+        { label: "2024", ys: [130, 160, 145, 190], color: "#0284c7" }
+      ]
+      title: "Comparativa anual"
+    }
+  }
+}</code></pre>
+
+      <h3>Animaciones</h3>
+      <pre><code>chart {
+  type:      "line"
+  xs:        xs_data
+  ys:        ys_data
+  animated:  true        # activa la animación de entrada de Chart.js
+  duration:  800         # ms
+}</code></pre>
+
+      <div class="info">
+        <code>import "plot"</code> carga Chart.js desde caché local la primera vez — no necesita red en compilaciones posteriores. Compatible con las apps web (vspk, navegador, PWA) y con Android (target <code>kt</code>).
+      </div>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- VISUAL SPORK -->
+    <section id="visual">
+      <h2>Visual Spork — apps web y PWA</h2>
+      <p>Visual Spork genera HTML con Tailwind y un runtime vanilla reactivo. Se usa con archivos <code>.spk</code> que contengan <code>import "web"</code> (o <code>import "gui"</code>, son lo mismo) o que empiecen con <code>app</code>. La app se abre en una ventana vspk, o en Chrome si vspk no está, y el mismo HTML funciona en el navegador del móvil. El runtime va como ficheros reales <code>assets/spork.min.js</code> y <code>assets/spork.min.css</code>, no incrustado.</p>
+
+      <h3>Estructura básica</h3>
+      <pre><code>import "web"
+# @title "Mi App"
+# @color "#0f766e"
+# @fcolor "#fff"
+# @windowW 400
+# @windowH 700
+
+app "Mi App" {
+  page Inicio "/" {
+    state {
+      contador = 0
+      nombre   = ""
+    }
+
+    h1 "Mi aplicación"
+
+    card {
+      input { label: "Tu nombre" bind: nombre }
+      p "Hola, #{nombre}"
+      button {
+        text: "Incrementar"
+        onClick: -> { contador = contador + 1 }
+      }
+      p "Contador: #{contador}"
+    }
+  }
+}</code></pre>
+
+      <h3>Tags disponibles</h3>
+      <table>
+        <tr><th>Grupo</th><th>Tags</th></tr>
+        <tr><td>Texto</td><td><code>h1 h2 h3 h4 p span strong em code label</code></td></tr>
+        <tr><td>Layout</td><td><code>div row col card container stack hstack vstack grid</code></td></tr>
+        <tr><td>Formularios</td><td><code>input textarea button checkbox select switch slider</code></td></tr>
+        <tr><td>Media</td><td><code>img video audio</code></td></tr>
+        <tr><td>Espaciado</td><td><code>gap spacer</code> — separación vertical</td></tr>
+        <tr><td>Datos</td><td><code>chart</code> con <code>import "plot" o import "graphics"</code></td></tr>
+      </table>
+
+      <h3>Páginas y componentes</h3>
+      <pre><code>import "web"
+  app "Mi App" {
+  page Inicio "/" {
+    h1 "Inicio"
+    link "Ir a contacto" { href: "/contacto" }
+  }
+
+  page Contacto "/contacto" {
+    h1 "Contacto"
+    input { type: "email" placeholder: "tu@email.com" }
+  }
+}
+
+component Tarjeta(titulo, contenido) {
+  card {
+    h3 titulo
+    p contenido
+  }
+}
+
+# Usar el componente
+Tarjeta { titulo: "Hola" contenido: "Mundo" }</code></pre>
+
+      <h3>Gráficos</h3>
+      <pre><code>import "web"
+# @title "Dashboard"
+# @color "#0f766e"
+
+import "plot"
+
+app "Demo" {
+  page Inicio "/" {
+    h1 "📊 Gráficos"
+    chart {
+      type: "line"
+      label: "Ventas"
+      xs: ["Ene","Feb","Mar","Abr","May","Jun"]
+      ys: [120,190,150,220,170,260]
+      title: "Ventas 2024"
+      xlabel: "Mes"
+      ylabel: "€"
+    }
+  }
+}</code></pre>
+
+      <h3 id="visual-gap"><code>gap</code> / <code>spacer</code> — separación visual</h3>
+      <p>Inserta un espacio vertical entre elementos. Es la forma más limpia de separar secciones sin CSS manual.</p>
+      <table>
+        <tr>
+          <th>Sintaxis</th>
+          <th>Resultado</th>
+        </tr>
+        <tr><td><code>gap</code></td><td>2rem (default)</td></tr>
+        <tr><td><code>gap 32</code></td><td>32px</td></tr>
+        <tr><td><code>gap 1.5rem</code></td><td>1.5rem</td></tr>
+        <tr><td><code>gap { size: "48px" }</code></td><td>48px</td></tr>
+        <tr><td><code>spacer</code></td><td>alias de <code>gap</code></td></tr>
+      </table>
+      <pre><code>import "web"
+  app "Demo" {
+  page Inicio "/" {
+    h1 "Dashboard de ventas"
+    gap 24
+
+    row {
+      button { text: "Barras"  onClick: { tipo = "bar"  } }
+      button { text: "Línea"   onClick: { tipo = "line" } }
+    }
+    gap 32
+
+    card {
+      chart {
+        type:  tipo
+        label: "Ventas"
+        xs:    ["Ene","Feb","Mar"]
+        ys:    [120, 190, 150]
+      }
+    }
+  }
+}</code></pre>
+      
+      <p>El <code>gap</code> genera un <code>&lt;div&gt;</code> con <code>height</code> fijo y <code>flex-shrink:0</code>, por lo que funciona correctamente dentro de columnas flex.</p>
+
+      <h3>Backend Python desde Visual Spork</h3>
+      <p>Cualquier app GUI puede llamar a funciones Python (o Bun) desde sus handlers con <code>await $backend.nombreFuncion(args)</code>. Spork detecta automáticamente qué función corresponde a cada bloque y construye el bridge necesario (IPC nativo en vspk).</p>
+
+      <p>Hay dos formas de escribir el bloque Python:</p>
+
+      <div class="grid">
+        <div class="mini">
+          <h3>Con <code>def</code> explícito</h3>
+          <p>El nombre de la función viene del propio <code>def</code>. Ideal cuando el código es complejo o quieres typing explícito.</p>
+          <pre><code>python {
+  def procesar(texto: str) -> str:
+    return texto.upper().strip()
+}</code></pre>
+        </div>
+        <div class="mini">
+          <h3>Código suelto (sin <code>def</code>)</h3>
+          <p>El nombre se saca automáticamente del sitio donde se llama (<code>$backend.procesar</code>). Igual que el bridge CLI — el mismo <code>baja.py</code> sirve para todos los targets.</p>
+          <pre><code>python { use: "procesar.py" }
+# procesar.py contiene código suelto:
+# resultado = texto.upper().strip()</code></pre>
+        </div>
+      </div>
+
+      <pre><code>import "web"
+app "Procesador" {
+  page Inicio "/" {
+    state { texto = "" resultado = "" error = "" }
+
+    input { bind: texto  label: "Texto a procesar" }
+    button {
+      text: "Procesar"
+      onClick: -> {
+        if texto == "" {
+          error = "Escribe algo primero"
+        } else {
+          error = ""
+          resultado = await $backend.procesar(texto)
+        }
+      }
+    }
+    if error != ""    { p error }
+    if resultado != "" { p "Resultado: #{resultado}" }
+  }
+}
+
+python {
+  def procesar(texto: str) -> str:
+    return texto.upper().strip()
+}</code></pre>
+
+      <div class="note">
+        <strong>En Android no hay <code>$backend</code> Python/Bun</strong> — el móvil no permite lanzar subprocesos arbitrarios. Para lógica nativa usa bloques <code>kotlin{}</code> o un servidor HTTP externo. Ver <a href="#movil">Android y móvil</a>.
+      </div>
+
+      <h3 id="visual-servidor">Servidor reactivo — datos en tiempo real sin JS manual</h3>
+      <p>Visual Spork tiene tres bloques que ejecutan código Spork en el servidor (Bun) y actualizan el estado del cliente automáticamente vía WebSocket — sin polling, sin <code>fetch()</code> en el cliente, sin gestión manual de sockets.</p>
+
+      <table>
+        <tr><th>Bloque</th><th>Cuándo corre</th><th>Uso típico</th></tr>
+        <tr><td><code>load_server{}</code></td><td>Una vez al arrancar el servidor</td><td>Carga inicial de datos — BD, APIs externas sin CORS</td></tr>
+        <tr><td><code>server_push every Xs{}</code></td><td>Cada N segundos en el servidor</td><td>Precios, métricas, feeds en tiempo real</td></tr>
+        <tr><td><code>server_push on start{}</code></td><td>Una vez al arrancar (como load_server pero con push)</td><td>Inicialización costosa en background</td></tr>
+      </table>
+
+      <div class="info">
+        Los tres comparten el mismo protocolo: el servidor ejecuta el código Spork, detecta qué variables de <code>state{}</code> se asignaron, y las manda al cliente como <code>{ push: { var: valor } }</code> por WebSocket. El cliente llama a <code>__set(k, v)</code> por cada variable — la UI se actualiza sin recargar.
+      </div>
+
+      <h3 id="visual-server-push"><code>server_push{}</code> — push automático desde el servidor</h3>
+      <p>El servidor ejecuta el bloque periódicamente y hace push del resultado a todos los clientes conectados. El código es Spork puro — sin JS, sin WebSocket manual.</p>
+
+      <pre><code>app "Crypto Dashboard" {
+  page Home "/" {
+    state {
+      btc    = "cargando..."
+      eth    = "cargando..."
+      ultima = ""
+    }
+
+    # Carga inicial al arrancar
+    load_server {
+      data   = http_get("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&amp;vs_currencies=usd")
+      parsed = from_json(data)
+      btc    = "$ #{parsed["bitcoin"]["usd"]}"
+      eth    = "$ #{parsed["ethereum"]["usd"]}"
+      ultima = "Carga inicial"
+    }
+
+    # Push automático cada 15 segundos — sin que el usuario haga nada
+    server_push every 15s {
+      data   = http_get("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&amp;vs_currencies=usd")
+      parsed = from_json(data)
+      btc    = "$ #{parsed["bitcoin"]["usd"]}"
+      eth    = "$ #{parsed["ethereum"]["usd"]}"
+      ultima = "Auto-actualizado"
+    }
+
+    h2 "Precios en tiempo real"
+    row {
+      card { h3 "₿ Bitcoin"   p(btc) }
+      card { h3 "Ξ Ethereum"  p(eth) }
+    }
+    p("Última actualización: #{ultima}")
+  }
+}</code></pre>
+
+      <table>
+        <tr><th>Sintaxis</th><th>Intervalo</th></tr>
+        <tr><td><code>server_push every 5s { ... }</code></td><td>Cada 5 segundos</td></tr>
+        <tr><td><code>server_push every 1m { ... }</code></td><td>Cada minuto</td></tr>
+        <tr><td><code>server_push every 2h { ... }</code></td><td>Cada 2 horas</td></tr>
+        <tr><td><code>server_push on start { ... }</code></td><td>Una sola vez al arrancar</td></tr>
+      </table>
+
+      <div class="info">
+        <strong>Targets soportados:</strong> Bun (servidor local) y vspk (Rust GUI) — los dos usan el mismo protocolo WebSocket interno. El código <code>.spk</code> es idéntico.
+      </div>
+
+      <h3 id="visual-reload"><code>reload_server()</code> — re-ejecutar <code>load_server{}</code> desde el cliente</h3>
+      <p>Llama a <code>reload_server()</code> desde cualquier handler para re-ejecutar todos los bloques <code>load_server{}</code> de la página sin recargar. El resultado se hace push al cliente igual que en la carga inicial.</p>
+
+      <pre><code>app "Dashboard" {
+  page Home "/" {
+    state { datos = [] }
+
+    load_server {
+      datos = from_json(http_get("https://api.ejemplo.com/datos"))
+    }
+
+    for d in datos { p(d["nombre"]) }
+
+    # El usuario puede forzar una actualización sin esperar el timer
+    button("🔄 Actualizar") {
+      reload_server()
+    }
+
+    # Combinar con server_push: el botón fuerza actualización inmediata,
+    # server_push mantiene los datos frescos en background
+    server_push every 30s {
+      datos = from_json(http_get("https://api.ejemplo.com/datos"))
+    }
+  }
+}</code></pre>
+
+      <h3 id="visual-handlers">Handlers de evento — sintaxis completa</h3>
+      <p>El cuerpo de <code>button{}</code>, <code>onClick</code>, <code>on_click{}</code> y cualquier handler de evento soporta toda la sintaxis Spork, incluyendo <code>js{}</code> para código JavaScript directo cuando la sintaxis Spork no alcanza.</p>
+
+      <pre><code>button("Procesar") {
+  # Asignaciones normales — actualizan el estado reactivo
+  resultado = calcular(entrada)
+  activo    = true
+
+  # Condicional
+  if resultado > 100 {
+    alerta = "¡Límite superado!"
+  }
+
+  # Bucle
+  for item in lista {
+    total = total + item["precio"]
+  }
+
+  # Desestructuración
+  x, y = coordenadas
+
+  # Asignación de índice (muta el array reactivamente)
+  lista[0] = "nuevo valor"
+
+  # Try/rescue dentro del handler
+  try {
+    datos = from_json(http_get(url))
+  } rescue e {
+    error = "Error: #{e}"
+  }
+
+  # js{} para DOM directo o APIs del navegador
+  js {
+    document.getElementById("canvas").focus();
+    navigator.clipboard.writeText(resultado);
+  }
+
+  # Llamada al servidor
+  r = await $backend.procesar(entrada)
+  resultado = r["valor"]
+}</code></pre>
+
+      <div class="info">
+        <strong><code>js{}</code> dentro de handlers</strong> ya no es un anti-patrón — está completamente soportado. Spork emite el código JS directamente dentro del handler generado. Útil para manipulación de DOM que no tiene equivalente en Spork puro (<code>focus()</code>, <code>clipboard</code>, <code>requestFullscreen()</code>, etc.).
+      </div>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- DESKTOP / MÓVIL -->
+    <section id="vspk">
+      <h2>Ventana nativa (vspk) y formatos</h2>
+      <p><strong>vspk</strong> es el runtime de las apps con ventana: un WebView nativo (tao + wry: WebView2 en Windows, WebKit en macOS/Linux) con un servidor HTTP/IPC/SSE local, Wasmtime para <code>wasi{}</code> y una consola real (PTY) para las apps de terminal. Reemplaza a Neutralino y es el destino por defecto de <code>spork run</code> cuando hay <code>import "web"</code>.</p>
+
+      <h3>Formatos de app</h3>
+      <table>
+        <tr><th>Formato</th><th>Qué es</th></tr>
+        <tr><td><code>.spk</code></td><td>Código fuente Spork. Con <code>import "web"</code> compila a una app HTML y deja un <code>archivo.html</code> junto al fuente.</td></tr>
+        <tr><td><code>.htv</code></td><td>HTML (o <code>.spk</code> con estructura web) con <code>import "web"</code>: app con ventana. Es un SDK al que se accede con <code>import "web"</code>, no una sintaxis nueva.</td></tr>
+        <tr><td><code>.htx</code></td><td><code>.spk</code> de consola, sin estructura HTML, con <code>import "web"</code>: una app CLI dentro de una ventana que simula una consola. La misma app sirve en escritorio y en Android.</td></tr>
+        <tr><td><code>.html</code></td><td>Salida para navegador/PWA.</td></tr>
+        <tr><td><code>.wsk</code></td><td>Contenedor ZIP autocontenido — <em>aparcado</em> por ahora. Hoy solo cuentan <code>.spk</code> (fuente) y <code>.htv</code> (app con ventana).</td></tr>
+      </table>
+
+      <h3>Línea de comandos de vspk</h3>
+      <table>
+        <tr><th>Comando</th><th>Efecto</th></tr>
+        <tr><td><code>vspk archivo.htv</code></td><td>Abre la app en una ventana</td></tr>
+        <tr><td><code>vspk archivo.spk</code></td><td>Abre la ventana GUI (requiere <code>import "web"</code>)</td></tr>
+        <tr><td><code>vspk archivo.htx</code></td><td>Consola nativa (PTY); con <code>--v</code> la abre en una ventana web</td></tr>
+        <tr><td><code>vspk https://…</code></td><td>Abre esa URL en una ventana nativa</td></tr>
+      </table>
+
+      <div class="info">
+        vspk tiene también bindings para Python, Go, PHP, C (cabecera única), V, Kotlin y JS/Bun, que usan el mismo patrón: servidor HTTP local + SSE para el estado reactivo y vspk como ventana. Así cualquier lenguaje puede tener una GUI nativa. En desarrollo: exponer por vspk lo que el navegador no puede (USB/SDR, puerto serie, segundo plano) como servicios locales.
+      </div>
+
+      <h3>Target Rust GUI</h3>
+      <p>Con <code>#@rs</code> el <code>.spk</code> se compila a un binario Rust que embebe el WebView. Se genera <code>rust_out/</code> con <code>Cargo.toml</code>, <code>runtime.rs</code>, <code>prelude.rs</code> y <code>main.rs</code>. Requiere <code>libs/rust/runtime.rs</code> y <code>libs/rust/prelude.rs</code> (se buscan subiendo por el árbol). El icono se embebe en el binario (acepta <code>.ico</code> y <code>.png</code>). Los subprocesos Python usan <code>CREATE_NO_WINDOW</code> en Windows, así que no aparece ninguna consola al llamar a <code>$backend.miFuncion()</code>.</p>
+
+      <h3 id="vspk-media">Cámara y micrófono (<code>getUserMedia</code>)</h3>
+      <p>WebView2 solo expone <code>navigator.mediaDevices</code> en un <em>secure context</em> (<code>https://</code> o <code>localhost</code>/<code>127.0.0.1</code>), y el protocolo <code>spork://</code> no cuenta. Cuando el compilador detecta <code>getUserMedia</code> en la app, levanta un servidor TCP mínimo en <code>127.0.0.1</code> con un puerto libre y apunta el WebView a esa URL, de modo que la API de medios funciona sin hacer nada más.</p>
+      <pre><code>import "web"
+
+app "Mi cámara" {
+  page Inicio "/" {
+    html {
+      &lt;video id="video" autoplay playsinline&gt;&lt;/video&gt;
+    }
+    js {
+      const video = document.getElementById("video")
+      navigator.mediaDevices.getUserMedia({ video: true })
+        .then(stream =&gt; { video.srcObject = stream })
+        .catch(err =&gt; { console.error(err.message) })
+    }
+  }
+}</code></pre>
+      <div class="note">
+        <strong>Permisos de Windows:</strong> en apps de escritorio Win32 no aparece ningún popup de permiso. El acceso funciona si está activado <em>"Permitir que las aplicaciones de escritorio accedan a la cámara"</em> en <strong>Configuración → Privacidad y seguridad → Cámara</strong>; si no, <code>getUserMedia</code> lanza <code>NotAllowedError</code> sin diálogo previo. Conviene mostrar un mensaje claro cuando ocurra.
+      </div>
+
+      <h3 id="vspk-assets">Assets sin base64</h3>
+      <p>Spork no incrusta nada en base64 (como mucho, iconos). El runtime y los recursos son ficheros reales:</p>
+      <ul>
+        <li><code>assets/spork.min.js</code> y <code>assets/spork.min.css</code>: el runtime, en web, PWA y Android.</li>
+        <li>Imágenes, fuentes y <code>.wasm</code>: junto al <code>.htv</code> en escritorio y en la carpeta <code>assets/</code> del APK en Android.</li>
+      </ul>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- ANDROID Y MÓVIL -->
+    <section id="movil">
+      <h2>Android y móvil</h2>
+      <p>Lo que escribes para el navegador funciona también en el móvil: el mismo HTML se abre en el navegador del teléfono, se instala como PWA o corre dentro de una app Android cuyo anfitrión es Kotlin.</p>
+
+      <h3>Qué funciona en un móvil</h3>
+      <table>
+        <tr><th>Función</th><th>Móvil</th><th>Cómo</th></tr>
+        <tr><td>Apps <code>import "web"</code> / PWA</td><td>✅</td><td>Navegador del móvil o PWA instalada</td></tr>
+        <tr><td>App Android nativa</td><td>✅</td><td>Target <code>kt</code>: host Kotlin + WebView</td></tr>
+        <tr><td><code>wasmc{}</code> / <code>wasi{}</code></td><td>✅</td><td>Dentro del WebView</td></tr>
+        <tr><td>Turtle, plot, Q5, Three</td><td>✅</td><td>Son canvas/JS del navegador</td></tr>
+        <tr><td>Juegos SporkZero</td><td>✅</td><td>WebView (se están pasando a PixiJS)</td></tr>
+        <tr><td>Apps de consola <code>.htx</code></td><td>✅</td><td>Consola simulada en la ventana; en Android el anfitrión es Kotlin</td></tr>
+        <tr><td><code>$backend</code> Python/Bun</td><td>❌</td><td>Android no permite subprocesos; usa <code>kotlin{}</code> o un servidor HTTP externo</td></tr>
+        <tr><td><code>rust{}</code> como subproceso</td><td>❌</td><td>Mismo motivo; usa <code>wasmc{}</code></td></tr>
+        <tr><td>iOS</td><td>❌</td><td>No hay target iOS por ahora (<code>swift{}</code> y Capacitor se han quitado)</td></tr>
+      </table>
+
+      <h3 id="movil-kt">Target <code>kt</code> (Kotlin / Android)</h3>
+      <p>El target <code>kt</code> genera un proyecto Android con un anfitrión Kotlin. Se activa con la cabecera <code>#@kt</code>:</p>
+      <pre><code>#@kt
+import "web"
+# @title "Mi App"
+
+app "Mi App" {
+  page Home "/" {
+    state { texto = "Hola desde Android" }
+    h1 texto
+  }
+}</code></pre>
+      <ul>
+        <li><strong>WebView</strong> (<code>emitter_gui_kt</code>): es la interfaz recomendada — mismo HTML que en el navegador, con un puente Kotlin ↔ JS. El modo <code>compose-native</code> existe pero es secundario, y el modo híbrido Compose + WebView se eliminó por redundante.</li>
+        <li><strong>Kotlin nativo</strong> (<code>emitter_kt</code>): la lógica sin WebView compila a Kotlin idiomático (JVM/Android).</li>
+        <li>Los assets van en la carpeta <code>assets/</code> del APK, sin base64.</li>
+        <li><strong>Plugins nativos</strong> con la misma API que Capacitor pero bajo el namespace propio <code>spk.*</code> (por ejemplo <code>import "spk.haptics"</code>, <code>import "spk.device"</code>). <code>capacitor.*</code> queda solo como alias de compatibilidad.</li>
+        <li>Directivas de Android disponibles en los bloques <code>kotlin{}</code>: <code>@androidDependency</code>, <code>@androidManifestAttr</code> y <code>@androidAbiFilters</code>.</li>
+      </ul>
+      <table>
+        <tr><th>Plugin</th><th>Plugin</th><th>Plugin</th></tr>
+        <tr><td><code>spk.camera</code></td><td><code>spk.geolocation</code></td><td><code>spk.haptics</code></td></tr>
+        <tr><td><code>spk.motion</code></td><td><code>spk.filesystem</code></td><td><code>spk.preferences</code></td></tr>
+        <tr><td><code>spk.share</code></td><td><code>spk.clipboard</code></td><td><code>spk.device</code></td></tr>
+        <tr><td><code>spk.network</code></td><td><code>spk.statusbar</code></td><td><code>spk.splashscreen</code></td></tr>
+        <tr><td><code>spk.pushnotifications</code></td><td><code>spk.localnotifications</code></td><td><code>spk.browser</code></td></tr>
+        <tr><td><code>spk.app</code></td><td><code>spk.dialog</code></td><td><code>spk.toast</code></td></tr>
+        <tr><td><code>spk.keyboard</code></td><td></td><td></td></tr>
+      </table>
+      <div class="note">
+        <strong>Permisos:</strong> algunos plugins (la cámara, en la práctica) necesitan el permiso declarado en <code>AndroidManifest.xml</code> (por ejemplo <code>android.permission.CAMERA</code>); si el diálogo de autorización nunca aparece, revisa el manifest. Con la cámara usa <code>takePhoto()</code>, no <code>getPhoto()</code>.
+      </div>
+
+      <h3>Distribución</h3>
+      <p>Las apps Android salen del target <code>#@kt</code>. Capacitor, la publicación vía Capacitor e iOS ya no forman parte de Spork 2.</p>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- TUI -->
+    <section id="tui">
+      <h2>TUI — interfaces de terminal</h2>
+      <p>Spork puede generar aplicaciones de terminal interactivas usando blessed. Misma sintaxis que Visual Spork pero renderiza en la consola.</p>
+
+      <pre><code>import "tui"
+# @title "Mi Herramienta"
+# @color "#6200ee"
+
+app "Mi Herramienta" {
+  page Home "/" {
+    state {
+      nombre  = ""
+      mensaje = ""
+    }
+
+    h1 "Mi Herramienta ⚡"
+
+    card {
+      input { label: "Tu nombre" bind: nombre }
+      button {
+        text: "Saludar"
+        onClick: -> {
+          mensaje = "Hola, #{nombre}!"
+        }
+      }
+      if mensaje != "" {
+        text mensaje
+      }
+    }
+  }
+}</code></pre>
+
+      <pre><code># Compilar y ejecutar
+spork run mi_herramienta.spk
+
+# Atajos de teclado generados
+# Tab / ↓      → siguiente campo
+# Shift+Tab / ↑ → campo anterior
+# Enter        → activar botón enfocado
+# Ctrl+V       → pegar portapapeles
+# Ctrl+C       → salir</code></pre>
+
+      <div class="note">
+        El TUI requiere <code>bun add blessed @types/blessed</code>. En Windows funciona mejor con Windows Terminal.
+      </div>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- SPORKZERO -->
+    <section id="sporkzero">
+      <h2>SporkZero — motor de juegos</h2>
+      <p>SporkZero es el subsistema de juegos de Spork, inspirado en pygame Zero: defines <code>setup()</code>, <code>update(dt)</code> y <code>draw()</code> y el runtime los llama. Está <strong>en reconstrucción sobre PixiJS</strong>, usando directamente su API, sin una capa propia encima y sin cargar JS externo suelto.</p>
+
+      <div class="note">
+        <strong>Cambios respecto a la versión anterior:</strong> los backends <code>zero/webgl</code>, <code>zero/three</code> y <code>zero/phaser</code> y la API <code>screen.*</code> (Canvas2D) ya no forman parte de SporkZero. <code>q5</code>, <code>three</code> y <code>p5sound</code> son ahora librerías <code>.spk</code> independientes (ver <a href="#sketch">Sketch</a>) y SporkZero queda solo con Pixi. El experimento de Skia/CanvasKit se descartó.
+      </div>
+
+      <h3>Estado actual</h3>
+      <ul>
+        <li>El estilo final de la API (y el soporte 3D) está por concretar.</li>
+        <li>Los juegos de ejemplo anteriores (<code>asteroids2.spk</code>, <code>mario_zero.spk</code>, <code>doom_zero.spk</code>…) usan los backends antiguos.</li>
+        <li>Para 2D o 3D inmediato mientras tanto: <code>import "q5"</code> o <code>import "three"</code> (Three funciona en el navegador y en el WebView del móvil).</li>
+        <li>En móvil, los juegos corren en el WebView de Android (target <code>kt</code>) o en el navegador, sin tocar el código.</li>
+      </ul>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- PROYECTO -->
+    <section id="proyecto">
+      <h2>Estructura de proyecto</h2>
+
+      <pre><code>workspace/
+  mi-proyecto/
+    app.spk        # archivo principal (o app.htv / app.htx)
+    app.html       # copia generada junto al .spk (solo en apps web)
+    app.ts         # JS/TS generado, se deja junto al fuente
+  spork.json       # metadatos (opcional)
+  libs/
+    mi_lib.spk     # librerías propias
+    rust/          # runtime.rs / prelude.rs — para los targets Rust
+  assets/
+    icon.png
+    spork.min.js   # runtime web (web, PWA, Android)
+    spork.min.css
+  test/
+    spk/           # tests .spk con # EXPECT:
+    run_tests.ts   # runner de tests
+  archivo_pwa/     # salida de #@pwa
+  rust_out/        # generado por los targets Rust
+  wasmc_out/       # generado al compilar wasmc{} (cabecera #@rs)</code></pre>
+
+      <h3>spork.json</h3>
+      <pre><code>{
+  "name":        "Mi App",
+  "color":       "#0f766e",
+  "bgColor":     "#ffffff",
+  "description": "Descripción de la app",
+  "icon":        "icon.png",
+  "offline":     true
+}</code></pre>
+
+      <h3>Tests con # EXPECT:</h3>
+      <pre><code># test/spk/01_hola.spk
+print("Hola mundo")
+
+# EXPECT:
+# Hola mundo</code></pre>
+
+      <pre><code># Ejecutar todos los tests
+bun run test/run_tests.ts
+
+# Con verificación del formatter
+bun run test/run_tests.ts --fmt
+
+# Filtrar por nombre
+bun run test/run_tests.ts --filter=pipeline</code></pre>
+
+      <div class="info">
+        Los tests aislados por feature no bastan: la mayoría de los bugs reales aparecen al <strong>combinar</strong> features (imports entre archivos, <code>if</code>/<code>try</code> como expresión, destructuring). Conviene añadir tests que crucen features.
+      </div>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+    <!-- EJEMPLOS COMPLETOS -->
+    <section id="ejemplos">
+      <h2>Ejemplos completos</h2>
+
+      <h3>Script de consola — análisis de ventas</h3>
+      <pre><code>filas = read_csv("ventas.csv")
+
+total    = filas | sum_by -> { float(_.importe) }
+promedio = filas | average_by -> { float(_.importe) }
+top3     = filas | sort_by -> { float(_.importe) } | reverse_a | take(3)
+
+print("Total de ventas: #{round(total)}€")
+print("Promedio: #{round(promedio)}€")
+print("")
+print("Top 3:")
+for f in top3 {
+  print("  #{f["producto"]}: #{f["importe"]}€")
+}</code></pre>
+
+      <h3>App web con gráfico dinámico</h3>
+      <pre><code>import "web"
+# @title "Dashboard"
+# @color "#0f766e"
+
+import "plot"
+
+app "Dashboard" {
+  page Inicio "/" {
+    state { tipo = "bar" }
+
+    h1 "Dashboard de ventas"
+
+    row {
+      button { text: "Barras"  onClick: -> { tipo = "bar"  } }
+      button { text: "Línea"   onClick: -> { tipo = "line" } }
+      button { text: "Tarta"   onClick: -> { tipo = "pie"  } }
+    }
+
+    chart {
+      type:   tipo
+      label:  "Ventas 2024"
+      xs:     ["Ene","Feb","Mar","Abr"]
+      ys:     [120, 190, 150, 220]
+    }
+  }
+}</code></pre>
+
+      <h3>Struct con persistencia</h3>
+      <pre><code>struct Contacto {
+  nombre: str
+  email: str
+}
+
+def contacto_a_hash(c: Contacto) {
+  return { nombre: c.nombre, email: c.email }
+}
+
+archivo = "agenda.json"
+
+# Cargar existentes
+agenda = f_exists_q(archivo) ? read_json(archivo) : []
+
+# Añadir nuevos
+push(agenda, contacto_a_hash(Contacto("Victor", "victor@ejemplo.com")))
+push(agenda, contacto_a_hash(Contacto("Ana",    "ana@ejemplo.com")))
+
+# Guardar
+write_json(archivo, agenda)
+print("Guardados #{size(agenda)} contactos")</code></pre>
+
+      <h3>Petición HTTP con pipeline</h3>
+      <pre><code>usuarios = fetch_json("https://jsonplaceholder.typicode.com/users")
+
+resumen = usuarios
+  | filter -> { contains(_.email, ".com") }
+  | sort_by -> { _.name }
+  | map -> { "#{_.name} — #{_.email}" }
+  | join("\n")
+
+print(resumen)</code></pre>
+
+      <h3>App GUI nativa — YouTube a MP3</h3>
+      <p>App de escritorio real: se abre en una ventana vspk con <code>spork run ytmp3.spk</code>. El bloque <code>python{}</code> se ejecuta con <code>uv</code>.</p>
+      <pre><code># @title "YouTube a MP3"
+# @windowW 700
+# @windowH 500
+app "YouTube a MP3" {
+  page Home "/" {
+    state {
+      url       = ""
+      carpeta   = ""
+      resultado = ""
+      estado    = "Listo"
+      error     = ""
+    }
+    h1 "YouTube a MP3 ⬇"
+    card {
+      input { label: "URL de YouTube"                bind: url     }
+      input { label: "Carpeta destino (vacío = Downloads)" bind: carpeta }
+      button {
+        text: "Descargar"
+        onClick: -> {
+          if url == "" {
+            error = "Introduce una URL antes de descargar."
+          } else {
+            estado = "Descargando..."
+            error  = ""
+            resultado = await $backend.descargarAudio(url, carpeta)
+            estado = "¡Listo!"
+          }
+        }
+      }
+      if estado != "Listo" { text estado }
+      if error != ""        { text error   }
+      if resultado != ""    { text "✔ Guardado en: #{resultado}" }
+    }
+  }
+}
+
+python {
+  def descargarAudio(url: str, carpeta: str) -> str:
+    from pytubefix import YouTube
+    from pydub import AudioSegment
+    import os
+
+    directorio = carpeta.strip() if carpeta.strip() else os.path.join(
+        os.path.expanduser("~"), "Downloads"
+    )
+    os.makedirs(directorio, exist_ok=True)
+
+    yt = YouTube(url)
+    stream = yt.streams.get_audio_only()
+    descargado = stream.download(output_path=directorio)
+    mp3 = os.path.splitext(descargado)[0] + ".mp3"
+    AudioSegment.from_file(descargado).export(mp3, format="mp3")
+    os.remove(descargado)
+    return mp3
+}</code></pre>
+      <div class="info">Requiere <code>pytubefix</code> y <code>pydub</code> disponibles para Python, y <code>ffmpeg</code> en el PATH.</div>
+
+      <h3>Script con Python</h3>
+      <pre><code>archivo = input("Archivo CSV: ")
+
+python {
+  import pandas as pd
+  import json
+
+  df = pd.read_csv(archivo)
+  stats = {
+    "filas":    int(len(df)),
+    "columnas": int(len(df.columns)),
+    "total":    float(df.select_dtypes("number").sum().sum()),
+  }
+}
+
+print("Filas:    #{stats["filas"]}")
+print("Columnas: #{stats["columnas"]}")
+print("Total:    #{round(stats["total"], 2)}")</code></pre>
+
+      <a href="#inicio" class="toplink">↑ Volver arriba</a>
+    </section>
+
+  </main>
+</div>
+<script>
+(function () {
+  var b = document.body, btn = document.getElementById('menuBtn');
+  function set(o) { b.classList.toggle('nav-open', o); btn.setAttribute('aria-expanded', String(o)); }
+  btn.addEventListener('click', function () { set(!b.classList.contains('nav-open')); });
+  document.getElementById('scrim').addEventListener('click', function () { set(false); });
+  document.querySelectorAll('aside nav a').forEach(function (a) { a.addEventListener('click', function () { set(false); }); });
+})();
+</script>
+</body>
+</html>

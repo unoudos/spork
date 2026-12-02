@@ -1,0 +1,8 @@
+{
+"v":1,
+"hash":"313#a706815e",
+"entries":[
+{"k":"form","at":3,"ind":"","v":{"title":"Mi App","w":390,"h":350,"color":"#6200ee","state":"foto = \"\"\nstatus = \"Pulsa el botón para tomar una foto\"","layout":"flow","pagex":""}},
+{"k":"ctl","at":17,"ind":"      ","v":{"id":"Heading21","t":"h2","x":0,"y":0,"w":200,"h":34,"p":{"text":"Cámara"}}},
+{"k":"ctl","at":18,"ind":"      ","v":{"id":"Label1","t":"label","x":0,"y":0,"w":100,"h":24,"p":{"text":"status","expr":1,"tag":"text"}}}
+]}

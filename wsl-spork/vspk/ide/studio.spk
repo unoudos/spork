@@ -1,0 +1,15 @@
+#@rs
+# @noconsole
+# studio.spk — Spork Studio sobre vspk
+#
+# Carga index.html (el IDE) como ventana; el backend está en studio_core.spk.
+# Estructura:  studio.spk, studio_core.spk, vspk.spk, index.html, vspk_bridge.js, tw-mini.css, libs/ (monaco...), workspace/
+import "vspk.spk"
+import "studio_core.spk"
+
+let gui = App("Spork Studio", 1280, 800)
+gui.page_file(index_path())
+
+gui.on_app_event("studio", fn(d) { studio_handle(gui, d) })
+
+gui.run()

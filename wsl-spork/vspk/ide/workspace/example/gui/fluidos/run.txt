@@ -1,0 +1,1 @@
+Start-Process bun -ArgumentList "fluidos_server.ts","3100" -WorkingDirectory $PWD -WindowStyle Hidden -RedirectStandardError err.txt -RedirectStandardOutput out.txt

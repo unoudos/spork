@@ -1,0 +1,37 @@
+# q5.spk — Q5.js wrapper for Spork
+# Usage:
+#   import "q5"
+#
+#   def setup() { createCanvas(windowWidth, windowHeight); frameRate(60) }
+
+#   def draw() { background(30); fill(255,100,0); ellipse(mouseX,mouseY,40,40) }
+#   def mousePressed() { background(0) }
+#   def keyPressed() { if key == " " { background(50) } }
+#   def windowResized() { resizeCanvas(windowWidth, windowHeight) }
+import "gui"
+@if target == "browser" {
+html {
+  <script src="https://cdn.jsdelivr.net/npm/q5@latest/q5.js"></script>
+  <script>
+  (function() {
+    if (typeof navigator !== 'undefined' && navigator.gpu) {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/q5@latest/q5-webgpu.js';
+      document.head.appendChild(s);
+    }
+    // __sketchInit protocol — usado por sketch{} en VSpork
+    window.__sketchInit = function(el, hooks) {
+      for (var k in hooks) window[k] = hooks[k];
+      new Q5(el);
+    };
+  })();
+  </script>
+}
+}
+
+@if target == "bun" {
+bun {
+  // q5 is browser-only — stub so import does not fail in console mode
+}
+}
+

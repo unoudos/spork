@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>Space Invaders Pro Q5</title>
+<link rel="icon" type="image/x-icon" href="data:image/x-icon;base64,AAABAAMAEBAAAAAAIAC/AAAANgAAACAgAAAAACAALwEAAPUAAAAwMAAAAAAgAK4BAAAkAgAAiVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAhklEQVR4nJWT0Q2AMAhEC3EO3MXB3UUWqV+YBu9Ke19NC9wDURqQmXV07+6S73Ql+bmdvh2VayTnuKD5ESCdl9E33XFHJMqSV2RmnbYQ7jP81oYhVoVYMUiAemckkGAMng2SEuTk6WdE67kqdxeNAwti7uUmVr2HviFGxXGxkHumheg7v/MLgcFBWko5docAAAAASUVORK5CYIKJUE5HDQoaCgAAAA1JSERSAAAAIAAAACAIBgAAAHN6evQAAAD2SURBVHiczVfbEYQgDETGOrhernB7kUa8LxzEkGQTBm5/hewjQTSExdjQDSmli3uec4ZqqhdLxOeRw+ebYCG7l1jaJwmJI8jPI5trdAWgzuv4kVqkAIScc6+p+RJg7blVRJQWcNC65zjYIdSC67+EW8AM9xTXkAQ8iCHMdV9QON0JePpvEjDCfQ3xLpBACUJSgRLQuEdbAiVAFfe2xDWELbllIP/jPYB+RlFA3RdOcwKjjuMtwJOC1f1DwCzyFg8BI2ZBQsvxSkAjovTfE31XgFYEil7N7gxIIhD3XC12CKmN6PGTjIh3QSlQf7Ro3GvbuPzndDl+GL16QrgLhI8AAAAASUVORK5CYIKJUE5HDQoaCgAAAA1JSERSAAAAMAAAADAIBgAAAFcC+YcAAAF1SURBVHic7VpLssIwDBMM5+i7CwfnLvQisHhTpoQmsSM5gU61ZMCWZDumH+DAWJyUwaZpeli+N8+zLC8dyEoaAO63GX/X6e0zVsyl9Yce4sA/+VKcViFuAV7i3rheIeeWJF4s7qfto8hhFhDlPJvLJIAhn+t9Vc6qgJ7Ot+QuCmDJt7rv4ZAVoHbeMsA5lLhsClCQV7i/Ro6T6xj9RnwI+Eb3F2xx21cFotxnBjhFynFfFWAR1fslvASM3LherLnKKjDCfaDDDCgHeAsSAaPcB4hLSitq4tgK0RVg3Fe0F12BGono9god4hJ51XAfm7gFyqP1JUB5u68EBfk117AK9NoNXVsoYiu/CYhsIxX5lGNIBXr+tfgQEFGFKPeBve4Bpgpp+0S6DxQqoGilaPJApYV6LTeGQ3UGWkWoN24OpiG2ivA8iVHlNJ9CPdvJk8t1jFoCs+57jXJfkS0J0vtI7Pbt9pg1TbgW0uI+25o//6rBgdF4AglesGJkU6U4AAAAAElFTkSuQmCC">
+<!--HEAD-->
+<style>* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000000; }
+#app { position: fixed; inset: 0; overflow: hidden; }
+canvas { display: block; position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; }</style>
+<script src="https://cdn.jsdelivr.net/npm/q5@latest/q5.js"></script>
+  <script>
+  (function() {
+    if (typeof navigator !== 'undefined' && navigator.gpu) {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/q5@latest/q5-webgpu.js';
+      document.head.appendChild(s);
+    }
+    // __sketchInit protocol — usado por sketch{} en VSpork
+    window.__sketchInit = function(el, hooks) {
+      for (var k in hooks) window[k] = hooks[k];
+      new Q5(el);
+    };
+  })();
+  </script>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  frameRate(60);
+  return reiniciar_juego();
+}
+
+function reiniciar_juego() {
+  let fila, col, num_barreras, b, centro_x, fil_b, col_b;
+  nave_x = (width / 2);
+  nave_y = (height - 60);
+  balas_jugador = [];
+  balas_enemigas = [];
+  enemigos = [];
+  barreras = [];
+  particulas = [];
+  enemigo_direccion = 1;
+  puntuacion = 0;
+  vidas = 3;
+  juego_terminado = false;
+  victoria = false;
+  cooldown_disparo = 0;
+  fila = 0;
+  while ((fila < 4)) {
+    col = 0;
+    while ((col < 6)) {
+      enemigos.push({ x: (60 + (col * 55)), y: (80 + (fila * 40)), w: 35, h: 22, vivo: true });
+      col += 1;
+    }
+    fila += 1;
+  }
+  num_barreras = 3;
+  b = 0;
+  while ((b < num_barreras)) {
+    centro_x = ((width / (num_barreras + 1)) * (b + 1));
+    fil_b = 0;
+    while ((fil_b < 4)) {
+      col_b = 0;
+      while ((col_b < 6)) {
+        barreras.push({ x: ((centro_x - 30) + (col_b * 10)), y: ((nave_y - 60) + (fil_b * 8)), w: 10, h: 8, activo: true });
+        col_b += 1;
+      }
+      fil_b += 1;
+    }
+    b += 1;
+  }
+}
+
+function crear_explosion(cx, cy, color_rgb) {
+  let i;
+  i = 0;
+  while ((i < 15)) {
+    particulas.push({ x: cx, y: cy, vx: random((-3), 3), vy: random((-3), 3), vida: 255, col: color_rgb });
+    i += 1;
+  }
+}
+
+function draw() {
+  let bar, i, b, j, be, vivos_actuales, e, alien_elegido, bi, pi, p;
+  background(15, 15, 25);
+  if ((juego_terminado || victoria)) {
+    if (juego_terminado) {
+      fill(255, 50, 50);
+      textSize(36);
+      textAlign(CENTER);
+      text("GAME OVER", (width / 2), (height / 2));
+    }
+    if (victoria) {
+      fill(50, 255, 50);
+      textSize(36);
+      textAlign(CENTER);
+      text("¡VICTORIA!", (width / 2), (height / 2));
+    }
+    textSize(16);
+    fill(255);
+    text("Pulsa ENTER para reiniciar", (width / 2), ((height / 2) + 40));
+    if (keyIsDown(ENTER)) {
+      reiniciar_juego();
+    }
+    return;
+  }
+  if (keyIsDown(LEFT_ARROW)) {
+    nave_x -= nave_velocidad;
+  }
+  if (keyIsDown(RIGHT_ARROW)) {
+    nave_x += nave_velocidad;
+  }
+  nave_x = constrain(nave_x, 25, (width - 25));
+  if ((cooldown_disparo > 0)) {
+    cooldown_disparo -= 1;
+  }
+  if (((keyIsDown(32) && (cooldown_disparo === 0)) && (balas_jugador.length < 3))) {
+    balas_jugador.push({ x: nave_x, y: (nave_y - 10) });
+    cooldown_disparo = 15;
+  }
+  fill(0, 255, 100);
+  rect((nave_x - 20), nave_y, 40, 14, 4);
+  rect((nave_x - 4), (nave_y - 8), 8, 8);
+  for (bar of barreras) {
+    if (bar.activo) {
+      fill(180, 180, 180);
+      rect(bar.x, bar.y, bar.w, bar.h);
+    }
+  }
+  i = (balas_jugador.length - 1);
+  while ((i >= 0)) {
+    b = balas_jugador[i];
+    b.y = (b.y - bala_velocidad);
+    fill(0, 255, 255);
+    rect((b.x - 2), b.y, 4, 12);
+    for (bar of barreras) {
+      if (((((bar.activo && (b.x > bar.x)) && (b.x < (bar.x + bar.w))) && (b.y > bar.y)) && (b.y < (bar.y + bar.h)))) {
+        bar.activo = false;
+        balas_jugador.splice(i, 1);
+        break;
+      }
+    }
+    if ((b.y < 0)) {
+      balas_jugador.splice(i, 1);
+    }
+    i -= 1;
+  }
+  j = (balas_enemigas.length - 1);
+  while ((j >= 0)) {
+    be = balas_enemigas[j];
+    be.y = (be.y + (bala_velocidad - 2));
+    fill(255, 150, 0);
+    rect((be.x - 2), be.y, 4, 12);
+    for (bar of barreras) {
+      if (((((bar.activo && (be.x > bar.x)) && (be.x < (bar.x + bar.w))) && (be.y > bar.y)) && (be.y < (bar.y + bar.h)))) {
+        bar.activo = false;
+        balas_enemigas.splice(j, 1);
+        break;
+      }
+    }
+    if (((((be.x > (nave_x - 20)) && (be.x < (nave_x + 20))) && (be.y > nave_y)) && (be.y < (nave_y + 14)))) {
+      balas_enemigas.splice(j, 1);
+      vidas -= 1;
+      crear_explosion(nave_x, nave_y, [0, 255, 100]);
+      if ((vidas <= 0)) {
+        juego_terminado = true;
+      }
+    }
+    if ((be.y > height)) {
+      balas_enemigas.splice(j, 1);
+    }
+    j -= 1;
+  }
+  bajar_enemigos = false;
+  vivos_actuales = [];
+  for (e of enemigos) {
+    if (e.vivo) {
+      vivos_actuales.push(e);
+      e.x = (e.x + (enemigo_velocidad * enemigo_direccion));
+      if (((e.x > (width - 40)) || (e.x < 10))) {
+        bajar_enemigos = true;
+      }
+    }
+  }
+  if (bajar_enemigos) {
+    enemigo_direccion *= (-1);
+    for (e of enemigos) {
+      if (e.vivo) {
+        e.y = (e.y + 15);
+        if ((e.y >= (nave_y - 15))) {
+          juego_terminado = true;
+        }
+      }
+    }
+  }
+  if (((vivos_actuales.length > 0) && (random(0, 100) < 1.5))) {
+    alien_elegido = vivos_actuales[Math.trunc(Number(random(0, vivos_actuales.length)))];
+    balas_enemigas.push({ x: (alien_elegido.x + 17), y: (alien_elegido.y + 22) });
+  }
+  if ((vivos_actuales.length === 0)) {
+    victoria = true;
+  }
+  for (e of enemigos) {
+    if (e.vivo) {
+      fill(255, 60, 100);
+      rect(e.x, e.y, e.w, e.h, 5);
+      fill(255);
+      circle((e.x + 10), (e.y + 8), 4);
+      circle((e.x + 25), (e.y + 8), 4);
+      bi = (balas_jugador.length - 1);
+      while ((bi >= 0)) {
+        b = balas_jugador[bi];
+        if (((((b.x > e.x) && (b.x < (e.x + e.w))) && (b.y > e.y)) && (b.y < (e.y + e.h)))) {
+          e.vivo = false;
+          crear_explosion((e.x + (e.w / 2)), (e.y + (e.h / 2)), [255, 60, 100]);
+          balas_jugador.splice(bi, 1);
+          puntuacion += 20;
+          break;
+        }
+        bi -= 1;
+      }
+    }
+  }
+  pi = (particulas.length - 1);
+  while ((pi >= 0)) {
+    p = particulas[pi];
+    p.x = (p.x + p.vx);
+    p.y = (p.y + p.vy);
+    p.vida = (p.vida - 8);
+    fill(p.col[0], p.col[1], p.col[2], p.vida);
+    noStroke();
+    circle(p.x, p.y, 4);
+    if ((p.vida <= 0)) {
+      particulas.splice(pi, 1);
+    }
+    pi -= 1;
+  }
+  fill(255);
+  textSize(16);
+  textAlign(LEFT);
+  text(("PUNTOS: " + puntuacion), 20, 35);
+  textAlign(RIGHT);
+  return text(("VIDAS: " + vidas), (width - 20), 35);
+}
+
+function windowResized() {
+  return resizeCanvas(windowWidth, windowHeight);
+}
+
+var nave_x = 0.0;
+
+var nave_y = 0.0;
+
+var nave_velocidad = 5.0;
+
+var balas_jugador = [];
+
+var balas_enemigas = [];
+
+var bala_velocidad = 6.0;
+
+var enemigos = [];
+
+var enemigo_direccion = 1;
+
+var enemigo_velocidad = 1.5;
+
+var bajar_enemigos = false;
+
+var barreras = [];
+
+var particulas = [];
+
+var puntuacion = 0;
+
+var vidas = 3;
+
+var juego_terminado = false;
+
+var victoria = false;
+
+var cooldown_disparo = 0;
+
+</script>
+<script>(function waitQ5(n){
+  if(typeof Q5!=='undefined'){
+    var _userSetup = window.setup;
+    window.setup = function(){
+      var el = document.documentElement;
+      Object.defineProperty(window, 'windowWidth',  {get:function(){return el.clientWidth||window.innerWidth;}, configurable:true});
+      Object.defineProperty(window, 'windowHeight', {get:function(){return el.clientHeight||window.innerHeight;}, configurable:true});
+      if(_userSetup) _userSetup();
+    };
+    new Q5('global');
+  } else if(n>0){setTimeout(function(){waitQ5(n-1);},50);}
+  else{console.warn('[spork] Q5 no cargó');}
+})(80);</script>
+</body>
+</html>

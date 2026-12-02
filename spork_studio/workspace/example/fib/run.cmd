@@ -1,0 +1,6 @@
+@echo off
+ptime  bun C:\00\spork_studio\src\spork run fib.spk
+cmd/k
+:end
+PAUSE
+

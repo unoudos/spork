@@ -1,0 +1,8 @@
+
+import plot, web
+
+mylist_x = [2, 3, 5, 7, 9]
+mylist_y = [4, 9, 25, 49, 81]
+plot_line(mylist_x,mylist_y,color="red")
+plot_grid()
+plot_show()

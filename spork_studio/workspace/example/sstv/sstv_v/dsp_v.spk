@@ -1,0 +1,212 @@
+# DSP de SSTV en Spork puro (sin ts{}, sin JS, sin wasm). Sin DOM: se importa desde la página o desde un test.
+# Estado a nivel de módulo (un decodificador a la vez), declarado con `global`; prefijos fm_ (demodulador), dec_ (decodificador), enc_ (codificador).
+# La página (o el test) define: ev_modo(m)  ev_fila(y, px)  ev_fin()  ev_aborta()  ev_log(texto)
+
+NAN = 0.0 / 0.0
+DOS_PI = 2.0 * Math.PI
+WP = 0.004; TOLP = 0.005   # ventana del rastreador de pulsos y tolerancia entre pulsos
+
+# ── Modos ────────────────────────────────────────────────────────────────────
+MODOS = []
+
+# Martin y Scottie: tres barridos de color por línea. off = inicio de cada canal respecto al inicio del pulso de sync.
+def modo_rgb(nombre, vis, T, scott) {
+  sync = scott ? 0.009 : 0.004862; pre = scott ? 0.0015 : 0.000572; sep = pre
+  g = sync + pre; b = g + T + sep; r = b + T + sep
+  off = scott ? [sync + pre, -(2 * T + sep), -T] : [r, g, b]
+  linea = scott ? sync + pre + 3 * T + 2 * sep : sync + pre + 3 * T + 3 * sep
+  MODOS.push({ nombre: nombre, vis: vis, w: 320, h: 256, tipo: "rgb", sync: sync, scan: T, linea: linea, rows: 1, off: off,
+    first: scott ? 2 * T + 2 * sep : 0, fin: Math.max(off[0], off[1], off[2]) + T, ini: Math.min(0, off[0], off[1], off[2]), pre: pre, sep: sep, scott: scott })
+}
+
+# PD: una sincronía por pareja de líneas: Y(par), R-Y, B-Y, Y(impar)
+def modo_pd(nombre, vis, w, h, T) {
+  sync = 0.02; pre = 0.00208
+  off = [sync + pre, sync + pre + T, sync + pre + 2 * T, sync + pre + 3 * T]
+  MODOS.push({ nombre: nombre, vis: vis, w: w, h: h, tipo: "pd", sync: sync, scan: T, linea: sync + pre + 4 * T, rows: 2, off: off, first: 0, fin: off[3] + T, ini: 0, pre: pre })
+}
+
+modo_rgb("Martin M1", 44, 0.146432, false); modo_rgb("Martin M2", 40, 0.073216, false)
+modo_rgb("Scottie S1", 60, 0.13824, true); modo_rgb("Scottie S2", 56, 0.088064, true); modo_rgb("Scottie DX", 76, 0.3456, true)
+MODOS.push({ nombre: "Robot 36", vis: 8, w: 320, h: 240, tipo: "r36", sync: 0.009, scan: 0.088, linea: 0.15, rows: 1, off: [0.012], first: 0, fin: 0.15, ini: 0, pre: 0.003 })
+modo_pd("PD 50", 93, 320, 256, 0.09152); modo_pd("PD 90", 99, 320, 256, 0.17024); modo_pd("PD 120", 95, 640, 496, 0.1216)
+modo_pd("PD 160", 98, 512, 400, 0.195584); modo_pd("PD 180", 96, 640, 496, 0.18304); modo_pd("PD 240", 97, 640, 496, 0.24448); modo_pd("PD 290", 94, 800, 616, 0.2288)
+
+# de menor a mayor tiempo de línea: Robot 36 (150 ms) antes que Scottie DX (1050 ms = 7 líneas de Robot), que si no se confundiría con él
+ORDENADOS = MODOS.slice().sort(->(a, b) { a.linea - b.linea })
+
+def modo_por_vis(v) {
+  for m in MODOS { return m if m.vis == v }
+  return nil
+}
+# ── Codificador (para pruebas y para emitir por el altavoz) ──────────────────
+global enc_out, enc_fs, enc_t, enc_n, enc_ph
+
+def enc_tono(f, d) {
+  enc_t += d
+  fin = Math.min(enc_out.length, Math.round(enc_t * enc_fs)); wd = DOS_PI * f / enc_fs
+  while enc_n < fin {
+    enc_ph += wd; enc_ph -= DOS_PI if enc_ph > DOS_PI
+    enc_out[enc_n] = 0.8 * Math.sin(enc_ph); enc_n += 1
+  }
+}
+
+def enc_barrido(vals, T) {
+  d = T / vals.length
+  for i in 0...vals.length { enc_tono(1500 + 800 * Math.max(0, Math.min(255, vals[i])) / 255, d) }
+}
+
+def enc_plano(img, w, y, c) {
+  a = Float32Array(w)
+  for x in 0...w { a[x] = img[(y * w + x) * 4 + c] }
+  return a
+}
+
+# Y, Cb, Cr de una fila
+def enc_ycc_fila(img, w, y) {
+  yy = Float32Array(w); cb = Float32Array(w); cr = Float32Array(w)
+  for x in 0...w {
+    i = (y * w + x) * 4; r = img[i]; g = img[i + 1]; b = img[i + 2]
+    yy[x] = 0.299 * r + 0.587 * g + 0.114 * b; cb[x] = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b; cr[x] = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b
+  }
+  return { Y: yy, Cb: cb, Cr: cr }
+}
+
+def sstv_codifica(m, img, fs) {
+  w = m.w; h = m.h
+  enc_out = Float32Array(Math.ceil((1.2 + (h / m.rows) * m.linea + 1.5) * fs)); enc_fs = fs; enc_t = 0.0; enc_n = 0; enc_ph = 0.0
+  # cabecera: líder, ruptura, líder, bit de inicio, 7 bits de dato (LSB primero), paridad par, bit de parada
+  enc_tono(1900, 0.3); enc_tono(1200, 0.01); enc_tono(1900, 0.3); enc_tono(1200, 0.03)
+  par = 0
+  for k in 0...7 {
+    b = (m.vis >> k) .& 1; par = par .^ b
+    enc_tono(b == 1 ? 1100 : 1300, 0.03)
+  }
+  enc_tono(par == 1 ? 1100 : 1300, 0.03); enc_tono(1200, 0.03)
+
+  if m.tipo == "rgb" {
+    for y in 0...h {
+      if m.scott {
+        enc_tono(1500, m.sep); enc_barrido(enc_plano(img, w, y, 1), m.scan); enc_tono(1500, m.sep); enc_barrido(enc_plano(img, w, y, 2), m.scan)
+        enc_tono(1200, m.sync); enc_tono(1500, m.pre); enc_barrido(enc_plano(img, w, y, 0), m.scan)
+      } else {
+        enc_tono(1200, m.sync); enc_tono(1500, m.pre)
+        for c in [1, 2, 0] { enc_barrido(enc_plano(img, w, y, c), m.scan); enc_tono(1500, m.sep) }
+      }
+    }
+  } else if m.tipo == "pd" {
+    for y in 0...h step 2 {
+      a = enc_ycc_fila(img, w, y); b = enc_ycc_fila(img, w, y + 1)
+      cr = Float32Array(w); cb2 = Float32Array(w)
+      for x in 0...w { cr[x] = (a.Cr[x] + b.Cr[x]) / 2; cb2[x] = (a.Cb[x] + b.Cb[x]) / 2 }
+      enc_tono(1200, m.sync); enc_tono(1500, m.pre)
+      enc_barrido(a.Y, m.scan); enc_barrido(cr, m.scan); enc_barrido(cb2, m.scan); enc_barrido(b.Y, m.scan)
+    }
+  } else {
+    for y in 0...h {
+      y0 = y - (y .& 1); a = enc_ycc_fila(img, w, y0); b = enc_ycc_fila(img, w, y0 + 1); c = enc_ycc_fila(img, w, y)
+      ch = Float32Array(160)
+      for i in 0...160 {
+        x0 = 2 * i; x1 = x0 + 1
+        ch[i] = (y .& 1) == 0 ? (a.Cr[x0] + a.Cr[x1] + b.Cr[x0] + b.Cr[x1]) / 4 : (a.Cb[x0] + a.Cb[x1] + b.Cb[x0] + b.Cb[x1]) / 4
+      }
+      enc_tono(1200, 0.009); enc_tono(1500, 0.003); enc_barrido(c.Y, 0.088)
+      enc_tono((y .& 1) == 0 ? 1500 : 2300, 0.0045); enc_tono(1900, 0.0015); enc_barrido(ch, 0.044)
+    }
+  }
+  return enc_out
+}
+# Imagen sintética sin DOM (barras de color, degradado, círculo) para las pruebas
+def imagen_sintetica(w, h) {
+  px = Uint8ClampedArray(w * h * 4)
+  barras = [[255, 255, 255], [255, 255, 0], [0, 255, 255], [0, 255, 0], [255, 0, 255], [255, 0, 0], [0, 0, 255], [0, 0, 0]]
+  for y in 0...h {
+    for x in 0...w {
+      c = [30, 58, 138]
+      if y < h * 0.25 { c = barras[Math.floor(x * 8 / w)] }
+      else if y < h * 0.37 { v = 255 * x / (w - 1); c = [v, v, v] }
+      else { dx = x - w * 0.78; dy = y - h * 0.68; c = [245, 158, 11] if dx * dx + dy * dy < (h * 0.17) * (h * 0.17) }
+      i = (y * w + x) * 4
+      px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255
+    }
+  }
+  return px
+}
+
+# FFT radix-2 con ventana de Hann: magnitud de n/2 bins
+def fft_mag(x, n) {
+  re = Float32Array(n); im = Float32Array(n)
+  for i in 0...Math.min(n, x.length) { re[i] = x[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1))) }
+  j = 0
+  for i in 1...n {
+    bit = n >> 1
+    while (j .& bit) != 0 { j = j .^ bit; bit = bit >> 1 }
+    j = j .^ bit
+    re[i], re[j] = re[j], re[i] if i < j
+  }
+  len = 2
+  while len <= n {
+    ang = -2 * Math.PI / len; wr = Math.cos(ang); wi = Math.sin(ang)
+    for i in 0...n step len {
+      cr = 1.0; ci = 0.0
+      for k in 0...(len / 2) {
+        a = i + k; b = a + len / 2
+        tr = re[b] * cr - im[b] * ci; ti = re[b] * ci + im[b] * cr
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti
+        nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr
+      }
+    }
+    len = len << 1
+  }
+  out = Float32Array(n / 2)
+  for i in 0...(n / 2) { out[i] = Math.sqrt(re[i] * re[i] + im[i] * im[i]) / n }
+  return out
+}
+
+
+# ── Puente al decodificador en V (spkui.dll): el audio va por spkui_emit y las filas vuelven por eval ──
+global st_level, st_f, st_diag, st_fila, st_estado
+st_level = 0.0; st_f = NAN; st_diag = ""; st_fila = 0; st_estado = "buscar"
+
+def a_b64(bytes) {
+  s = ""
+  i = 0
+  while i < bytes.length {
+    s += String.fromCharCode.apply(nil, bytes.subarray(i, Math.min(bytes.length, i + 8192)))
+    i += 8192
+  }
+  return btoa(s)
+}
+
+def de_b64(t) {
+  bin = atob(t)
+  a = Uint8ClampedArray(bin.length)
+  for i in 0...bin.length { a[i] = bin.charCodeAt(i) }
+  return a
+}
+
+def modo_vis(v) {
+  for m in MODOS { return m if m.vis == v }
+  return nil
+}
+
+def dec_init(fs) {
+  st_level = 0.0; st_f = NAN; st_diag = ""; st_fila = 0; st_estado = "buscar"
+  window.spkui_emit("init", { fs: fs })
+}
+
+def dec_forzar(m) { window.spkui_emit("forzar", { vis: m != nil ? m.vis : -1 }) }
+
+def dec_process(blk) {
+  window.spkui_emit("audio", { b: a_b64(Uint8Array(blk.buffer, blk.byteOffset, blk.byteLength)) })
+}
+
+# V llama a estas funciones con eval: window.__sstv.fila(...) etc.
+window.__sstv = {
+  fila: ->(y, t) { ev_fila(y, de_b64(t)) },
+  modo: ->(v) { ev_modo(modo_vis(v)) },
+  fin: ->() { ev_fin() },
+  aborta: ->() { ev_aborta() },
+  log: ->(t) { ev_log(t) },
+  estado: ->(nivel, f, diag, fila, est) { st_level = nivel; st_f = f == nil ? NAN : f; st_diag = diag; st_fila = fila; st_estado = est }
+}

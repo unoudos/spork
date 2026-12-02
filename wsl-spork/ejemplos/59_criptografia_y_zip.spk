@@ -1,0 +1,13 @@
+sha256("hola mundo")
+sha1("hola mundo")
+md5("hola mundo")
+base64_encode("hola mundo")
+base64_decode(enc)
+to_hex(datos)
+from_hex("deadbeef")
+read_bytes("archivo.bin")
+write_bytes("archivo.bin", bytes)
+
+zip_create(["a.txt", "b.txt"], "archivo.zip")
+zip_extract("archivo.zip", "carpeta_destino")
+zip_list("archivo.zip")

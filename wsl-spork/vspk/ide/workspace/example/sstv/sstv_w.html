@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>SSTV Micro (worker)</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6750A4;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<script src="assets/sstv_dsp.js"></script>
+      <div style="padding:18px;background:#16181d;color:#e8e8e8;font-family:Arial,sans-serif;min-height:100vh;box-sizing:border-box;">
+        <h2 id="estado" style="margin:0 0 4px;">🖼️ SSTV por micrófono</h2>
+        <div style="color:#8a93a0;font-size:13px;margin-bottom:12px;">Televisión de barrido lento: imágenes en sonido · acerca el micro al altavoz</div>
+
+        <select id="modo" style="width:100%;padding:10px;border-radius:8px;background:#262a33;color:#e8e8e8;border:0;font-size:14px;margin-bottom:10px;"></select>
+
+        <div style="display:flex;gap:10px;margin-bottom:10px;">
+          <button id="btn-escuchar" style="flex:1;padding:12px;border:0;border-radius:8px;background:#22c55e;color:#fff;font-size:15px;">Escuchar</button>
+          <button id="btn-test"     style="flex:1;padding:12px;border:0;border-radius:8px;background:#3b82f6;color:#fff;font-size:15px;">Probar sin micro</button>
+        </div>
+
+        <canvas id="img" width="320" height="256" style="width:100%;background:#0e1014;border-radius:6px;display:block;"></canvas>
+        <div id="progreso" style="font-size:12px;color:#8a93a0;margin:6px 0 10px;">Sin imagen todavía</div>
+
+        <button id="btn-emitir" style="width:100%;padding:10px;border:0;border-radius:8px;background:#6b7280;color:#fff;font-size:14px;margin-bottom:14px;">🔊 Emitir imagen de prueba por el altavoz</button>
+
+        <div style="display:flex;gap:12px;align-items:center;">
+          <div style="flex:1;">
+            <div style="font-size:12px;color:#8a93a0;">Nivel</div>
+            <div style="background:#262a33;border-radius:4px;height:10px;margin-top:3px;"><div id="b-nivel" style="height:10px;width:0%;background:#eab308;border-radius:4px;"></div></div>
+          </div>
+          <div style="flex:1;font-size:13px;line-height:1.5;">Frecuencia: <b id="fq">–</b> Hz<br>En banda SSTV: <b id="banda">–</b></div>
+        </div>
+
+        <div id="diag" style="font-size:11px;color:#8a93a0;margin-top:6px;min-height:14px;"></div>
+
+        <div style="font-size:12px;color:#8a93a0;margin-top:10px;">Espectrograma (0–3 kHz) · sync 1200 · negro 1500 · blanco 2300</div>
+        <div style="position:relative;margin-top:3px;">
+          <canvas id="espectro" width="420" height="120" style="width:100%;height:120px;background:#0e1014;border-radius:6px;display:block;"></canvas>
+          <div style="position:absolute;left:0;right:0;top:60%;border-top:1px dashed rgba(244,114,182,.55);font-size:10px;color:#f472b6;line-height:10px;">&nbsp;1200</div>
+          <div style="position:absolute;left:0;right:0;top:50%;border-top:1px dashed rgba(148,163,184,.55);font-size:10px;color:#94a3b8;line-height:10px;">&nbsp;1500</div>
+          <div style="position:absolute;left:0;right:0;top:23.3%;border-top:1px dashed rgba(250,250,250,.55);font-size:10px;color:#fafafa;line-height:10px;">&nbsp;2300</div>
+        </div>
+
+        <pre id="log" style="margin-top:12px;font-size:11px;color:#9aa3af;background:#0e1014;padding:10px;border-radius:6px;white-space:pre-wrap;word-break:break-all;"></pre>
+      </div><script>const $ = (id) => document.getElementById(id);
+const log = (m) => {
+  $("log").textContent += new Date().toISOString().slice(11, 23) + "  " + m + `
+`;
+};
+const imgCv = $("img");
+const imgCx = imgCv.getContext("2d");
+function limpiarImagen(w, h) {
+  imgCv.width = w;
+  imgCv.height = h;
+  imgCx.fillStyle = "#0e1014";
+  imgCx.fillRect(0, 0, w, h);
+}
+limpiarImagen(320, 256);
+const sel = $("modo");
+const optAuto = document.createElement("option");
+optAuto.value = "auto";
+optAuto.textContent = "Modo: automático (detecta el código VIS)";
+sel.appendChild(optAuto);
+for (const m of MODOS) {
+  const o = document.createElement("option");
+  o.value = String(m.vis);
+  o.textContent = m.nombre + " · " + m.w + "×" + m.h;
+  sel.appendChild(o);
+}
+function modoElegido() {
+  for (const m of MODOS)
+    if (String(m.vis) === sel.value)
+      return m;
+  return null;
+}
+let modoActual = null;
+let bandaS = NaN;
+let wk = null;
+let cbActual = null;
+const facade = { state: { estado: "buscar", f: NaN, level: 0, fila: 0, diag: "" } };
+facade.process = (blk) => {
+  wk.send({ c: "audio", x: blk.slice() });
+};
+facade.forzar = (m) => {
+  wk.send({ c: "force", vis: m ? m.vis : null });
+};
+function creaWorker() {
+  wk = __spkWeb.worker("sstv_worker.htx");
+  wk.on_message((m) => {
+    if (!cbActual)
+      return;
+    if (m.t === "mode")
+      cbActual.onMode(MODOS.filter((x) => x.vis === m.vis)[0]);
+    else if (m.t === "row")
+      cbActual.onRow(m.y, m.px);
+    else if (m.t === "done")
+      cbActual.onDone();
+    else if (m.t === "abort")
+      cbActual.onAbort();
+    else if (m.t === "log")
+      cbActual.onLog(m.s);
+    else if (m.t === "spec")
+      pintaEspectro(m.db);
+    else if (m.t === "state") {
+      Object.assign(facade.state, m.st);
+      bandaS = m.banda;
+      actualizaMedidores(facade);
+    }
+  });
+}
+function nuevoDecoder(fs) {
+  if (!wk)
+    creaWorker();
+  cbActual = {
+    onMode: (m) => {
+      modoActual = m;
+      limpiarImagen(m.w, m.h);
+      $("estado").textContent = "\uD83D\uDCE1 " + m.nombre + " (" + m.w + "×" + m.h + ")";
+      $("progreso").textContent = "Recibiendo…";
+      log("modo " + m.nombre + " · " + m.w + "×" + m.h);
+    },
+    onRow: (y, px) => {
+      imgCx.putImageData(new ImageData(px, imgCv.width, 1), 0, y);
+      if (modoActual && y % 4 === 0)
+        $("progreso").textContent = modoActual.nombre + " · línea " + (y + 1) + " de " + modoActual.h;
+    },
+    onDone: () => {
+      $("estado").textContent = "✔ Imagen completa (" + (modoActual ? modoActual.nombre : "") + ")";
+      $("progreso").textContent = "Terminada · " + (modoActual ? modoActual.h : 0) + " líneas";
+      log("imagen completa");
+    },
+    onAbort: () => {
+      $("estado").textContent = "⚠ Señal perdida";
+      $("progreso").textContent = "La imagen quedó incompleta";
+    },
+    onLog: log
+  };
+  facade.state.estado = "buscar";
+  facade.state.level = 0;
+  facade.state.f = NaN;
+  facade.state.diag = "";
+  wk.send({ c: "start", fs });
+  return facade;
+}
+const specCv = $("espectro");
+const specCx = specCv.getContext("2d");
+specCx.fillStyle = "#0e1014";
+specCx.fillRect(0, 0, specCv.width, specCv.height);
+const SPEC_MAX = 3000;
+function colorEspectro(t) {
+  const c = (v) => Math.max(0, Math.min(1, v));
+  return [255 * c((t - 0.45) * 2.2), 255 * c((t - 0.2) * 1.8), 255 * c(t * 2.5 - (t > 0.7 ? (t - 0.7) * 5 : 0))];
+}
+function pintaEspectro(db) {
+  const { height: H, width: W } = specCv;
+  specCx.drawImage(specCv, -1, 0);
+  const col = specCx.createImageData(1, H);
+  for (let y = 0;y < H; y++) {
+    const c = colorEspectro(Math.max(0, Math.min(1, (db[Math.min(db.length - 1, Math.round(y * (db.length - 1) / (H - 1)))] + 85) / 70)));
+    col.data[y * 4] = c[0];
+    col.data[y * 4 + 1] = c[1];
+    col.data[y * 4 + 2] = c[2];
+    col.data[y * 4 + 3] = 255;
+  }
+  specCx.putImageData(col, W - 1, 0);
+}
+function espectro(_x, _fs) {}
+function actualizaMedidores(d) {
+  const s = d.state;
+  $("b-nivel").style.width = Math.min(100, s.level * 300) + "%";
+  $("fq").textContent = isNaN(s.f) ? "–" : String(Math.round(s.f));
+  $("diag").textContent = s.diag ? "Sync: " + s.diag : "";
+  const b = $("banda");
+  if (s.level < 0.003 || isNaN(bandaS)) {
+    b.textContent = "–";
+    b.style.color = "#e8e8e8";
+  } else {
+    const pc = Math.round(bandaS * 100);
+    b.textContent = pc + " % " + (pc >= 80 ? "✔" : "✗ no parece SSTV");
+    b.style.color = pc >= 80 ? "#86efac" : "#fca5a5";
+  }
+}
+function imagenPrueba(m) {
+  const { w, h } = m;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d");
+  const barras = ["#ffffff", "#ffff00", "#00ffff", "#00ff00", "#ff00ff", "#ff0000", "#0000ff", "#000000"];
+  for (let i = 0;i < 8; i++) {
+    g.fillStyle = barras[i];
+    g.fillRect(i * w / 8, 0, w / 8 + 1, h * 0.25);
+  }
+  const gr = g.createLinearGradient(0, 0, w, 0);
+  gr.addColorStop(0, "#000000");
+  gr.addColorStop(1, "#ffffff");
+  g.fillStyle = gr;
+  g.fillRect(0, h * 0.25, w, h * 0.12);
+  g.fillStyle = "#1e3a8a";
+  g.fillRect(0, h * 0.37, w, h * 0.63);
+  g.fillStyle = "#f59e0b";
+  g.beginPath();
+  g.arc(w * 0.8, h * 0.72, h * 0.15, 0, 2 * Math.PI);
+  g.fill();
+  g.fillStyle = "#ffffff";
+  g.textBaseline = "middle";
+  g.font = "bold " + Math.round(h * 0.16) + "px Arial";
+  g.fillText("SPORK", w * 0.05, h * 0.55);
+  g.font = Math.round(h * 0.075) + "px Arial";
+  g.fillText(m.nombre + " · SSTV", w * 0.05, h * 0.78);
+  return g.getImageData(0, 0, w, h).data;
+}
+function modoDePrueba() {
+  const m = modoElegido();
+  if (m)
+    return m;
+  for (const c of MODOS)
+    if (c.nombre === "Robot 36")
+      return c;
+  return MODOS[0];
+}
+let probando = false;
+$("btn-test").onclick = () => {
+  if (probando)
+    return;
+  const fs = 48000;
+  const m = modoDePrueba();
+  const sig = sstvCodifica(m, imagenPrueba(m), fs);
+  const d = nuevoDecoder(fs);
+  limpiarImagen(m.w, m.h);
+  $("estado").textContent = "⏳ Probando " + m.nombre + "…";
+  log("prueba sin micro: " + m.nombre + ", " + (sig.length / fs).toFixed(0) + " s de audio a " + fs + " Hz");
+  probando = true;
+  let i = 0;
+  const B = 4096;
+  const tick = () => {
+    const fin = Math.min(sig.length, i + B * 16);
+    for (;i < fin; i += B) {
+      const blk = sig.subarray(i, Math.min(sig.length, i + B));
+      d.process(blk);
+      espectro(blk, fs);
+    }
+    if (i < sig.length)
+      setTimeout(tick, 0);
+    else
+      probando = false;
+  };
+  tick();
+};
+$("btn-emitir").onclick = () => {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const c = new AC;
+  const m = modoDePrueba();
+  const sig = sstvCodifica(m, imagenPrueba(m), c.sampleRate);
+  const buf = c.createBuffer(1, sig.length, c.sampleRate);
+  buf.copyToChannel(sig, 0);
+  const s = c.createBufferSource();
+  s.buffer = buf;
+  s.connect(c.destination);
+  s.onended = () => c.close();
+  s.start();
+  log("emitiendo " + m.nombre + " (" + (sig.length / c.sampleRate).toFixed(0) + " s) a " + c.sampleRate + " Hz");
+};
+let ctx = null;
+let stream = null;
+let proc = null;
+let dec = null;
+async function escuchar() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $("estado").textContent = "❌ micrófono no disponible";
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+    });
+  } catch (e) {
+    const err = e;
+    log("getUserMedia (sin procesado): " + err.name + " — " + err.message);
+    if (err.name === "NotAllowedError" || err.name === "SecurityError") {
+      $("estado").textContent = "❌ permiso de micrófono denegado";
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      log("⚠ micrófono abierto con los ajustes por defecto: la decodificación puede fallar");
+    } catch (e2) {
+      const err2 = e2;
+      log("getUserMedia (por defecto): " + err2.name + " — " + err2.message);
+      $("estado").textContent = "❌ no se puede abrir el micrófono";
+      return;
+    }
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  ctx = new AC;
+  await ctx.resume();
+  const fs = ctx.sampleRate;
+  dec = nuevoDecoder(fs);
+  dec.forzar(modoElegido());
+  const src = ctx.createMediaStreamSource(stream);
+  proc = ctx.createScriptProcessor(4096, 1, 1);
+  proc.onaudioprocess = (e) => {
+    const blk = e.inputBuffer.getChannelData(0);
+    dec.process(blk);
+    espectro(blk, fs);
+  };
+  src.connect(proc);
+  proc.connect(ctx.destination);
+  $("estado").textContent = modoElegido() ? "\uD83D\uDC42 Escuchando (" + modoElegido().nombre + ", sin VIS)…" : "\uD83D\uDC42 Escuchando… esperando una señal SSTV";
+  $("btn-escuchar").textContent = "Parar";
+  log("micrófono a " + fs + " Hz");
+}
+function parar() {
+  if (proc) {
+    proc.disconnect();
+    proc = null;
+  }
+  if (stream) {
+    stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+  }
+  if (ctx) {
+    ctx.close();
+    ctx = null;
+  }
+  dec = null;
+  $("estado").textContent = "⏸ Parado";
+  $("btn-escuchar").textContent = "Escuchar";
+  $("b-nivel").style.width = "0%";
+}
+$("btn-escuchar").onclick = () => {
+  if (ctx)
+    parar();
+  else
+    escuchar();
+};
+sel.onchange = () => {
+  if (dec)
+    dec.forzar(modoElegido());
+};
+</script>
+
+
+</div></div>
+<script src="assets/spork.min.js"></script>
+<script>
+const __spkWeb = (() => {
+  const mem = new Map(), F = 'spk:file:';
+  const st = {
+    get: k => { try { return localStorage.getItem(k); } catch { return mem.has(k) ? mem.get(k) : null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch { mem.set(k, v); } },
+    del: k => { try { localStorage.removeItem(k); } catch { mem.delete(k); } },
+  };
+  const str = x => typeof x === 'string' ? x : (x !== null && typeof x === 'object'
+    ? (() => { try { return JSON.stringify(x, (_, v) => typeof v === 'bigint' ? String(v) : v); } catch { return String(x); } })() : String(x));
+  const out = () => document.getElementById('spork-console');
+  let active = null;                                   // campo de input() abierto: el texto nuevo se inserta antes
+  const show = s => { const e = out(); if (!e) return; const t = document.createTextNode(s);
+    active && active.parentNode === e ? e.insertBefore(t, active) : e.append(t); e.scrollTop = e.scrollHeight; };
+  let line = '';
+  const W = {
+    print: (...a) => { const v = a.map(x => typeof x === 'bigint' ? String(x) : x); if (line) { console.log(line + v.map(str).join(' ')); line = ''; } else console.log(...v); show(a.map(str).join(' ') + '\n'); },
+    write: s => { s = String(s); show(s); line += s; const i = line.lastIndexOf('\n'); if (i >= 0) { console.log(line.slice(0, i)); line = line.slice(i + 1); } },
+    err: s => { console.error(s); show(String(s) + '\n'); },
+    fail: e => { console.error(e); show(String((e && e.stack) || e) + '\n'); },
+    clear: () => { const e = out(); if (e) e.textContent = ''; line = ''; console.clear(); },
+    // input(): un campo de texto en la consola de la p\u00E1gina (o en una barra inferior si no hay consola); Enter lo env\u00EDa
+    input: p => new Promise(res => {
+      p = p == null ? '' : String(p);
+      const e = out(), inp = document.createElement('input'); let bar = null;
+      inp.type = 'text'; inp.autocomplete = 'off'; inp.spellcheck = false;
+      inp.style.cssText = 'background:transparent;border:0;outline:0;color:inherit;font:inherit;padding:0;margin:0;width:60%;caret-color:currentColor';
+      if (e) { show(p); e.append(inp); e.onclick = () => inp.focus(); e.scrollTop = e.scrollHeight; }
+      else { bar = document.createElement('label'); bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;padding:8px 12px;background:#111;color:#eee;font:14px ui-monospace,Consolas,monospace;z-index:99999';
+        bar.append(p + ' ', inp); document.body.append(bar); }
+      active = inp; inp.focus();
+      inp.addEventListener('keydown', ev => { if (ev.key !== 'Enter') return; ev.preventDefault();
+        const v = inp.value; active = null; inp.remove(); if (bar) bar.remove(); if (e) { e.onclick = null; show(v + '\n'); }
+        console.log(p + v); res(v); });
+    }),
+    exit: c => { throw new Error('exit(' + (c == null ? 0 : c) + ')'); },
+    nope: n => { throw new Error(n + '() no existe en el navegador'); },
+    fread: p => { const v = st.get(F + p); if (v === null) throw new Error('f_read: no existe ' + p); return v; },
+    fwrite: (p, v) => { st.set(F + p, str(v)); },
+    fappend: (p, v) => { st.set(F + p, (st.get(F + p) ?? '') + String(v)); },
+    fhas: p => st.get(F + p) !== null,
+    fdel: p => { st.del(F + p); },
+    save: (name, data) => { const b = data instanceof Blob ? data : new Blob([data]); const a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = String(name).split('/').pop(); document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
+    download: async (u, name) => { const r = await fetch(u); if (!r.ok) throw new Error('download ' + r.status + ': ' + u); W.save(name, await r.blob()); },
+    hash: async (alg, s) => Array.from(new Uint8Array(await crypto.subtle.digest(alg, new TextEncoder().encode(String(s))))).map(b => b.toString(16).padStart(2, '0')).join(''),
+    b64e: s => { let r = ''; new TextEncoder().encode(String(s)).forEach(x => { r += String.fromCharCode(x); }); return btoa(r); },
+    b64d: s => new TextDecoder().decode(Uint8Array.from(atob(String(s)), c => c.charCodeAt(0))),
+    // worker("x.htx"): Web Worker compilado a assets/x.worker.js. w.send(x) / w.on_message(fn) / w.close(). Lo que el worker imprime sale aqu\u00ED.
+    worker: p => {
+      if (/\.wasm$/i.test(String(p))) return W.wasm(p);
+      const url = /\.js$/i.test(String(p)) ? String(p) : 'assets/' + String(p).split(/[\\/]/).pop().replace(/\.(htx|htv|spk)$/i, '') + '.worker.js';
+      const w = new Worker(url), o = { _h: null, raw: w, send: x => { w.postMessage(x); return o; }, on_message: f => { o._h = f; return o; }, close: () => { w.terminate(); } };
+      w.onmessage = e => { const m = e.data;
+        if (!m || typeof m !== 'object' || !('t' in m)) { o._h && o._h(m); return; }
+        if (m.t === 'msg') { o._h && o._h(m.d); } else if (m.t === 'out') W.print(m.s); else if (m.t === 'w') W.write(m.s);
+        else if (m.t === 'err' || m.t === 'fail') W.err(m.s); else if (m.t === 'clear') W.clear(); };
+      w.onerror = e => { W.err('worker ' + url + ': ' + (e.message || 'no se pudo cargar')); };
+      return o;
+    },
+    // worker("x.wasm"): un worker gen\u00E9rico (assets/spork.wasm.worker.js) carga x.wasm y x.wasm.json (los genera \u00ABspork compile wasmc\u00BB).
+    // await w.call("suma", 2, 3) llama a la funci\u00F3n exportada y devuelve una promesa; i64 \u2192 Number, str \u2192 string, float_array \u2192 Float64Array.
+    wasm: p => {
+      const base = new URL(String(p), location.href).href, w = new Worker('assets/spork.wasm.worker.js'), pend = new Map();
+      let seq = 0;
+      const ready = new Promise((ok, no) => { pend.set(0, { ok, no }); });
+      ready.catch(() => {});
+      w.onmessage = e => { const m = e.data, q = pend.get(m.id); if (!q) return; pend.delete(m.id); m.error ? q.no(new Error(m.error)) : q.ok(m.result); };
+      w.onerror = e => { const er = new Error('wasm ' + base + ': ' + (e.message || 'no se pudo cargar el worker')); pend.forEach(q => q.no(er)); pend.clear(); };
+      w.postMessage({ id: 0, init: { wasm: base, manifest: base + '.json' } });
+      return { __wasm: true, raw: w, ready: () => ready, close: () => { w.terminate(); },
+        call: (fn, ...args) => ready.then(() => new Promise((ok, no) => { const id = ++seq; pend.set(id, { ok, no }); w.postMessage({ id, fn: String(fn), args }); })) };
+    },
+    // call(f, args\u2026) del prelude: f(args\u2026); si f es un worker de wasm, f.call(fn, args\u2026)
+    call: (f, ...a) => (f && f.__wasm) ? f.call(...a) : f(...a),
+    send: () => W.nope('send'), onMessage: () => W.nope('on_message'),   // solo existen dentro de un #@worker
+  };
+  return W;
+})();
+window.__state = {};
+
+
+
+
+
+
+
+
+
+
+
+</script>
+</body>
+</html>

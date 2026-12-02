@@ -1,0 +1,834 @@
+# @title "Cañón Vectorial"
+import "zero"
+
+# Persecución por una trinchera cibernética en falso 3D con rotación de cámara (roll),
+# curvas dinámicas en el horizonte, turbo/freno y pulso PEM.
+#
+#   Izquierda / Derecha (A / D) ... ladear la nave (inclina el horizonte)
+#   Arriba / Abajo (W / S) ........ altitud dentro del cañón
+#   Shift / E ..................... turbo (más puntos, más riesgo)
+#   Ctrl / Q ...................... aerofreno (precisión en huecos estrechos)
+#   ESPACIO / Z ................... cañón dual
+#   X / ENTER ..................... pulso PEM (al llenar energía al 100%)
+#   M ............................. silenciar
+
+WIDTH      = 800
+HEIGHT     = 600
+TARGET_FPS = 60
+TITLE      = "Cañón Vectorial"
+BG         = "#04020e"
+
+# ── Geometría del cañón y proyección ──────────────────────────────────────────
+CX          = 400.0
+CY          = 285.0
+FOCAL       = 330.0
+Z_NAVE      = 130.0
+Z_FAR       = 1750.0
+TRENCH_W    = 250.0     # semiancho del cañón
+TRENCH_H    = 175.0     # semialtura del cañón
+NUM_SEGS    = 26        # anillos de profundidad
+
+# ── Estado global ─────────────────────────────────────────────────────────────
+nave_x      = 0.0
+nave_y      = 25.0
+nave_vx     = 0.0
+nave_vy     = 0.0
+roll        = 0.0       # ángulo de inclinación de la cámara
+roll_vel    = 0.0
+
+velocidad   = 680.0
+dist_total  = 0.0
+curva_x     = 0.0
+curva_y     = 0.0
+
+escudo      = 100.0
+energia     = 40.0      # sube al destruir y recoger núcleos; al 100% permite PEM
+puntos      = 0
+record      = 0
+combo       = 1
+combo_t     = 0.0
+cooldown    = 0.0
+invul       = 0.0
+shake       = 0.0
+emp_flash   = 0.0
+reloj       = 0.0
+spawn_dist  = 450.0
+game_over   = false
+
+obstaculos  = []
+balas       = []
+ebalas      = []
+nucleos     = []
+particulas  = []
+
+# ── Matemáticas y proyección 3D con roll + curvatura ──────────────────────────
+def clamp(v, a, b) {
+  if v < a { return a }
+  if v > b { return b }
+  return v
+}
+
+def niebla(z) {
+  return clamp(1.18 - z / Z_FAR, 0.08, 1.0)
+}
+
+# Desplazamiento lateral/vertical del túnel según la profundidad z
+def bend_x(z) {
+  t = (z - Z_NAVE) / 900.0
+  return curva_x * t * t * 210.0
+}
+
+def bend_y(z) {
+  t = (z - Z_NAVE) / 900.0
+  return curva_y * t * t * 110.0
+}
+
+# Proyecta un punto 3D (x, y, z) aplicando cámara, curvatura del cañón y roll
+def proy(x, y, z) {
+  zz = max(z, 25.0)
+  wx = x + bend_x(zz) - nave_x * 0.78
+  wy = y + bend_y(zz) - nave_y * 0.78
+  s  = FOCAL / zz
+  sx = wx * s
+  sy = wy * s
+  cr = cos(roll)
+  sr = sin(roll)
+  rx = sx * cr - sy * sr
+  ry = sx * sr + sy * cr
+  return [CX + rx, CY + ry, s]
+}
+
+# ── Audio sintético (Web Audio API) ───────────────────────────────────────────
+audio_ctx  = null
+motor_osc  = null
+motor_sub  = null
+motor_gain = null
+sonido_on  = true
+
+def audio_init() {
+  if audio_ctx != null { return }
+  audio_ctx = window._spkAudioInit()
+  if audio_ctx == null { return }
+
+  motor_osc = audio_ctx.createOscillator()
+  motor_osc.type = "sawtooth"
+  motor_osc.frequency.value = 62
+
+  motor_sub = audio_ctx.createOscillator()
+  motor_sub.type = "triangle"
+  motor_sub.frequency.value = 31
+
+  flt = audio_ctx.createBiquadFilter()
+  flt.type = "lowpass"
+  flt.frequency.value = 260
+
+  motor_gain = audio_ctx.createGain()
+  motor_gain.gain.value = 0.0
+
+  motor_osc.connect(flt)
+  motor_sub.connect(flt)
+  flt.connect(motor_gain)
+  motor_gain.connect(audio_ctx.destination)
+
+  motor_osc.start()
+  motor_sub.start()
+}
+
+def tono(tipo, f0, f1, dur, vol) {
+  if audio_ctx == null or not sonido_on { return }
+  t = audio_ctx.currentTime
+  osc = audio_ctx.createOscillator()
+  osc.type = tipo
+  osc.frequency.setValueAtTime(f0, t)
+  osc.frequency.exponentialRampToValueAtTime(max(f1, 20.0), t + dur)
+  gn = audio_ctx.createGain()
+  gn.gain.setValueAtTime(vol, t)
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur)
+  osc.connect(gn)
+  gn.connect(audio_ctx.destination)
+  osc.start(t)
+  osc.stop(t + dur + 0.02)
+}
+
+def ruido(dur, f0, f1, vol) {
+  if audio_ctx == null or not sonido_on { return }
+  t = audio_ctx.currentTime
+  bsz = int(audio_ctx.sampleRate * dur)
+  buf = audio_ctx.createBuffer(1, bsz, audio_ctx.sampleRate)
+  dat = buf.getChannelData(0)
+  bi = 0
+  while bi < bsz {
+    dat[bi] = ((random() * 2.0) - 1.0) * (1.0 - bi / bsz)
+    bi += 1
+  }
+  src = audio_ctx.createBufferSource()
+  src.buffer = buf
+  flt = audio_ctx.createBiquadFilter()
+  flt.type = "bandpass"
+  flt.frequency.setValueAtTime(f0, t)
+  flt.frequency.exponentialRampToValueAtTime(max(f1, 30.0), t + dur)
+  gn = audio_ctx.createGain()
+  gn.gain.setValueAtTime(vol, t)
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur)
+  src.connect(flt)
+  flt.connect(gn)
+  gn.connect(audio_ctx.destination)
+  src.start(t)
+}
+
+def snd_laser()   { tono("sawtooth", 1350, 240, 0.08, 0.06) }
+def snd_nucleo()  {
+  tono("sine", 520, 1040, 0.14, 0.11)
+  tono("triangle", 780, 1560, 0.18, 0.08)
+}
+def snd_boom()    {
+  ruido(0.32, 950, 70, 0.45)
+  tono("sawtooth", 140, 36, 0.25, 0.18)
+}
+def snd_golpe()   {
+  ruido(0.45, 700, 45, 0.75)
+  tono("sawtooth", 130, 32, 0.38, 0.28)
+}
+def snd_emp()     {
+  tono("sine", 90, 980, 0.22, 0.20)
+  tono("sawtooth", 620, 45, 0.65, 0.24)
+  ruido(0.55, 1800, 90, 0.50)
+}
+
+def actualizar_motor() {
+  if audio_ctx == null or motor_osc == null { return }
+  if game_over or not sonido_on {
+    motor_gain.gain.setTargetAtTime(0.0, audio_ctx.currentTime, 0.08)
+    return
+  }
+  ratio = clamp((velocidad - 420.0) / 750.0, 0.0, 1.4)
+  motor_osc.frequency.setTargetAtTime(48 + ratio * 68, audio_ctx.currentTime, 0.08)
+  motor_sub.frequency.setTargetAtTime(24 + ratio * 34, audio_ctx.currentTime, 0.08)
+  motor_gain.gain.setTargetAtTime(0.08 + ratio * 0.06, audio_ctx.currentTime, 0.08)
+}
+
+# ── Generación de patrones del cañón ──────────────────────────────────────────
+def reiniciar() {
+  nave_x     = 0.0
+  nave_y     = 25.0
+  nave_vx    = 0.0
+  nave_vy    = 0.0
+  roll       = 0.0
+  roll_vel   = 0.0
+  velocidad  = 680.0
+  dist_total = 0.0
+  escudo     = 100.0
+  energia    = 40.0
+  puntos     = 0
+  combo      = 1
+  combo_t    = 0.0
+  cooldown   = 0.0
+  invul      = 1.5
+  shake      = 0.0
+  emp_flash  = 0.0
+  spawn_dist = 420.0
+  game_over  = false
+
+  obstaculos = []
+  balas      = []
+  ebalas     = []
+  nucleos    = []
+  particulas = []
+}
+
+reiniciar()
+
+def spawnear_oleada() {
+  r = random()
+  z = Z_FAR + 120.0
+
+  if r < 0.30 {
+    # Puerta láser horizontal (obligado subir o bajar)
+    arriba = random() < 0.5
+    gap_y = 75.0
+    if arriba { gap_y = -75.0 }
+    obstaculos.push({
+      tipo: "barrera_h",
+      z: z,
+      gap_y: gap_y,
+      gap_h: 78.0,
+      destruible: false,
+      hp: 999
+    })
+    nucleos.push({ x: (random() * 2 - 1) * 120.0, y: gap_y, z: z, t: 0.0 })
+  } elif r < 0.58 {
+    # Compuerta vertical móvil (se abre y se cierra)
+    obstaculos.push({
+      tipo: "compuerta",
+      z: z,
+      fase: random() * 6.28,
+      vel_fase: 2.2 + random() * 1.4,
+      destruible: false,
+      hp: 999
+    })
+  } elif r < 0.82 {
+    # Columna blindada destructible + núcleo detrás
+    cx = (random() * 2 - 1) * 145.0
+    obstaculos.push({
+      tipo: "pilar",
+      x: cx,
+      w: 54.0,
+      z: z,
+      destruible: true,
+      hp: 3
+    })
+    nucleos.push({ x: -cx * 0.7, y: (random() * 2 - 1) * 80.0, z: z + 90.0, t: 0.0 })
+  } else {
+    # Torreta centinela en pared lateral
+    lado = -1.0
+    if random() < 0.5 { lado = 1.0 }
+    ty = (random() * 2 - 1) * 95.0
+    obstaculos.push({
+      tipo: "torreta",
+      x: lado * (TRENCH_W - 26.0),
+      y: ty,
+      z: z,
+      cd: 0.6 + random() * 0.7,
+      destruible: true,
+      hp: 2
+    })
+  }
+}
+
+def emitir_chispas(x, y, z, n, col) {
+  p = proy(x, y, z)
+  s = p[2]
+  i = 0
+  while i < n {
+    a = random() * 6.28318
+    v = (60.0 + random() * 260.0) * (0.4 + s)
+    particulas.push({
+      x: p[0],
+      y: p[1],
+      vx: cos(a) * v,
+      vy: sin(a) * v,
+      vida: 0.35 + random() * 0.45,
+      max: 0.8,
+      r: 1.5 + random() * 3.0 * (0.4 + s),
+      color: col
+    })
+    i += 1
+  }
+}
+
+def activar_emp() {
+  if energia < 100.0 { return }
+  energia = 0.0
+  emp_flash = 1.0
+  shake = 18.0
+  snd_emp()
+
+  # Destruye todas las balas enemigas y obstáculos destructibles visibles
+  ebalas = []
+  restantes = []
+  i = 0
+  while i < len(obstaculos) {
+    o = obstaculos[i]
+    if o.destruible {
+      ox = 0.0
+      oy = 0.0
+      if o.tipo == "pilar" or o.tipo == "torreta" { ox = o.x }
+      if o.tipo == "torreta" { oy = o.y }
+      emitir_chispas(ox, oy, o.z, 26, "#44ffff")
+      puntos += 250 * combo
+    } else {
+      restantes.push(o)
+    }
+    i += 1
+  }
+  obstaculos = restantes
+}
+
+def recibir_danio(cant) {
+  if invul > 0.0 { return }
+  escudo -= cant
+  combo = 1
+  shake = 14.0
+  invul = 0.65
+  snd_golpe()
+  emitir_chispas(nave_x, nave_y, Z_NAVE, 22, "#ff4466")
+  if escudo <= 0.0 {
+    escudo = 0.0
+    game_over = true
+    if puntos > record { record = puntos }
+  }
+}
+
+# ── Bucle de actualización ────────────────────────────────────────────────────
+def update(dt) {
+  reloj += dt
+  actualizar_motor()
+
+  if shake > 0.0 { shake = max(0.0, shake - 38.0 * dt) }
+  if emp_flash > 0.0 { emp_flash = max(0.0, emp_flash - 2.4 * dt) }
+
+  # Partículas
+  np = []
+  i = 0
+  while i < len(particulas) {
+    pt = particulas[i]
+    pt.x += pt.vx * dt
+    pt.y += pt.vy * dt
+    pt.vida -= dt
+    if pt.vida > 0.0 { np.push(pt) }
+    i += 1
+  }
+  particulas = np
+
+  if game_over {
+    if keyboard.enter or keyboard.space { reiniciar() }
+    return
+  }
+
+  if invul > 0.0 { invul -= dt }
+  if cooldown > 0.0 { cooldown -= dt }
+  if combo_t > 0.0 {
+    combo_t -= dt
+    if combo_t <= 0.0 { combo = 1 }
+  }
+
+  # Control de velocidad (Turbo / Aerofreno)
+  vel_obj = 720.0 + min(dist_total * 0.006, 360.0)
+  if keyboard.ShiftLeft or keyboard.ShiftRight or keyboard.KeyE {
+    vel_obj *= 1.48
+  } elif keyboard.ControlLeft or keyboard.ControlRight or keyboard.KeyQ {
+    vel_obj *= 0.62
+  }
+  velocidad += (vel_obj - velocidad) * clamp(6.0 * dt, 0.0, 1.0)
+
+  # Curvatura orgánica del cañón con la distancia
+  dist_total += velocidad * dt
+  curva_x = sin(dist_total * 0.00055) * 0.85 + cos(dist_total * 0.00023) * 0.45
+  curva_y = sin(dist_total * 0.00041) * 0.65
+
+  # Puntos por distancia y velocidad
+  puntos += int(velocidad * dt * 0.08 * combo)
+
+  # Movimiento de la nave + inclinación de cámara (roll)
+  ix = 0.0
+  iy = 0.0
+  if keyboard.left  or keyboard.KeyA { ix -= 1.0 }
+  if keyboard.right or keyboard.KeyD { ix += 1.0 }
+  if keyboard.up    or keyboard.KeyW { iy -= 1.0 }
+  if keyboard.down  or keyboard.KeyS { iy += 1.0 }
+
+  # La curva empuja suavemente la nave hacia fuera (fuerza centrífuga)
+  centrifuga = -curva_x * (velocidad / 750.0) * 165.0
+
+  nave_vx += ((ix * 440.0 + centrifuga) - nave_vx) * clamp(9.5 * dt, 0.0, 1.0)
+  nave_vy += ((iy * 340.0) - nave_vy) * clamp(9.5 * dt, 0.0, 1.0)
+
+  nave_x = clamp(nave_x + nave_vx * dt, -TRENCH_W + 28.0, TRENCH_W - 28.0)
+  nave_y = clamp(nave_y + nave_vy * dt, -TRENCH_H + 24.0, TRENCH_H - 24.0)
+
+  roll_obj = -(nave_vx / 440.0) * 0.34
+  roll += (roll_obj - roll) * clamp(8.0 * dt, 0.0, 1.0)
+
+  # Disparo
+  if (keyboard.space or keyboard.KeyZ) and cooldown <= 0.0 {
+    cooldown = 0.12
+    snd_laser()
+    balas.push({ x: nave_x - 15.0, y: nave_y + 4.0, z: Z_NAVE + 18.0 })
+    balas.push({ x: nave_x + 15.0, y: nave_y + 4.0, z: Z_NAVE + 18.0 })
+  }
+
+  # Pulso PEM
+  if (keyboard.KeyX or keyboard.enter) and energia >= 100.0 {
+    activar_emp()
+  }
+
+  # Generación de obstáculos por distancia recorrida
+  spawn_dist -= velocidad * dt
+  if spawn_dist <= 0.0 {
+    spawnear_oleada()
+    spawn_dist = max(360.0, 660.0 - dist_total * 0.004)
+  }
+
+  # Actualizar balas del jugador
+  nb = []
+  i = 0
+  while i < len(balas) {
+    b = balas[i]
+    b.z += 1550.0 * dt
+    if b.z < Z_FAR + 150.0 { nb.push(b) }
+    i += 1
+  }
+  balas = nb
+
+  # Actualizar núcleos de energía
+  nn = []
+  i = 0
+  while i < len(nucleos) {
+    nc = nucleos[i]
+    nc.z -= velocidad * dt
+    nc.t += dt
+    recogido = false
+    if abs(nc.z - Z_NAVE) < 42.0 and abs(nc.x - nave_x) < 42.0 and abs(nc.y - nave_y) < 38.0 {
+      recogido = true
+      energia = min(100.0, energia + 25.0)
+      escudo  = min(100.0, escudo + 10.0)
+      combo   = min(8, combo + 1)
+      combo_t = 4.5
+      puntos += 150 * combo
+      snd_nucleo()
+      emitir_chispas(nc.x, nc.y, nc.z, 16, "#33ffcc")
+    }
+    if not recogido and nc.z > Z_NAVE - 50.0 { nn.push(nc) }
+    i += 1
+  }
+  nucleos = nn
+
+  # Actualizar obstáculos y colisiones
+  no = []
+  i = 0
+  while i < len(obstaculos) {
+    o = obstaculos[i]
+    o.z -= velocidad * dt
+    vivo = true
+
+    if o.tipo == "compuerta" {
+      o.fase += o.vel_fase * dt
+    } elif o.tipo == "torreta" {
+      o.cd -= dt
+      if o.cd <= 0.0 and o.z < 1250.0 and o.z > 360.0 {
+        o.cd = 1.15
+        tt = (o.z - Z_NAVE) / 560.0
+        ebalas.push({
+          x: o.x,
+          y: o.y,
+          z: o.z,
+          vx: (nave_x - o.x) / tt,
+          vy: (nave_y - o.y) / tt
+        })
+      }
+    }
+
+    # Impactos de balas del jugador sobre obstáculos
+    j = 0
+    while j < len(balas) and vivo {
+      b = balas[j]
+      if abs(b.z - o.z) < 65.0 {
+        hit = false
+        if o.tipo == "pilar" and abs(b.x - o.x) < o.w * 0.55 {
+          hit = true
+        } elif o.tipo == "torreta" and abs(b.x - o.x) < 34.0 and abs(b.y - o.y) < 34.0 {
+          hit = true
+        } elif o.tipo == "barrera_h" and abs(b.y - o.gap_y) > o.gap_h * 0.5 {
+          hit = true
+        } elif o.tipo == "compuerta" {
+          apertura = 55.0 + (0.5 + 0.5 * sin(o.fase)) * 125.0
+          if abs(b.x) > apertura { hit = true }
+        }
+
+        if hit {
+          balas[j].z = Z_FAR + 999.0
+          emitir_chispas(b.x, b.y, o.z, 5, "#ffee77")
+          if o.destruible {
+            o.hp -= 1
+            if o.hp <= 0 {
+              vivo = false
+              energia = min(100.0, energia + 15.0)
+              combo   = min(8, combo + 1)
+              combo_t = 4.0
+              puntos += 300 * combo
+              snd_boom()
+              ox = o.x
+              oy = 0.0
+              if o.tipo == "torreta" { oy = o.y }
+              emitir_chispas(ox, oy, o.z, 28, "#ff9933")
+            }
+          }
+        }
+      }
+      j += 1
+    }
+
+    # Colisión con la nave del jugador
+    if vivo and abs(o.z - Z_NAVE) < 32.0 {
+      choca = false
+      if o.tipo == "barrera_h" {
+        if abs(nave_y - o.gap_y) > o.gap_h * 0.5 - 12.0 { choca = true }
+      } elif o.tipo == "compuerta" {
+        apertura = 55.0 + (0.5 + 0.5 * sin(o.fase)) * 125.0
+        if abs(nave_x) > apertura - 18.0 { choca = true }
+      } elif o.tipo == "pilar" {
+        if abs(nave_x - o.x) < o.w * 0.5 + 16.0 { choca = true }
+      } elif o.tipo == "torreta" {
+        if abs(nave_x - o.x) < 36.0 and abs(nave_y - o.y) < 32.0 { choca = true }
+      }
+
+      if choca {
+        recibir_danio(34.0)
+        if o.destruible { vivo = false }
+      }
+    }
+
+    if vivo and o.z > Z_NAVE - 60.0 { no.push(o) }
+    i += 1
+  }
+  obstaculos = no
+
+  # Balas enemigas
+  neb = []
+  i = 0
+  while i < len(ebalas) {
+    eb = ebalas[i]
+    eb.x += eb.vx * dt
+    eb.y += eb.vy * dt
+    eb.z -= 560.0 * dt
+    golpe = false
+    if abs(eb.z - Z_NAVE) < 28.0 and abs(eb.x - nave_x) < 24.0 and abs(eb.y - nave_y) < 20.0 {
+      recibir_danio(20.0)
+      golpe = true
+    }
+    if not golpe and eb.z > Z_NAVE - 50.0 { neb.push(eb) }
+    i += 1
+  }
+  ebalas = neb
+}
+
+# ── Renderizado ───────────────────────────────────────────────────────────────
+def dibujar_canon() {
+  paso = (Z_FAR - 60.0) / NUM_SEGS
+  offset = dist_total - floor(dist_total / paso) * paso
+
+  # Aristas longitudinales del túnel (4 esquinas + guías centrales)
+  k = 0
+  while k < NUM_SEGS {
+    z0 = 60.0 + k * paso - offset
+    z1 = z0 + paso
+    if z0 < 45.0 { z0 = 45.0 }
+    a = niebla(z0) * 0.72
+
+    tl0 = proy(-TRENCH_W, -TRENCH_H, z0)
+    tr0 = proy( TRENCH_W, -TRENCH_H, z0)
+    br0 = proy( TRENCH_W,  TRENCH_H, z0)
+    bl0 = proy(-TRENCH_W,  TRENCH_H, z0)
+
+    tl1 = proy(-TRENCH_W, -TRENCH_H, z1)
+    tr1 = proy( TRENCH_W, -TRENCH_H, z1)
+    br1 = proy( TRENCH_W,  TRENCH_H, z1)
+    bl1 = proy(-TRENCH_W,  TRENCH_H, z1)
+
+    # Anillo transversal
+    stroke_poly([tl0[0], tr0[0], br0[0], bl0[0]], [tl0[1], tr0[1], br0[1], bl0[1]], color: "#2b4cff", width: 1.3, alpha: a)
+
+    # Largueros que unen anillos
+    draw_line(tl0[0], tl0[1], tl1[0], tl1[1], color: "#5833ff", width: 1.4, alpha: a)
+    draw_line(tr0[0], tr0[1], tr1[0], tr1[1], color: "#5833ff", width: 1.4, alpha: a)
+    draw_line(br0[0], br0[1], br1[0], br1[1], color: "#22aaff", width: 1.6, alpha: a)
+    draw_line(bl0[0], bl0[1], bl1[0], bl1[1], color: "#22aaff", width: 1.6, alpha: a)
+
+    # Guía central en el suelo
+    fc0 = proy(0.0, TRENCH_H, z0)
+    fc1 = proy(0.0, TRENCH_H, z1)
+    draw_line(fc0[0], fc0[1], fc1[0], fc1[1], color: "#00f0ff", width: 1.1, alpha: a * 0.55)
+
+    k += 1
+  }
+}
+
+def dibujar_quad_3d(x0, y0, x1, y1, z, col_fill, col_edge, a) {
+  p0 = proy(x0, y0, z)
+  p1 = proy(x1, y0, z)
+  p2 = proy(x1, y1, z)
+  p3 = proy(x0, y1, z)
+  xs = [p0[0], p1[0], p2[0], p3[0]]
+  ys = [p0[1], p1[1], p2[1], p3[1]]
+  fill_poly(xs, ys, color: col_fill, alpha: a * 0.45)
+  stroke_poly(xs, ys, color: col_edge, width: 1.8, alpha: a)
+}
+
+def dibujar_obstaculo(o) {
+  a = niebla(o.z)
+  if o.tipo == "barrera_h" {
+    y_top = o.gap_y - o.gap_h * 0.5
+    y_bot = o.gap_y + o.gap_h * 0.5
+    if y_top > -TRENCH_H + 6.0 {
+      dibujar_quad_3d(-TRENCH_W, -TRENCH_H, TRENCH_W, y_top, o.z, "#ff1e56", "#ff7aa2", a)
+    }
+    if y_bot < TRENCH_H - 6.0 {
+      dibujar_quad_3d(-TRENCH_W, y_bot, TRENCH_W, TRENCH_H, o.z, "#ff1e56", "#ff7aa2", a)
+    }
+  } elif o.tipo == "compuerta" {
+    apertura = 55.0 + (0.5 + 0.5 * sin(o.fase)) * 125.0
+    dibujar_quad_3d(-TRENCH_W, -TRENCH_H, -apertura, TRENCH_H, o.z, "#ff6a00", "#ffbe55", a)
+    dibujar_quad_3d(apertura, -TRENCH_H, TRENCH_W, TRENCH_H, o.z, "#ff6a00", "#ffbe55", a)
+  } elif o.tipo == "pilar" {
+    hw = o.w * 0.5
+    dibujar_quad_3d(o.x - hw, -TRENCH_H, o.x + hw, TRENCH_H, o.z, "#00c896", "#7dffdb", a)
+  } elif o.tipo == "torreta" {
+    c = proy(o.x, o.y, o.z)
+    r = 24.0 * c[2]
+    fill_circle(c[0], c[1], r, color: "#ff3355", alpha: a * 0.85)
+    stroke_circle(c[0], c[1], r * 1.25, color: "#ffaa44", width: 1.6, alpha: a)
+  }
+}
+
+def dibujar_nucleo(nc) {
+  a = niebla(nc.z)
+  c = proy(nc.x, nc.y, nc.z)
+  r = (14.0 + 3.0 * sin(nc.t * 9.0)) * c[2]
+  ang = nc.t * 3.5
+  xs = []
+  ys = []
+  i = 0
+  while i < 4 {
+    th = ang + i * 1.57079
+    xs.push(c[0] + cos(th) * r)
+    ys.push(c[1] + sin(th) * r)
+    i += 1
+  }
+  fill_poly(xs, ys, color: "#00ffcc", alpha: a * 0.8)
+  stroke_poly(xs, ys, color: "#ffffff", width: 1.5, alpha: a)
+}
+
+def dibujar_nave() {
+  if invul > 0.0 and floor(reloj * 16.0) % 2 == 0 { return }
+  c = proy(nave_x, nave_y, Z_NAVE)
+  px = c[0]
+  py = c[1]
+  u  = 21.0
+  b  = clamp(nave_vx / 440.0, -1.0, 1.0)
+
+  # Sombra proyectada en el suelo del cañón
+  sh = proy(nave_x, TRENCH_H - 2.0, Z_NAVE)
+  fill_ellipse(sh[0], sh[1], 32.0, 7.0, color: "#00f0ff", alpha: 0.22)
+
+  ly = py + u * (0.15 + b * 0.65)
+  ry = py + u * (0.15 - b * 0.65)
+  lx = px - u * 2.6
+  rx = px + u * 2.6
+  top = py - u * 0.95
+
+  # Alas en delta invertida
+  fill_poly([px - u * 0.35, lx, px - u * 0.65], [top + u * 0.7, ly, py + u * 0.85], color: "#1d8fe1")
+  fill_poly([px + u * 0.35, rx, px + u * 0.65], [top + u * 0.7, ry, py + u * 0.85], color: "#166fb5")
+  stroke_poly([px - u * 0.35, lx, px - u * 0.65], [top + u * 0.7, ly, py + u * 0.85], color: "#8be9fd", width: 1.5)
+  stroke_poly([px + u * 0.35, rx, px + u * 0.65], [top + u * 0.7, ry, py + u * 0.85], color: "#8be9fd", width: 1.5)
+
+  # Fuselaje
+  fill_poly([px - u * 0.2, px + u * 0.2, px + u * 0.68, px - u * 0.68], [top, top, py + u * 0.85, py + u * 0.85], color: "#f1f8ff")
+
+  # Toberas
+  fl = 0.85 + random() * 0.35
+  fill_circle(px - u * 0.38, py + u * 0.72, u * 0.26 * fl, color: "#00f0ff", alpha: 0.9)
+  fill_circle(px + u * 0.38, py + u * 0.72, u * 0.26 * fl, color: "#00f0ff", alpha: 0.9)
+  fill_circle(px - u * 0.38, py + u * 0.72, u * 0.12 * fl, color: "#ffffff")
+  fill_circle(px + u * 0.38, py + u * 0.72, u * 0.12 * fl, color: "#ffffff")
+}
+
+def dibujar_hud() {
+  text("PUNTOS " + puntos, x: 16, y: 14, size: 18, color: "#9fe8ff")
+  if combo > 1 {
+    text("x" + combo + " COMBO", x: 16, y: 38, size: 14, color: "#00ffcc")
+  }
+  text("RÉCORD " + record, x: WIDTH - 16, y: 14, size: 14, color: "#aab4ff", align: "right")
+  text(int(velocidad) + " KM/H", x: WIDTH - 16, y: 34, size: 13, color: "#7aa2ff", align: "right")
+
+  # Barra de escudo (izquierda abajo)
+  fill_rect(16, HEIGHT - 28, 170, 12, color: "#0a1030")
+  col_s = "#33dd77"
+  if escudo < 55.0 { col_s = "#ffcc33" }
+  if escudo < 28.0 { col_s = "#ff3355" }
+  fill_rect(16, HEIGHT - 28, 170.0 * clamp(escudo / 100.0, 0.0, 1.0), 12, color: col_s)
+  stroke_rect(16, HEIGHT - 28, 170, 12, color: "#8fa0ff", width: 1)
+  text("ESCUDO", x: 16, y: HEIGHT - 46, size: 12, color: "#8fa0ff")
+
+  # Barra de pulso PEM (derecha abajo)
+  fill_rect(WIDTH - 186, HEIGHT - 28, 170, 12, color: "#0a1030")
+  col_e = "#00b8ff"
+  if energia >= 100.0 { col_e = "#00ffcc" }
+  fill_rect(WIDTH - 186, HEIGHT - 28, 170.0 * clamp(energia / 100.0, 0.0, 1.0), 12, color: col_e)
+  stroke_rect(WIDTH - 186, HEIGHT - 28, 170, 12, color: "#8fa0ff", width: 1)
+  if energia >= 100.0 {
+    text("PULSO PEM LISTO [X]", x: WIDTH - 16, y: HEIGHT - 46, size: 12, color: "#00ffcc", align: "right")
+  } else {
+    text("ENERGÍA PEM", x: WIDTH - 16, y: HEIGHT - 46, size: 12, color: "#8fa0ff", align: "right")
+  }
+}
+
+def draw() {
+  dibujar_canon()
+
+  # Ordenar obstáculos del fondo hacia cámara
+  i = 1
+  while i < len(obstaculos) {
+    t = obstaculos[i]
+    j = i - 1
+    while j >= 0 and obstaculos[j].z < t.z {
+      obstaculos[j + 1] = obstaculos[j]
+      j -= 1
+    }
+    obstaculos[j + 1] = t
+    i += 1
+  }
+
+  i = 0
+  while i < len(obstaculos) {
+    dibujar_obstaculo(obstaculos[i])
+    i += 1
+  }
+
+  i = 0
+  while i < len(nucleos) {
+    dibujar_nucleo(nucleos[i])
+    i += 1
+  }
+
+  # Balas del jugador
+  i = 0
+  while i < len(balas) {
+    b = balas[i]
+    p0 = proy(b.x, b.y, b.z)
+    p1 = proy(b.x, b.y, b.z - 80.0)
+    draw_line(p0[0], p0[1], p1[0], p1[1], color: "#00ffcc", width: 2.8, alpha: niebla(b.z))
+    i += 1
+  }
+
+  # Balas enemigas
+  i = 0
+  while i < len(ebalas) {
+    eb = ebalas[i]
+    p = proy(eb.x, eb.y, eb.z)
+    fill_circle(p[0], p[1], 9.0 * p[2], color: "#ff2255", alpha: 0.4)
+    fill_circle(p[0], p[1], 5.0 * p[2], color: "#ff99aa")
+    i += 1
+  }
+
+  if not game_over {
+    dibujar_nave()
+  }
+
+  # Partículas
+  i = 0
+  while i < len(particulas) {
+    pt = particulas[i]
+    al = clamp(pt.vida / pt.max, 0.0, 1.0)
+    fill_circle(pt.x, pt.y, pt.r * (0.4 + al), color: pt.color, alpha: al)
+    i += 1
+  }
+
+  if emp_flash > 0.0 {
+    fill_rect(0, 0, WIDTH, HEIGHT, color: "#66ffff", alpha: emp_flash * 0.45)
+  }
+
+  dibujar_hud()
+
+  if game_over {
+    fill_rect(0, 0, WIDTH, HEIGHT, color: "#02010a", alpha: 0.62)
+    text("SEÑAL PERDIDA", x: WIDTH / 2, y: HEIGHT / 2 - 52, size: 44, color: "#ff3355", align: "center")
+    text("PUNTOS " + puntos, x: WIDTH / 2, y: HEIGHT / 2 + 6, size: 24, color: "#ffffff", align: "center")
+    text("Pulsa ENTER o ESPACIO para volver a entrar al cañón", x: WIDTH / 2, y: HEIGHT / 2 + 48, size: 15, color: "#9fe8ff", align: "center")
+  }
+}
+
+def on_key_down(key) {
+  audio_init()
+  if key == "KeyM" { sonido_on = not sonido_on }
+}

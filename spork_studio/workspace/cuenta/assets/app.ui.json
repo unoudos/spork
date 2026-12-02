@@ -1,0 +1,12 @@
+{
+"v":1,
+"hash":"500#5a904e7f",
+"entries":[
+{"k":"form","at":3,"ind":"","v":{"title":"cuenta","w":360,"h":260,"color":"#6200ee","state":"","layout":"flow","native":"1"}},
+{"k":"ctl","at":7,"ind":"  ","v":{"id":"Column1","t":"col","x":0,"y":0,"w":200,"h":80,"p":{"pad":"16","gap":"12","items":"center"}}},
+{"k":"ctl","at":8,"ind":"    ","v":{"id":"Heading11","t":"h1","x":0,"y":0,"w":220,"h":40,"p":{"text":"Contador","align":"center","self":"center"},"par":"Column1"}},
+{"k":"ctl","at":9,"ind":"    ","v":{"id":"Label1","t":"label","x":0,"y":0,"w":100,"h":24,"p":{"text":"Valor: {}","bind":"n","init":"0","align":"center","self":"center"},"par":"Column1"}},
+{"k":"ctl","at":10,"ind":"    ","v":{"id":"Row1","t":"row","x":0,"y":0,"w":200,"h":56,"p":{"wrap":"1"},"par":"Column1"}},
+{"k":"ctl","at":11,"ind":"      ","v":{"id":"Button1","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"+1","variant":"filled","name":"mas","onClick":"ui.set(\"n\", ui.get(\"n\") + 1)","bg":"#999999"},"par":"Row1"}},
+{"k":"ctl","at":12,"ind":"      ","v":{"id":"Button2","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Reset","variant":"outlined","name":"reset","onClick":"ui.set(\"n\", 0)"},"par":"Row1"}}
+]}

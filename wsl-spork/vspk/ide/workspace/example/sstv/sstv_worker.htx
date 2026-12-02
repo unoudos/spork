@@ -1,0 +1,70 @@
+#@worker
+# Decodificador SSTV en un worker. El DSP es el de sstv.spk (bloque DSP-START/END), extraído a assets/sstv_dsp.js:
+# MODOS, makeSstv, fftMag… Aquí solo se conecta con la página por mensajes.
+#   página → worker : { c: "start", fs } · { c: "force", vis } · { c: "audio", x: Float32Array }
+#   worker → página : { t: "mode", vis } · { t: "row", y, px } · { t: "done" } · { t: "abort" } · { t: "log", s }
+#                     { t: "state", st, banda } · { t: "spec", db }   (db = columna del espectrograma, 120 valores en dB)
+import "js=sstv_dsp.js"
+
+var dec = nil
+var fs = 48000
+var banda = NaN
+
+fn modo_por_vis(vis) {
+  for md in MODOS {
+    if md.vis == vis { return md }
+  }
+  return nil
+}
+
+# Espectrograma y "% de banda SSTV" (energía 1100–2400 Hz sobre 100–4000 Hz): lo mismo que hacía la página, ahora fuera de ella.
+fn espectro(x) {
+  val n = 4096
+  val mag = fftMag(x, n)
+  var eb = 0.0
+  var et = 0.0
+  var k = 1
+  while k < mag.length {
+    val f = k * fs / n
+    if f > 4000 { break }
+    val e = mag[k] * mag[k]
+    if f >= 100 { et = et + e }
+    if f >= 1100 && f <= 2400 { eb = eb + e }
+    k = k + 1
+  }
+  val r = et > 0.000000000001 ? eb / et : NaN
+  banda = (isNaN(banda) || isNaN(r)) ? r : 0.7 * banda + 0.3 * r
+  val H = 120
+  val db = Float32Array(H)
+  for y in 0...H {
+    val f = (1 - y / (H - 1)) * 3000
+    val kk = Math.min(mag.length - 1, Math.round(f * n / fs))
+    db[y] = 20 * Math.log10(mag[kk] + 0.000000001)
+  }
+  return db
+}
+
+on_message(fn(m) {
+  if m.c == "start" {
+    fs = m.fs
+    banda = NaN
+    dec = makeSstv(m.fs, {
+      onMode: fn(md) { send({ t: "mode", vis: md.vis }) },
+      onRow: fn(y, px) { send({ t: "row", y: y, px: px }) },
+      onDone: fn() { send({ t: "done" }) },
+      onAbort: fn() { send({ t: "abort" }) },
+      onLog: fn(s) { send({ t: "log", s: s }) }
+    })
+    return
+  }
+  if dec == nil { return }
+  if m.c == "force" {
+    dec.forzar(modo_por_vis(m.vis))
+    return
+  }
+  if m.c == "audio" {
+    dec.process(m.x)
+    send({ t: "spec", db: espectro(m.x) })
+    send({ t: "state", st: { estado: dec.state.estado, f: dec.state.f, level: dec.state.level, diag: dec.state.diag }, banda: banda })
+  }
+})

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#101015">
+<title>Caleidoscopio Geométrico</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000000; }
+#app { position: fixed; inset: 0; overflow: hidden; }
+canvas { display: block; position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; }</style>
+<script src="https://cdn.jsdelivr.net/npm/q5@latest/q5.js"></script>
+  <script>
+  (function() {
+    if (typeof navigator !== 'undefined' && navigator.gpu) {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/q5@latest/q5-webgpu.js';
+      document.head.appendChild(s);
+    }
+    // __sketchInit protocol — usado por sketch{} en VSpork
+    window.__sketchInit = function(el, hooks) {
+      for (var k in hooks) window[k] = hooks[k];
+      new Q5(el);
+    };
+  })();
+  </script>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  return frameRate(60);
+}
+
+function draw() {
+  let i, anguloBase, j, desplazamientoX, desplazamientoY, rojo, verde, azul, tamano;
+  background(16, 16, 21, 30);
+  translate(width / 2, height / 2);
+  tiempo = tiempo + 0.015;
+  { const __t2 = Number(LINEAS_CALEIDOSCOPIO);
+  for (i = Number(0); i < __t2; i++) {
+    push();
+    anguloBase = i * Math.PI * 2 / LINEAS_CALEIDOSCOPIO;
+    rotate(anguloBase + tiempo * 0.1);
+    for (j = 0; j < 10; j++) {
+      push();
+      desplazamientoX = j * 30 + Math.sin(tiempo + j * 0.5) * 40;
+      desplazamientoY = Math.cos(tiempo * 2.0 + j * 0.3) * 25;
+      translate(desplazamientoX, desplazamientoY);
+      rotate(tiempo * 0.5 + j * 0.1);
+      rojo = 127 + Math.sin(tiempo + j * 0.2) * 128;
+      verde = 127 + Math.cos(tiempo * 0.5 + j * 0.4) * 128;
+      azul = 200 + Math.sin(tiempo * 1.5) * 55;
+      fill(rojo, verde, azul, 100);
+      noStroke();
+      rectMode(CENTER);
+      tamano = 15 + Math.sin(tiempo * 3.0 + j) * 10;
+      rect(0, 0, tamano, tamano * 2, 4);
+      fill(255, 255, 255, 180);
+      circle(0, 0, tamano * 0.4);
+      pop();
+    }
+    pop();
+  } }
+}
+
+function windowResized() {
+  return resizeCanvas(windowWidth, windowHeight);
+}
+
+var tiempo = 0.0;
+var LINEAS_CALEIDOSCOPIO = 12;
+
+</script>
+<script>(function waitQ5(n){
+  if(typeof Q5!=='undefined'){
+    var _userSetup = window.setup;
+    window.setup = function(){
+      var el = document.documentElement;
+      Object.defineProperty(window, 'windowWidth',  {get:function(){return el.clientWidth||window.innerWidth;}, configurable:true});
+      Object.defineProperty(window, 'windowHeight', {get:function(){return el.clientHeight||window.innerHeight;}, configurable:true});
+      if(_userSetup) _userSetup();
+    };
+    new Q5('global');
+  } else if(n>0){setTimeout(function(){waitQ5(n-1);},50);}
+  else{console.warn('[spork] Q5 no cargó');}
+})(80);</script>
+</body>
+</html>

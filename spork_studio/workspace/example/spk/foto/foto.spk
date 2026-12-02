@@ -1,0 +1,11 @@
+#@py
+link = "https://ichef.bbci.co.uk/images/ic/1024xn/p0mplh1x.jpg.webp"
+name = "logo.webp"
+
+
+    print("Starting automated download...")
+    
+    # download(a, b) está mapeado en prelude.ts a Invoke-WebRequest
+    download(link, name)
+    
+    print("Process finished successfully ")

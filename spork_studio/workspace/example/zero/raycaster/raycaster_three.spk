@@ -1,0 +1,137 @@
+# @title "SporkZero 3D Raycaster - Three.js"
+# @mode "three"
+import "zero"
+
+MAP_W = 8
+MAP_H = 8
+CELL  = 4.0
+
+mapa = [
+  1,1,1,1,1,1,1,1,
+  1,0,0,0,0,0,0,1,
+  1,0,1,1,0,1,0,1,
+  1,0,1,0,0,1,0,1,
+  1,0,0,0,0,0,0,1,
+  1,0,1,0,1,1,0,1,
+  1,0,0,0,0,0,0,1,
+  1,1,1,1,1,1,1,1
+]
+
+px      = 1.5 * CELL
+pz      = 1.5 * CELL
+pangulo = 0.0
+
+VEL_MOV = 8.0
+VEL_ROT = 2.0
+
+key_left  = false
+key_right = false
+key_up    = false
+key_down  = false
+
+nx_next = 0.0
+nz_next = 0.0
+
+def on_kd(e) {
+  if e.key == "ArrowLeft"  { key_left  = true }
+  if e.key == "ArrowRight" { key_right = true }
+  if e.key == "ArrowUp"    { key_up    = true }
+  if e.key == "ArrowDown"  { key_down  = true }
+}
+
+def on_ku(e) {
+  if e.key == "ArrowLeft"  { key_left  = false }
+  if e.key == "ArrowRight" { key_right = false }
+  if e.key == "ArrowUp"    { key_up    = false }
+  if e.key == "ArrowDown"  { key_down  = false }
+}
+
+def setup() {
+  camera.position.x = px
+  camera.position.y = CELL * 0.5
+  camera.position.z = pz
+  camera.lookAt(px + 1, CELL * 0.5, pz)
+
+  scene.background = Color(0x87ceeb)
+  scene.fog = Fog(0x87ceeb, 30, 80)
+
+  scene.add(AmbientLight(0xffffff, 1.0))
+
+  sun = DirectionalLight(0xffffff, 0.8)
+  sun.position.set(MAP_W * CELL * 0.5, CELL * 4, MAP_H * CELL * 0.5)
+  scene.add(sun)
+
+  wall_mat  = MeshLambertMaterial({ color: 0xcc4422 })
+  floor_mat = MeshLambertMaterial({ color: 0x447744 })
+  ceil_mat  = MeshLambertMaterial({ color: 0x334455 })
+
+  floor_geo  = PlaneGeometry(MAP_W * CELL, MAP_H * CELL)
+  floor_mesh = Mesh(floor_geo, floor_mat)
+  floor_mesh.rotation.x = -1.5708
+  floor_mesh.position.set(MAP_W * CELL * 0.5, 0, MAP_H * CELL * 0.5)
+  scene.add(floor_mesh)
+
+  ceil_geo  = PlaneGeometry(MAP_W * CELL, MAP_H * CELL)
+  ceil_mesh = Mesh(ceil_geo, ceil_mat)
+  ceil_mesh.rotation.x = 1.5708
+  ceil_mesh.position.set(MAP_W * CELL * 0.5, CELL, MAP_H * CELL * 0.5)
+  scene.add(ceil_mesh)
+
+  wall_geo = BoxGeometry(CELL, CELL, CELL)
+  my = 0
+  while my < MAP_H {
+    mx = 0
+    while mx < MAP_W {
+      if mapa[my * MAP_W + mx] == 1 {
+        w = Mesh(wall_geo, wall_mat)
+        w.position.set(mx * CELL + CELL * 0.5, CELL * 0.5, my * CELL + CELL * 0.5)
+        scene.add(w)
+      }
+      mx += 1
+    }
+    my += 1
+  }
+
+  on("keydown", on_kd)
+  on("keyup", on_ku)
+}
+
+def draw(delta) {
+  if key_left  { pangulo -= VEL_ROT * delta }
+  if key_right { pangulo += VEL_ROT * delta }
+
+  cos_a = cos(pangulo)
+  sin_a = sin(pangulo)
+
+  nx_next = px
+  nz_next = pz
+
+  if key_up {
+    nx_next += cos_a * VEL_MOV * delta
+    nz_next += sin_a * VEL_MOV * delta
+  }
+  if key_down {
+    nx_next -= cos_a * VEL_MOV * delta
+    nz_next -= sin_a * VEL_MOV * delta
+  }
+
+  cx = int(nx_next / CELL)
+  cz = int(pz / CELL)
+  if mapa[cz * MAP_W + cx] == 0 {
+    px = nx_next
+  }
+
+  cx2 = int(px / CELL)
+  cz2 = int(nz_next / CELL)
+  if mapa[cz2 * MAP_W + cx2] == 0 {
+    pz = nz_next
+  }
+
+  lx = px + cos_a * 5
+  lz = pz + sin_a * 5
+  ly = CELL * 0.5
+  camera.position.x = px
+  camera.position.y = ly
+  camera.position.z = pz
+  camera.lookAt(lx, ly, lz)
+}

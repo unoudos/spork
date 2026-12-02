@@ -1,0 +1,81 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.spork.vortex_cuantico"
+4    android:versionCode="1"
+5    android:versionName="1.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="24"
+9        android:targetSdkVersion="34" />
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:3:3-64
+11-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:3:20-62
+12
+13    <permission
+13-->[androidx.core:core:1.9.0] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\0363ecdce3acdbf2dde0e1497ed0595c\transformed\core-1.9.0\AndroidManifest.xml:22:5-24:47
+14        android:name="com.spork.vortex_cuantico.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+14-->[androidx.core:core:1.9.0] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\0363ecdce3acdbf2dde0e1497ed0595c\transformed\core-1.9.0\AndroidManifest.xml:23:9-81
+15        android:protectionLevel="signature" />
+15-->[androidx.core:core:1.9.0] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\0363ecdce3acdbf2dde0e1497ed0595c\transformed\core-1.9.0\AndroidManifest.xml:24:9-44
+16
+17    <uses-permission android:name="com.spork.vortex_cuantico.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+17-->[androidx.core:core:1.9.0] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\0363ecdce3acdbf2dde0e1497ed0595c\transformed\core-1.9.0\AndroidManifest.xml:26:5-97
+17-->[androidx.core:core:1.9.0] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\0363ecdce3acdbf2dde0e1497ed0595c\transformed\core-1.9.0\AndroidManifest.xml:26:22-94
+18
+19    <application
+19-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:4:3-17:17
+20        android:allowBackup="true"
+20-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:5:5-31
+21        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+21-->[androidx.core:core:1.9.0] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\0363ecdce3acdbf2dde0e1497ed0595c\transformed\core-1.9.0\AndroidManifest.xml:28:18-86
+22        android:debuggable="true"
+23        android:extractNativeLibs="false"
+24        android:label="Vórtice Cuántico"
+24-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:6:5-37
+25        android:theme="@style/Theme.AppCompat.NoActionBar" >
+25-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:7:5-55
+26        <activity
+26-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:8:5-16:16
+27            android:name="com.spork.vortex_cuantico.MainActivity"
+27-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:9:7-35
+28            android:configChanges="orientation|screenSize|keyboard|keyboardHidden"
+28-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:11:7-77
+29            android:exported="true" >
+29-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:10:7-30
+30            <intent-filter>
+30-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:12:7-15:23
+31                <action android:name="android.intent.action.MAIN" />
+31-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:13:9-60
+31-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:13:17-58
+32
+33                <category android:name="android.intent.category.LAUNCHER" />
+33-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:14:9-68
+33-->C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\AndroidManifest.xml:14:19-66
+34            </intent-filter>
+35        </activity>
+36
+37        <provider
+37-->[androidx.emoji2:emoji2:1.2.0] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\fa78ca86480cb53630cbdbcf6e9716fd\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:24:9-32:20
+38            android:name="androidx.startup.InitializationProvider"
+38-->[androidx.emoji2:emoji2:1.2.0] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\fa78ca86480cb53630cbdbcf6e9716fd\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:25:13-67
+39            android:authorities="com.spork.vortex_cuantico.androidx-startup"
+39-->[androidx.emoji2:emoji2:1.2.0] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\fa78ca86480cb53630cbdbcf6e9716fd\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:26:13-68
+40            android:exported="false" >
+40-->[androidx.emoji2:emoji2:1.2.0] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\fa78ca86480cb53630cbdbcf6e9716fd\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:27:13-37
+41            <meta-data
+41-->[androidx.emoji2:emoji2:1.2.0] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\fa78ca86480cb53630cbdbcf6e9716fd\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:29:13-31:52
+42                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+42-->[androidx.emoji2:emoji2:1.2.0] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\fa78ca86480cb53630cbdbcf6e9716fd\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:30:17-75
+43                android:value="androidx.startup" />
+43-->[androidx.emoji2:emoji2:1.2.0] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\fa78ca86480cb53630cbdbcf6e9716fd\transformed\jetified-emoji2-1.2.0\AndroidManifest.xml:31:17-49
+44            <meta-data
+44-->[androidx.lifecycle:lifecycle-process:2.4.1] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\b90e4869c21a0d14f1bf86836eaa63a6\transformed\jetified-lifecycle-process-2.4.1\AndroidManifest.xml:31:13-33:52
+45                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+45-->[androidx.lifecycle:lifecycle-process:2.4.1] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\b90e4869c21a0d14f1bf86836eaa63a6\transformed\jetified-lifecycle-process-2.4.1\AndroidManifest.xml:32:17-78
+46                android:value="androidx.startup" />
+46-->[androidx.lifecycle:lifecycle-process:2.4.1] C:\Users\uno_u\.gradle\caches\9.8.0\transforms\b90e4869c21a0d14f1bf86836eaa63a6\transformed\jetified-lifecycle-process-2.4.1\AndroidManifest.xml:33:17-49
+47        </provider>
+48    </application>
+49
+50</manifest>

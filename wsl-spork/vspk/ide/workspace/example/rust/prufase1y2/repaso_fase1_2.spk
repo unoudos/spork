@@ -1,0 +1,51 @@
+# ═══════════════════════════════════════════════════════════════
+# repaso_fase12.spk — todo lo de Fase 1 + 2 junto
+# Un cálculo realista: notas de alumnos, procesadas en dominio nativo.
+# ═══════════════════════════════════════════════════════════════
+
+# ── FASE 1 · declaración nativa (→ Vec<f64> / Vec<i64>) ─────────
+notas: num_array = [5.5, 8.0, 3.25, 9.5, 6.75, 4.0, 7.5]
+print("notas:")
+print(notas)
+
+# ── FASE 2a · reducciones nativas (.iter()...) ─────────────────
+print("suma:")
+print(notas.sum())          # 44.5
+print("media (suma/len):")
+print(notas.sum() / notas.len())   # 44.5 / 7
+print("nota mínima:")
+print(notas.min())          # 3.25
+print("nota máxima:")
+print(notas.max())          # 9.5
+
+# ── FASE 2b · map con lambda nativo (subir medio punto) ────────
+print("con +0.5:")
+print(notas.map(-> |n| { n + 0.5 }))
+
+# ── FASE 2b · filter con lambda nativo (aprobados >= 5) ────────
+print("aprobados (>=5):")
+print(notas.filter(-> |n| { n >= 5.0 }))
+
+# ── FASE 1 · función tipada + iteración nativa (contar aprobados) ─
+def contar_aprobados(xs: num_array) -> int {
+  n: int = 0
+  for x in xs {
+    if x >= 5.0 {
+      n = n + 1
+    }
+  }
+  return n
+}
+print("nº aprobados:")
+print(contar_aprobados(notas))
+
+# ── int_array: mismo repaso en enteros ─────────────────────────
+edades: int_array = [19, 22, 17, 30, 25, 16, 21]
+print("edad media (suma/len):")
+print(edades.sum() / edades.len())
+print("mayores de edad:")
+print(edades.filter(-> |e| { e >= 18 }))
+print("edades +1:")
+print(edades.map(-> |e| { e + 1 }))
+
+print("=== fin repaso ===")

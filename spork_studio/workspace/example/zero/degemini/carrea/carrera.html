@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Cañón Vectorial</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none}</style>
+</head>
+<body tabindex="-1" autofocus>
+<script>
+(function(){var _dpr=Math.min(window.devicePixelRatio||1,/Mobi|Android/i.test(navigator.userAgent)?1:2);Object.defineProperty(window,'devicePixelRatio',{get:function(){return _dpr;},configurable:true});
+var _o=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(t==='2d')o=Object.assign({alpha:false,desynchronized:true},o||{});return _o.call(this,t,o);};
+function g(){try{window.focus();document.body.focus();var c=document.querySelector('canvas');if(c){c.setAttribute('tabindex','-1');c.focus();}}catch(e){}}
+g();[50,150,300,600].forEach(function(ms){setTimeout(g,ms);});window.addEventListener('load',g);document.addEventListener('mousedown',g);document.addEventListener('click',g);})();
+</script>
+<script>
+(function(){var box=null,seen={};function show(m){if(seen[m]||Object.keys(seen).length>4)return;seen[m]=1;
+if(!box){box=document.createElement('pre');box.title='clic para cerrar';box.style.cssText='position:fixed;left:0;right:0;top:0;max-height:45%;overflow:auto;margin:0;padding:8px 12px;z-index:99999;background:rgba(120,0,0,.93);color:#fff;font:13px/1.4 Consolas,monospace;white-space:pre-wrap;cursor:pointer';box.onclick=function(){box.remove();box=null;seen={};};document.body.appendChild(box);}
+box.textContent+=(box.textContent?'\n':'')+'⚠ '+m;}
+window.addEventListener('error',function(e){show((e.message||'error')+(e.lineno?'  (línea JS '+e.lineno+')':''));});
+window.addEventListener('unhandledrejection',function(e){show('promesa rechazada: '+((e.reason&&e.reason.message)||e.reason));});})();
+</script>
+<script src="assets/SporkZero.runtime.js"></script>
+<script>
+const _SZ = new SporkZero({ w:800, h:600, bg:"#04020e", title:"Cañón Vectorial", fps:60 });
+
+var PI = Math.PI;
+function random(a, b) { return a === undefined ? Math.random() : Math.random() * (b - a) + a; }
+function sin(n){return Math.sin(n)} function cos(n){return Math.cos(n)} function tan(n){return Math.tan(n)} function sqrt(n){return Math.sqrt(n)} function abs(n){return Math.abs(n)} function floor(n){return Math.floor(n)} function ceil(n){return Math.ceil(n)} function round(n){return Math.round(n)} function pow(a,b){return Math.pow(a,b)} function atan2(y,x){return Math.atan2(y,x)} function min(a,b){return Math.min(a,b)} function max(a,b){return Math.max(a,b)} function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+for (const [k, f] of [['add', function(x) { this.push(x); return this; }], ['remove', function(x) { const i = this.indexOf(x); if (i >= 0) this.splice(i, 1); return this; }]]) if (!Array.prototype[k]) Object.defineProperty(Array.prototype, k, { value: f, writable: true, configurable: true });
+function Actor(o) { return _SZ.Actor(o); } function Spritesheet(o) { return _SZ.Spritesheet(o); } const text = (s, o) => _SZ.text(s, o);
+const fill_rect = (x,y,w,h,o) => _SZ.fill_rect(x,y,w,h,o), fill_circle = (x,y,r,o) => _SZ.fill_circle(x,y,r,o), stroke_circle = (x,y,r,o) => _SZ.stroke_circle(x,y,r,o);
+const fill_poly = (xs,ys,o) => _SZ.fill_poly(xs,ys,o), stroke_poly = (xs,ys,o) => _SZ.stroke_poly(xs,ys,o), stroke_rect = (x,y,w,h,o) => _SZ.stroke_rect(x,y,w,h,o);
+const draw_line = (x1,y1,x2,y2,o) => _SZ.draw_line(x1,y1,x2,y2,o), fill_ellipse = (x,y,rx,ry,o) => _SZ.fill_ellipse(x,y,rx,ry,o), stroke_ellipse = (x,y,rx,ry,o) => _SZ.stroke_ellipse(x,y,rx,ry,o);
+const spawn = (a,o) => _SZ.spawn(a,o), kill = a => _SZ.kill(a), watch_collide = (a,b) => _SZ.watch_collide(a,b), on = (ev,fn) => _SZ.on(ev,fn), camera = (dx,dy,fn) => _SZ.camera(dx,dy,fn);
+function chocan(a,b) { return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y; }
+const keyboard = _SZ.keyboard, _zkeys = _SZ.keys, clock = _SZ.clock;
+window._spkAudioInit = window._spkAudioInit || function() { var AC = window.AudioContext || window.webkitAudioContext; return AC ? new AC() : null; };
+if (!_SZ.mouse) _SZ.mouse = { x:0, y:0, left:false, left_pressed:false, left_released:false, right:false, right_pressed:false, right_released:false };
+const mouse = _SZ.mouse;
+function transform() { var a = [].slice.call(arguments), fn = a.pop(); return _SZ.transform(a[0], a[1], a[2], a[3], fn); }
+const push_transform = (x,y,a,s) => _SZ.push_transform(x,y,a,s), pop_transform = () => _SZ.pop_transform(), draw_image = (img,x,y,o) => _SZ.draw_image(img,x,y,o);
+var _zaud = null, _zmute = false;
+function _zctx() { if (!_zaud) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; _zaud = new AC(); } if (_zaud.state === 'suspended') _zaud.resume(); return _zaud; }
+['keydown','mousedown','touchstart'].forEach(function(ev) { window.addEventListener(ev, function() { _zctx(); }, { passive: true }); });
+function sound_mute(m) { _zmute = m === undefined ? !_zmute : !!m; return _zmute; }
+function beep(freq, dur, type, vol, slide) {
+  var c = _zctx(); if (!c || _zmute) return;
+  freq = freq || 440; dur = dur || 0.1; vol = vol === undefined ? 0.2 : vol;
+  var t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+  o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol, f0, f1) {
+  var c = _zctx(); if (!c || _zmute) return;
+  dur = dur || 0.2; vol = vol === undefined ? 0.3 : vol; f0 = f0 || 1200; f1 = f1 || 60;
+  var n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+  for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  var t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+}
+function clamp(v, a, b) {
+  if (v < a) {
+    return a;
+  }
+  if (v > b) {
+    return b;
+  }
+  return v;
+}
+
+function niebla(z) {
+  return clamp(1.18 - z / Z_FAR, 0.08, 1.0);
+}
+
+function bend_x(z) {
+  let t;
+  t = (z - Z_NAVE) / 900.0;
+  return curva_x * t * t * 210.0;
+}
+
+function bend_y(z) {
+  let t;
+  t = (z - Z_NAVE) / 900.0;
+  return curva_y * t * t * 110.0;
+}
+
+function proy(x, y, z) {
+  let zz, wx, wy, s, sx, sy, cr, sr, rx, ry;
+  zz = Math.max(z, 25.0);
+  wx = x + bend_x(zz) - nave_x * 0.78;
+  wy = y + bend_y(zz) - nave_y * 0.78;
+  s = FOCAL / zz;
+  sx = wx * s;
+  sy = wy * s;
+  cr = Math.cos(roll);
+  sr = Math.sin(roll);
+  rx = sx * cr - sy * sr;
+  ry = sx * sr + sy * cr;
+  return [(CX + rx), (CY + ry), s];
+}
+
+function audio_init() {
+  let flt;
+  if (audio_ctx !== null) {
+    return;
+  }
+  audio_ctx = window._spkAudioInit();
+  if (audio_ctx === null) {
+    return;
+  }
+  motor_osc = audio_ctx.createOscillator();
+  motor_osc.type = "sawtooth";
+  motor_osc.frequency.value = 62;
+  motor_sub = audio_ctx.createOscillator();
+  motor_sub.type = "triangle";
+  motor_sub.frequency.value = 31;
+  flt = audio_ctx.createBiquadFilter();
+  flt.type = "lowpass";
+  flt.frequency.value = 260;
+  motor_gain = audio_ctx.createGain();
+  motor_gain.gain.value = 0.0;
+  motor_osc.connect(flt);
+  motor_sub.connect(flt);
+  flt.connect(motor_gain);
+  motor_gain.connect(audio_ctx.destination);
+  motor_osc.start();
+  return motor_sub.start();
+}
+
+function tono(tipo, f0, f1, dur, vol) {
+  let t, osc, gn;
+  if (audio_ctx === null || (!sonido_on)) {
+    return;
+  }
+  t = audio_ctx.currentTime;
+  osc = audio_ctx.createOscillator();
+  osc.type = tipo;
+  osc.frequency.setValueAtTime(f0, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(f1, 20.0), t + dur);
+  gn = audio_ctx.createGain();
+  gn.gain.setValueAtTime(vol, t);
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.connect(gn);
+  gn.connect(audio_ctx.destination);
+  osc.start(t);
+  return osc.stop(t + dur + 0.02);
+}
+
+function ruido(dur, f0, f1, vol) {
+  let t, bsz, buf, dat, bi, src, flt, gn;
+  if (audio_ctx === null || (!sonido_on)) {
+    return;
+  }
+  t = audio_ctx.currentTime;
+  bsz = Math.trunc(Number(audio_ctx.sampleRate * dur));
+  buf = audio_ctx.createBuffer(1, bsz, audio_ctx.sampleRate);
+  dat = buf.getChannelData(0);
+  bi = 0;
+  while (bi < bsz) {
+    dat[bi] = ((random() * 2.0 - 1.0) * (1.0 - bi / bsz));
+    bi += 1;
+  }
+  src = audio_ctx.createBufferSource();
+  src.buffer = buf;
+  flt = audio_ctx.createBiquadFilter();
+  flt.type = "bandpass";
+  flt.frequency.setValueAtTime(f0, t);
+  flt.frequency.exponentialRampToValueAtTime(Math.max(f1, 30.0), t + dur);
+  gn = audio_ctx.createGain();
+  gn.gain.setValueAtTime(vol, t);
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(flt);
+  flt.connect(gn);
+  gn.connect(audio_ctx.destination);
+  return src.start(t);
+}
+
+function snd_laser() {
+  return tono("sawtooth", 1350, 240, 0.08, 0.06);
+}
+
+function snd_nucleo() {
+  tono("sine", 520, 1040, 0.14, 0.11);
+  return tono("triangle", 780, 1560, 0.18, 0.08);
+}
+
+function snd_boom() {
+  ruido(0.32, 950, 70, 0.45);
+  return tono("sawtooth", 140, 36, 0.25, 0.18);
+}
+
+function snd_golpe() {
+  ruido(0.45, 700, 45, 0.75);
+  return tono("sawtooth", 130, 32, 0.38, 0.28);
+}
+
+function snd_emp() {
+  tono("sine", 90, 980, 0.22, 0.20);
+  tono("sawtooth", 620, 45, 0.65, 0.24);
+  return ruido(0.55, 1800, 90, 0.50);
+}
+
+function actualizar_motor() {
+  let ratio;
+  if (audio_ctx === null || motor_osc === null) {
+    return;
+  }
+  if (game_over || (!sonido_on)) {
+    motor_gain.gain.setTargetAtTime(0.0, audio_ctx.currentTime, 0.08);
+    return;
+  }
+  ratio = clamp((velocidad - 420.0) / 750.0, 0.0, 1.4);
+  motor_osc.frequency.setTargetAtTime(48 + ratio * 68, audio_ctx.currentTime, 0.08);
+  motor_sub.frequency.setTargetAtTime(24 + ratio * 34, audio_ctx.currentTime, 0.08);
+  return motor_gain.gain.setTargetAtTime(0.08 + ratio * 0.06, audio_ctx.currentTime, 0.08);
+}
+
+function reiniciar() {
+  nave_x = 0.0;
+  nave_y = 25.0;
+  nave_vx = 0.0;
+  nave_vy = 0.0;
+  roll = 0.0;
+  roll_vel = 0.0;
+  velocidad = 680.0;
+  dist_total = 0.0;
+  escudo = 100.0;
+  energia = 40.0;
+  puntos = 0;
+  combo = 1;
+  combo_t = 0.0;
+  cooldown = 0.0;
+  invul = 1.5;
+  shake = 0.0;
+  emp_flash = 0.0;
+  spawn_dist = 420.0;
+  game_over = false;
+  obstaculos = [];
+  balas = [];
+  ebalas = [];
+  nucleos = [];
+  particulas = [];
+}
+
+function spawnear_oleada() {
+  let r, z, arriba, gap_y, cx, lado, ty;
+  r = random();
+  z = Z_FAR + 120.0;
+  if (r < 0.30) {
+    arriba = random() < 0.5;
+    gap_y = 75.0;
+    if (arriba) {
+      gap_y = -75.0;
+    }
+    obstaculos.push({ tipo: "barrera_h", z: z, gap_y: gap_y, gap_h: 78.0, destruible: false, hp: 999 });
+    return nucleos.push({ x: ((random() * 2 - 1) * 120.0), y: gap_y, z: z, t: 0.0 });
+  } else if (r < 0.58) {
+    return obstaculos.push({ tipo: "compuerta", z: z, fase: (random() * 6.28), vel_fase: (2.2 + random() * 1.4), destruible: false, hp: 999 });
+  } else if (r < 0.82) {
+    cx = (random() * 2 - 1) * 145.0;
+    obstaculos.push({ tipo: "pilar", x: cx, w: 54.0, z: z, destruible: true, hp: 3 });
+    return nucleos.push({ x: ((-cx) * 0.7), y: ((random() * 2 - 1) * 80.0), z: (z + 90.0), t: 0.0 });
+  } else {
+    lado = -1.0;
+    if (random() < 0.5) {
+      lado = 1.0;
+    }
+    ty = (random() * 2 - 1) * 95.0;
+    return obstaculos.push({ tipo: "torreta", x: (lado * (TRENCH_W - 26.0)), y: ty, z: z, cd: (0.6 + random() * 0.7), destruible: true, hp: 2 });
+  }
+}
+
+function emitir_chispas(x, y, z, n, col) {
+  let p, s, i, a, v;
+  p = proy(x, y, z);
+  s = p[2];
+  i = 0;
+  while (i < n) {
+    a = random() * 6.28318;
+    v = (60.0 + random() * 260.0) * (0.4 + s);
+    particulas.push({ x: p[0], y: p[1], vx: (Math.cos(a) * v), vy: (Math.sin(a) * v), vida: (0.35 + random() * 0.45), max: 0.8, r: (1.5 + random() * 3.0 * (0.4 + s)), color: col });
+    i += 1;
+  }
+}
+
+function activar_emp() {
+  let restantes, i, o, ox, oy;
+  if (energia < 100.0) {
+    return;
+  }
+  energia = 0.0;
+  emp_flash = 1.0;
+  shake = 18.0;
+  snd_emp();
+  ebalas = [];
+  restantes = [];
+  i = 0;
+  while (i < (typeof obstaculos === 'string' || Array.isArray(obstaculos) ? obstaculos.length : obstaculos == null ? 0 : typeof obstaculos === 'object' ? Object.keys(obstaculos).length : String(obstaculos).length)) {
+    o = obstaculos[i];
+    if (o.destruible) {
+      ox = 0.0;
+      oy = 0.0;
+      if (o.tipo === "pilar" || o.tipo === "torreta") {
+        ox = o.x;
+      }
+      if (o.tipo === "torreta") {
+        oy = o.y;
+      }
+      emitir_chispas(ox, oy, o.z, 26, "#44ffff");
+      puntos += 250 * combo;
+    } else {
+      restantes.push(o);
+    }
+    i += 1;
+  }
+  obstaculos = restantes;
+}
+
+function recibir_danio(cant) {
+  if (invul > 0.0) {
+    return;
+  }
+  escudo -= cant;
+  combo = 1;
+  shake = 14.0;
+  invul = 0.65;
+  snd_golpe();
+  emitir_chispas(nave_x, nave_y, Z_NAVE, 22, "#ff4466");
+  if (escudo <= 0.0) {
+    escudo = 0.0;
+    game_over = true;
+    if (puntos > record) {
+      record = puntos;
+    }
+  }
+}
+
+function update(dt) {
+  let np, i, pt, vel_obj, ix, iy, centrifuga, roll_obj, nb, b, nn, nc, recogido, no, o, vivo, tt, j, hit, apertura, ox, oy, choca, neb, eb, golpe;
+  reloj += dt;
+  actualizar_motor();
+  if (shake > 0.0) {
+    shake = Math.max(0.0, shake - 38.0 * dt);
+  }
+  if (emp_flash > 0.0) {
+    emp_flash = Math.max(0.0, emp_flash - 2.4 * dt);
+  }
+  np = [];
+  i = 0;
+  while (i < (typeof particulas === 'string' || Array.isArray(particulas) ? particulas.length : particulas == null ? 0 : typeof particulas === 'object' ? Object.keys(particulas).length : String(particulas).length)) {
+    pt = particulas[i];
+    pt.x = (pt.x + pt.vx * dt);
+    pt.y = (pt.y + pt.vy * dt);
+    pt.vida = (pt.vida - dt);
+    if (pt.vida > 0.0) {
+      np.push(pt);
+    }
+    i += 1;
+  }
+  particulas = np;
+  if (game_over) {
+    if (keyboard.enter || keyboard.space) {
+      reiniciar();
+    }
+    return;
+  }
+  if (invul > 0.0) {
+    invul -= dt;
+  }
+  if (cooldown > 0.0) {
+    cooldown -= dt;
+  }
+  if (combo_t > 0.0) {
+    combo_t -= dt;
+    if (combo_t <= 0.0) {
+      combo = 1;
+    }
+  }
+  vel_obj = 720.0 + Math.min(dist_total * 0.006, 360.0);
+  if (keyboard.ShiftLeft || keyboard.ShiftRight || keyboard.KeyE) {
+    vel_obj *= 1.48;
+  } else if (keyboard.ControlLeft || keyboard.ControlRight || keyboard.KeyQ) {
+    vel_obj *= 0.62;
+  }
+  velocidad += (vel_obj - velocidad) * clamp(6.0 * dt, 0.0, 1.0);
+  dist_total += velocidad * dt;
+  curva_x = Math.sin(dist_total * 0.00055) * 0.85 + Math.cos(dist_total * 0.00023) * 0.45;
+  curva_y = Math.sin(dist_total * 0.00041) * 0.65;
+  puntos += Math.trunc(Number(velocidad * dt * 0.08 * combo));
+  ix = 0.0;
+  iy = 0.0;
+  if (keyboard.left || keyboard.KeyA) {
+    ix -= 1.0;
+  }
+  if (keyboard.right || keyboard.KeyD) {
+    ix += 1.0;
+  }
+  if (keyboard.up || keyboard.KeyW) {
+    iy -= 1.0;
+  }
+  if (keyboard.down || keyboard.KeyS) {
+    iy += 1.0;
+  }
+  centrifuga = (-curva_x) * (velocidad / 750.0) * 165.0;
+  nave_vx += (ix * 440.0 + centrifuga - nave_vx) * clamp(9.5 * dt, 0.0, 1.0);
+  nave_vy += (iy * 340.0 - nave_vy) * clamp(9.5 * dt, 0.0, 1.0);
+  nave_x = clamp(nave_x + nave_vx * dt, (-TRENCH_W) + 28.0, TRENCH_W - 28.0);
+  nave_y = clamp(nave_y + nave_vy * dt, (-TRENCH_H) + 24.0, TRENCH_H - 24.0);
+  roll_obj = (-(nave_vx / 440.0)) * 0.34;
+  roll += (roll_obj - roll) * clamp(8.0 * dt, 0.0, 1.0);
+  if ((keyboard.space || keyboard.KeyZ) && cooldown <= 0.0) {
+    cooldown = 0.12;
+    snd_laser();
+    balas.push({ x: (nave_x - 15.0), y: (nave_y + 4.0), z: (Z_NAVE + 18.0) });
+    balas.push({ x: (nave_x + 15.0), y: (nave_y + 4.0), z: (Z_NAVE + 18.0) });
+  }
+  if ((keyboard.KeyX || keyboard.enter) && energia >= 100.0) {
+    activar_emp();
+  }
+  spawn_dist -= velocidad * dt;
+  if (spawn_dist <= 0.0) {
+    spawnear_oleada();
+    spawn_dist = Math.max(360.0, 660.0 - dist_total * 0.004);
+  }
+  nb = [];
+  i = 0;
+  while (i < (typeof balas === 'string' || Array.isArray(balas) ? balas.length : balas == null ? 0 : typeof balas === 'object' ? Object.keys(balas).length : String(balas).length)) {
+    b = balas[i];
+    b.z = (b.z + 1550.0 * dt);
+    if (b.z < Z_FAR + 150.0) {
+      nb.push(b);
+    }
+    i += 1;
+  }
+  balas = nb;
+  nn = [];
+  i = 0;
+  while (i < (typeof nucleos === 'string' || Array.isArray(nucleos) ? nucleos.length : nucleos == null ? 0 : typeof nucleos === 'object' ? Object.keys(nucleos).length : String(nucleos).length)) {
+    nc = nucleos[i];
+    nc.z = (nc.z - velocidad * dt);
+    nc.t = (nc.t + dt);
+    recogido = false;
+    if (Math.abs(nc.z - Z_NAVE) < 42.0 && Math.abs(nc.x - nave_x) < 42.0 && Math.abs(nc.y - nave_y) < 38.0) {
+      recogido = true;
+      energia = Math.min(100.0, energia + 25.0);
+      escudo = Math.min(100.0, escudo + 10.0);
+      combo = Math.min(8, combo + 1);
+      combo_t = 4.5;
+      puntos += 150 * combo;
+      snd_nucleo();
+      emitir_chispas(nc.x, nc.y, nc.z, 16, "#33ffcc");
+    }
+    if ((!recogido) && nc.z > Z_NAVE - 50.0) {
+      nn.push(nc);
+    }
+    i += 1;
+  }
+  nucleos = nn;
+  no = [];
+  i = 0;
+  while (i < (typeof obstaculos === 'string' || Array.isArray(obstaculos) ? obstaculos.length : obstaculos == null ? 0 : typeof obstaculos === 'object' ? Object.keys(obstaculos).length : String(obstaculos).length)) {
+    o = obstaculos[i];
+    o.z = (o.z - velocidad * dt);
+    vivo = true;
+    if (o.tipo === "compuerta") {
+      o.fase = (o.fase + o.vel_fase * dt);
+    } else if (o.tipo === "torreta") {
+      o.cd = (o.cd - dt);
+      if (o.cd <= 0.0 && o.z < 1250.0 && o.z > 360.0) {
+        o.cd = 1.15;
+        tt = (o.z - Z_NAVE) / 560.0;
+        ebalas.push({ x: o.x, y: o.y, z: o.z, vx: ((nave_x - o.x) / tt), vy: ((nave_y - o.y) / tt) });
+      }
+    }
+    j = 0;
+    while (j < (typeof balas === 'string' || Array.isArray(balas) ? balas.length : balas == null ? 0 : typeof balas === 'object' ? Object.keys(balas).length : String(balas).length) && vivo) {
+      b = balas[j];
+      if (Math.abs(b.z - o.z) < 65.0) {
+        hit = false;
+        if (o.tipo === "pilar" && Math.abs(b.x - o.x) < o.w * 0.55) {
+          hit = true;
+        } else if (o.tipo === "torreta" && Math.abs(b.x - o.x) < 34.0 && Math.abs(b.y - o.y) < 34.0) {
+          hit = true;
+        } else if (o.tipo === "barrera_h" && Math.abs(b.y - o.gap_y) > o.gap_h * 0.5) {
+          hit = true;
+        } else if (o.tipo === "compuerta") {
+          apertura = 55.0 + (0.5 + 0.5 * Math.sin(o.fase)) * 125.0;
+          if (Math.abs(b.x) > apertura) {
+            hit = true;
+          }
+        }
+        if (hit) {
+          balas[j].z = (Z_FAR + 999.0);
+          emitir_chispas(b.x, b.y, o.z, 5, "#ffee77");
+          if (o.destruible) {
+            o.hp = (o.hp - 1);
+            if (o.hp <= 0) {
+              vivo = false;
+              energia = Math.min(100.0, energia + 15.0);
+              combo = Math.min(8, combo + 1);
+              combo_t = 4.0;
+              puntos += 300 * combo;
+              snd_boom();
+              ox = o.x;
+              oy = 0.0;
+              if (o.tipo === "torreta") {
+                oy = o.y;
+              }
+              emitir_chispas(ox, oy, o.z, 28, "#ff9933");
+            }
+          }
+        }
+      }
+      j += 1;
+    }
+    if (vivo && Math.abs(o.z - Z_NAVE) < 32.0) {
+      choca = false;
+      if (o.tipo === "barrera_h") {
+        if (Math.abs(nave_y - o.gap_y) > o.gap_h * 0.5 - 12.0) {
+          choca = true;
+        }
+      } else if (o.tipo === "compuerta") {
+        apertura = 55.0 + (0.5 + 0.5 * Math.sin(o.fase)) * 125.0;
+        if (Math.abs(nave_x) > apertura - 18.0) {
+          choca = true;
+        }
+      } else if (o.tipo === "pilar") {
+        if (Math.abs(nave_x - o.x) < o.w * 0.5 + 16.0) {
+          choca = true;
+        }
+      } else if (o.tipo === "torreta") {
+        if (Math.abs(nave_x - o.x) < 36.0 && Math.abs(nave_y - o.y) < 32.0) {
+          choca = true;
+        }
+      }
+      if (choca) {
+        recibir_danio(34.0);
+        if (o.destruible) {
+          vivo = false;
+        }
+      }
+    }
+    if (vivo && o.z > Z_NAVE - 60.0) {
+      no.push(o);
+    }
+    i += 1;
+  }
+  obstaculos = no;
+  neb = [];
+  i = 0;
+  while (i < (typeof ebalas === 'string' || Array.isArray(ebalas) ? ebalas.length : ebalas == null ? 0 : typeof ebalas === 'object' ? Object.keys(ebalas).length : String(ebalas).length)) {
+    eb = ebalas[i];
+    eb.x = (eb.x + eb.vx * dt);
+    eb.y = (eb.y + eb.vy * dt);
+    eb.z = (eb.z - 560.0 * dt);
+    golpe = false;
+    if (Math.abs(eb.z - Z_NAVE) < 28.0 && Math.abs(eb.x - nave_x) < 24.0 && Math.abs(eb.y - nave_y) < 20.0) {
+      recibir_danio(20.0);
+      golpe = true;
+    }
+    if ((!golpe) && eb.z > Z_NAVE - 50.0) {
+      neb.push(eb);
+    }
+    i += 1;
+  }
+  ebalas = neb;
+}
+
+function dibujar_canon() {
+  let paso, offset, k, z0, z1, a, tl0, tr0, br0, bl0, tl1, tr1, br1, bl1, fc0, fc1;
+  paso = (Z_FAR - 60.0) / NUM_SEGS;
+  offset = dist_total - Math.floor(dist_total / paso) * paso;
+  k = 0;
+  while (k < NUM_SEGS) {
+    z0 = 60.0 + k * paso - offset;
+    z1 = z0 + paso;
+    if (z0 < 45.0) {
+      z0 = 45.0;
+    }
+    a = niebla(z0) * 0.72;
+    tl0 = proy(-TRENCH_W, -TRENCH_H, z0);
+    tr0 = proy(TRENCH_W, -TRENCH_H, z0);
+    br0 = proy(TRENCH_W, TRENCH_H, z0);
+    bl0 = proy(-TRENCH_W, TRENCH_H, z0);
+    tl1 = proy(-TRENCH_W, -TRENCH_H, z1);
+    tr1 = proy(TRENCH_W, -TRENCH_H, z1);
+    br1 = proy(TRENCH_W, TRENCH_H, z1);
+    bl1 = proy(-TRENCH_W, TRENCH_H, z1);
+    stroke_poly([tl0[0], tr0[0], br0[0], bl0[0]], [tl0[1], tr0[1], br0[1], bl0[1]], { color: "#2b4cff", width: 1.3, alpha: a });
+    draw_line(tl0[0], tl0[1], tl1[0], tl1[1], { color: "#5833ff", width: 1.4, alpha: a });
+    draw_line(tr0[0], tr0[1], tr1[0], tr1[1], { color: "#5833ff", width: 1.4, alpha: a });
+    draw_line(br0[0], br0[1], br1[0], br1[1], { color: "#22aaff", width: 1.6, alpha: a });
+    draw_line(bl0[0], bl0[1], bl1[0], bl1[1], { color: "#22aaff", width: 1.6, alpha: a });
+    fc0 = proy(0.0, TRENCH_H, z0);
+    fc1 = proy(0.0, TRENCH_H, z1);
+    draw_line(fc0[0], fc0[1], fc1[0], fc1[1], { color: "#00f0ff", width: 1.1, alpha: (a * 0.55) });
+    k += 1;
+  }
+}
+
+function dibujar_quad_3d(x0, y0, x1, y1, z, col_fill, col_edge, a) {
+  let p0, p1, p2, p3, xs, ys;
+  p0 = proy(x0, y0, z);
+  p1 = proy(x1, y0, z);
+  p2 = proy(x1, y1, z);
+  p3 = proy(x0, y1, z);
+  xs = [p0[0], p1[0], p2[0], p3[0]];
+  ys = [p0[1], p1[1], p2[1], p3[1]];
+  fill_poly(xs, ys, { color: col_fill, alpha: (a * 0.45) });
+  return stroke_poly(xs, ys, { color: col_edge, width: 1.8, alpha: a });
+}
+
+function dibujar_obstaculo(o) {
+  let a, y_top, y_bot, apertura, hw, c, r;
+  a = niebla(o.z);
+  if (o.tipo === "barrera_h") {
+    y_top = o.gap_y - o.gap_h * 0.5;
+    y_bot = o.gap_y + o.gap_h * 0.5;
+    if (y_top > (-TRENCH_H) + 6.0) {
+      dibujar_quad_3d(-TRENCH_W, -TRENCH_H, TRENCH_W, y_top, o.z, "#ff1e56", "#ff7aa2", a);
+    }
+    if (y_bot < TRENCH_H - 6.0) {
+      dibujar_quad_3d(-TRENCH_W, y_bot, TRENCH_W, TRENCH_H, o.z, "#ff1e56", "#ff7aa2", a);
+    }
+  } else if (o.tipo === "compuerta") {
+    apertura = 55.0 + (0.5 + 0.5 * Math.sin(o.fase)) * 125.0;
+    dibujar_quad_3d(-TRENCH_W, -TRENCH_H, -apertura, TRENCH_H, o.z, "#ff6a00", "#ffbe55", a);
+    return dibujar_quad_3d(apertura, -TRENCH_H, TRENCH_W, TRENCH_H, o.z, "#ff6a00", "#ffbe55", a);
+  } else if (o.tipo === "pilar") {
+    hw = o.w * 0.5;
+    return dibujar_quad_3d(o.x - hw, -TRENCH_H, o.x + hw, TRENCH_H, o.z, "#00c896", "#7dffdb", a);
+  } else if (o.tipo === "torreta") {
+    c = proy(o.x, o.y, o.z);
+    r = 24.0 * c[2];
+    fill_circle(c[0], c[1], r, { color: "#ff3355", alpha: (a * 0.85) });
+    stroke_circle(c[0], c[1], r * 1.25, { color: "#ffaa44", width: 1.6, alpha: a });
+  }
+}
+
+function dibujar_nucleo(nc) {
+  let a, c, r, ang, xs, ys, i, th;
+  a = niebla(nc.z);
+  c = proy(nc.x, nc.y, nc.z);
+  r = (14.0 + 3.0 * Math.sin(nc.t * 9.0)) * c[2];
+  ang = nc.t * 3.5;
+  xs = [];
+  ys = [];
+  i = 0;
+  while (i < 4) {
+    th = ang + i * 1.57079;
+    xs.push(c[0] + Math.cos(th) * r);
+    ys.push(c[1] + Math.sin(th) * r);
+    i += 1;
+  }
+  fill_poly(xs, ys, { color: "#00ffcc", alpha: (a * 0.8) });
+  return stroke_poly(xs, ys, { color: "#ffffff", width: 1.5, alpha: a });
+}
+
+function dibujar_nave() {
+  let c, px, py, u, b, sh, ly, ry, lx, rx, top, fl;
+  if (invul > 0.0 && Math.floor(reloj * 16.0) % 2 === 0) {
+    return;
+  }
+  c = proy(nave_x, nave_y, Z_NAVE);
+  px = c[0];
+  py = c[1];
+  u = 21.0;
+  b = clamp(nave_vx / 440.0, -1.0, 1.0);
+  sh = proy(nave_x, TRENCH_H - 2.0, Z_NAVE);
+  fill_ellipse(sh[0], sh[1], 32.0, 7.0, { color: "#00f0ff", alpha: 0.22 });
+  ly = py + u * (0.15 + b * 0.65);
+  ry = py + u * (0.15 - b * 0.65);
+  lx = px - u * 2.6;
+  rx = px + u * 2.6;
+  top = py - u * 0.95;
+  fill_poly([(px - u * 0.35), lx, (px - u * 0.65)], [(top + u * 0.7), ly, (py + u * 0.85)], { color: "#1d8fe1" });
+  fill_poly([(px + u * 0.35), rx, (px + u * 0.65)], [(top + u * 0.7), ry, (py + u * 0.85)], { color: "#166fb5" });
+  stroke_poly([(px - u * 0.35), lx, (px - u * 0.65)], [(top + u * 0.7), ly, (py + u * 0.85)], { color: "#8be9fd", width: 1.5 });
+  stroke_poly([(px + u * 0.35), rx, (px + u * 0.65)], [(top + u * 0.7), ry, (py + u * 0.85)], { color: "#8be9fd", width: 1.5 });
+  fill_poly([(px - u * 0.2), (px + u * 0.2), (px + u * 0.68), (px - u * 0.68)], [top, top, (py + u * 0.85), (py + u * 0.85)], { color: "#f1f8ff" });
+  fl = 0.85 + random() * 0.35;
+  fill_circle(px - u * 0.38, py + u * 0.72, u * 0.26 * fl, { color: "#00f0ff", alpha: 0.9 });
+  fill_circle(px + u * 0.38, py + u * 0.72, u * 0.26 * fl, { color: "#00f0ff", alpha: 0.9 });
+  fill_circle(px - u * 0.38, py + u * 0.72, u * 0.12 * fl, { color: "#ffffff" });
+  return fill_circle(px + u * 0.38, py + u * 0.72, u * 0.12 * fl, { color: "#ffffff" });
+}
+
+function dibujar_hud() {
+  let col_s, col_e;
+  text("PUNTOS " + puntos, { x: 16, y: 14, size: 18, color: "#9fe8ff" });
+  if (combo > 1) {
+    text("x" + combo + " COMBO", { x: 16, y: 38, size: 14, color: "#00ffcc" });
+  }
+  text("RÉCORD " + record, { x: (WIDTH - 16), y: 14, size: 14, color: "#aab4ff", align: "right" });
+  text(Math.trunc(Number(velocidad)) + " KM/H", { x: (WIDTH - 16), y: 34, size: 13, color: "#7aa2ff", align: "right" });
+  fill_rect(16, HEIGHT - 28, 170, 12, { color: "#0a1030" });
+  col_s = "#33dd77";
+  if (escudo < 55.0) {
+    col_s = "#ffcc33";
+  }
+  if (escudo < 28.0) {
+    col_s = "#ff3355";
+  }
+  fill_rect(16, HEIGHT - 28, 170.0 * clamp(escudo / 100.0, 0.0, 1.0), 12, { color: col_s });
+  stroke_rect(16, HEIGHT - 28, 170, 12, { color: "#8fa0ff", width: 1 });
+  text("ESCUDO", { x: 16, y: (HEIGHT - 46), size: 12, color: "#8fa0ff" });
+  fill_rect(WIDTH - 186, HEIGHT - 28, 170, 12, { color: "#0a1030" });
+  col_e = "#00b8ff";
+  if (energia >= 100.0) {
+    col_e = "#00ffcc";
+  }
+  fill_rect(WIDTH - 186, HEIGHT - 28, 170.0 * clamp(energia / 100.0, 0.0, 1.0), 12, { color: col_e });
+  stroke_rect(WIDTH - 186, HEIGHT - 28, 170, 12, { color: "#8fa0ff", width: 1 });
+  if (energia >= 100.0) {
+    return text("PULSO PEM LISTO [X]", { x: (WIDTH - 16), y: (HEIGHT - 46), size: 12, color: "#00ffcc", align: "right" });
+  } else {
+    return text("ENERGÍA PEM", { x: (WIDTH - 16), y: (HEIGHT - 46), size: 12, color: "#8fa0ff", align: "right" });
+  }
+}
+
+function draw() {
+  let i, t, j, b, p0, p1, eb, p, pt, al;
+  dibujar_canon();
+  i = 1;
+  while (i < (typeof obstaculos === 'string' || Array.isArray(obstaculos) ? obstaculos.length : obstaculos == null ? 0 : typeof obstaculos === 'object' ? Object.keys(obstaculos).length : String(obstaculos).length)) {
+    t = obstaculos[i];
+    j = i - 1;
+    while (j >= 0 && obstaculos[j].z < t.z) {
+      obstaculos[(j + 1)] = obstaculos[j];
+      j -= 1;
+    }
+    obstaculos[(j + 1)] = t;
+    i += 1;
+  }
+  i = 0;
+  while (i < (typeof obstaculos === 'string' || Array.isArray(obstaculos) ? obstaculos.length : obstaculos == null ? 0 : typeof obstaculos === 'object' ? Object.keys(obstaculos).length : String(obstaculos).length)) {
+    dibujar_obstaculo(obstaculos[i]);
+    i += 1;
+  }
+  i = 0;
+  while (i < (typeof nucleos === 'string' || Array.isArray(nucleos) ? nucleos.length : nucleos == null ? 0 : typeof nucleos === 'object' ? Object.keys(nucleos).length : String(nucleos).length)) {
+    dibujar_nucleo(nucleos[i]);
+    i += 1;
+  }
+  i = 0;
+  while (i < (typeof balas === 'string' || Array.isArray(balas) ? balas.length : balas == null ? 0 : typeof balas === 'object' ? Object.keys(balas).length : String(balas).length)) {
+    b = balas[i];
+    p0 = proy(b.x, b.y, b.z);
+    p1 = proy(b.x, b.y, b.z - 80.0);
+    draw_line(p0[0], p0[1], p1[0], p1[1], { color: "#00ffcc", width: 2.8, alpha: niebla(b.z) });
+    i += 1;
+  }
+  i = 0;
+  while (i < (typeof ebalas === 'string' || Array.isArray(ebalas) ? ebalas.length : ebalas == null ? 0 : typeof ebalas === 'object' ? Object.keys(ebalas).length : String(ebalas).length)) {
+    eb = ebalas[i];
+    p = proy(eb.x, eb.y, eb.z);
+    fill_circle(p[0], p[1], 9.0 * p[2], { color: "#ff2255", alpha: 0.4 });
+    fill_circle(p[0], p[1], 5.0 * p[2], { color: "#ff99aa" });
+    i += 1;
+  }
+  if (!game_over) {
+    dibujar_nave();
+  }
+  i = 0;
+  while (i < (typeof particulas === 'string' || Array.isArray(particulas) ? particulas.length : particulas == null ? 0 : typeof particulas === 'object' ? Object.keys(particulas).length : String(particulas).length)) {
+    pt = particulas[i];
+    al = clamp(pt.vida / pt.max, 0.0, 1.0);
+    fill_circle(pt.x, pt.y, pt.r * (0.4 + al), { color: pt.color, alpha: al });
+    i += 1;
+  }
+  if (emp_flash > 0.0) {
+    fill_rect(0, 0, WIDTH, HEIGHT, { color: "#66ffff", alpha: (emp_flash * 0.45) });
+  }
+  dibujar_hud();
+  if (game_over) {
+    fill_rect(0, 0, WIDTH, HEIGHT, { color: "#02010a", alpha: 0.62 });
+    text("SEÑAL PERDIDA", { x: (WIDTH / 2), y: (HEIGHT / 2 - 52), size: 44, color: "#ff3355", align: "center" });
+    text("PUNTOS " + puntos, { x: (WIDTH / 2), y: (HEIGHT / 2 + 6), size: 24, color: "#ffffff", align: "center" });
+    text("Pulsa ENTER o ESPACIO para volver a entrar al cañón", { x: (WIDTH / 2), y: (HEIGHT / 2 + 48), size: 15, color: "#9fe8ff", align: "center" });
+  }
+}
+
+function on_key_down(key) {
+  audio_init();
+  if (key === "KeyM") {
+    sonido_on = !sonido_on;
+  }
+}
+
+var WIDTH = 800;
+var HEIGHT = 600;
+const TARGET_FPS = 60;
+const TITLE = "Cañón Vectorial";
+const BG = "#04020e";
+var CX = 400.0;
+var CY = 285.0;
+var FOCAL = 330.0;
+var Z_NAVE = 130.0;
+var Z_FAR = 1750.0;
+var TRENCH_W = 250.0;
+var TRENCH_H = 175.0;
+var NUM_SEGS = 26;
+var nave_x = 0.0;
+var nave_y = 25.0;
+var nave_vx = 0.0;
+var nave_vy = 0.0;
+var roll = 0.0;
+var roll_vel = 0.0;
+var velocidad = 680.0;
+var dist_total = 0.0;
+var curva_x = 0.0;
+var curva_y = 0.0;
+var escudo = 100.0;
+var energia = 40.0;
+var puntos = 0;
+var record = 0;
+var combo = 1;
+var combo_t = 0.0;
+var cooldown = 0.0;
+var invul = 0.0;
+var shake = 0.0;
+var emp_flash = 0.0;
+var reloj = 0.0;
+var spawn_dist = 450.0;
+var game_over = false;
+var obstaculos = [];
+var balas = [];
+var ebalas = [];
+var nucleos = [];
+var particulas = [];
+var audio_ctx = null;
+var motor_osc = null;
+var motor_sub = null;
+var motor_gain = null;
+var sonido_on = true;
+reiniciar();
+
+_SZ.on("update", update);
+_SZ.on("draw", draw);
+_SZ.on("key_down", on_key_down);
+_SZ.start();
+</script>
+</body>
+</html>

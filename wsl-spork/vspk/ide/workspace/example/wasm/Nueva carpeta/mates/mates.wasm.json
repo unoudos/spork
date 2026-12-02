@@ -1,0 +1,29 @@
+{
+  "module": "mates.wasm",
+  "exports": [
+    {
+      "name": "suma",
+      "params": [
+        {
+          "name": "a",
+          "type": "i64"
+        },
+        {
+          "name": "b",
+          "type": "i64"
+        }
+      ],
+      "returns": "i64"
+    },
+    {
+      "name": "fibonacci",
+      "params": [
+        {
+          "name": "n",
+          "type": "i64"
+        }
+      ],
+      "returns": "i64"
+    }
+  ]
+}

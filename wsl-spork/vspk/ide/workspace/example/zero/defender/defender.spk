@@ -1,0 +1,149 @@
+# @title "SporkZero Cosmic Defender"
+import "zero"
+
+WIDTH = 640
+HEIGHT = 480
+TITLE = "Cosmic Defender"
+BG = (10, 10, 25) # Espacio profundo
+
+# Estado de la nave del jugador
+nave_x = 320.0
+nave_y = 400.0
+nave_w = 30
+nave_h = 20
+nave_velocidad = 350.0
+
+# Listas dinámicas para entidades
+laseres = []
+asteroides = []
+
+# Variables de control del juego
+puntuacion = 0
+vidas = 3
+juego_terminado = false
+tiempo_asteroide = 0.0
+frecuencia_asteroides = 1.0 # Segundos entre asteroides
+velocidad_asteroides = 120.0
+
+def chocan(x1, y1, w1, h1, x2, y2, w2, h2) {
+  return x1 < x2+w2 and x1+w1 > x2 and y1 < y2+h2 and y1+h1 > y2
+}
+
+def reiniciar() {
+  nave_x = 320.0
+  nave_y = 400.0
+  laseres = []
+  asteroides = []
+  puntuacion = 0
+  vidas = 3
+  juego_terminado = false
+  frecuencia_asteroides = 1.0
+  velocidad_asteroides = 120.0
+}
+
+def update(dt) {
+  if juego_terminado {
+    if keyboard.enter { reiniciar() }
+    return
+  }
+
+  # 1. Controles del jugador (Movimiento horizontal)
+  if keyboard.left and nave_x > 0 { 
+    nave_x -= nave_velocidad * dt 
+  }
+  if keyboard.right and nave_x < (WIDTH - nave_w) { 
+    nave_x += nave_velocidad * dt 
+  }
+
+  # 2. Generación automática de asteroides
+  tiempo_asteroide += dt
+  if tiempo_asteroide >= frecuencia_asteroides {
+    tiempo_asteroide = 0.0
+    # Spork se encarga de dar un valor aleatorio entre 20 y WIDTH-40
+    ast_x = random(20, WIDTH - 40) 
+    asteroides.add({ x: ast_x, y: -30.0, w: 30, h: 30, velocidad: velocidad_asteroides })
+  }
+
+  # 3. Actualizar Láseres
+  for l in laseres {
+    l.y -= 500.0 * dt # El láser sube rápido
+  }
+  # Limpiar láseres fuera de pantalla
+  laseres_vivos = []
+  for l in laseres {
+    if l.y > -10 { laseres_vivos.add(l) }
+  }
+  laseres = laseres_vivos
+
+  # 4. Actualizar Asteroides y colisiones
+  for a in asteroides {
+    a.y += a.velocidad * dt
+
+    # Colisión asteroide contra la nave jugador
+    if chocan(nave_x, nave_y, nave_w, nave_h, a.x, a.y, a.w, a.h) {
+      vidas -= 1
+      a.y = HEIGHT + 100 # Forzar eliminación
+      if vidas <= 0 { juego_terminado = true }
+    }
+
+    # Colisión asteroide contra algún láser
+    for l in laseres {
+      if chocan(l.x, l.y, l.w, l.h, a.x, a.y, a.w, a.h) {
+        a.y = HEIGHT + 100 # Forzar eliminación del asteroide
+        l.y = -100        # Forzar eliminación del láser
+        puntuacion += 50
+        
+        # Dificultad progresiva: cada 500 puntos se acelera el juego
+        if puntuacion % 500 == 0 {
+          velocidad_asteroides += 15.0
+          frecuencia_asteroides *= 0.9
+        }
+      }
+    }
+  }
+
+  # Limpiar asteroides que se salieron por abajo o explotaron
+  asteroides_vivos = []
+  for a in asteroides {
+    if a.y < HEIGHT { asteroides_vivos.add(a) }
+  }
+  asteroides = asteroides_vivos
+}
+
+def draw() {
+  if juego_terminado {
+    text("MUNDO DESTRUIDO", x: WIDTH / 2, y: 180, size: 36, color: "#ff3333", align: "center")
+    text("Puntuación final: " + puntuacion, x: WIDTH / 2, y: 230, size: 20, color: "#fff", align: "center")
+    text("Presiona ENTER para volver a defender", x: WIDTH / 2, y: 280, size: 14, color: "#888", align: "center")
+    return
+  }
+
+  # Dibujar Láseres (rectángulos finos verdes fosforito)
+  for l in laseres {
+    fill_rect(l.x, l.y, l.w, l.h, color: "#00ff00")
+  }
+
+  # Dibujar Asteroides (bloques grises amenazantes)
+  for a in asteroides {
+    fill_rect(a.x, a.y, a.w, a.h, color: "#8a8a8a")
+    fill_rect(a.x + 4, a.y + 4, 6, 6, color: "#555") # Detalle de cráter
+  }
+
+  # Dibujar la Nave del jugador (Diseño geométrico retro)
+  fill_rect(nave_x, nave_y, nave_w, nave_h, color: "#00ccff")          # Cuerpo principal
+  fill_rect(nave_x + 10, nave_y - 6, 10, 6, color: "#ffffff")         # Cabina
+  fill_rect(nave_x - 4, nave_y + 10, 4, 8, color: "#ff3300")          # Ala izq / Propulsor
+  fill_rect(nave_x + nave_w, nave_y + 10, 4, 8, color: "#ff3300")     # Ala der / Propulsor
+
+  # Interfaz de usuario (HUD) fija en la parte superior
+  text("SCORE: " + puntuacion, x: 20, y: 15, size: 16, color: "#00ffcc")
+  text("LIVES: " + vidas, x: WIDTH - 120, y: 15, size: 16, color: "#ff3366")
+}
+
+def on_key_down(key) {
+  # Disparar con Espacio o Flecha Arriba
+  if not juego_terminado and (key == keys.SPACE or key == keys.UP) {
+    # El láser sale del centro de la nave hacia arriba
+    laseres.add({ x: nave_x + (nave_w / 2) - 2, y: nave_y - 6, w: 4, h: 12 })
+  }
+}

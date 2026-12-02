@@ -1,0 +1,29 @@
+#@py
+# TEST 6 — loops anidados + hoisting en varios niveles a la vez
+# Qué prueba: "etiqueta" se asigna dentro de un if/elif/else que está
+# DENTRO de un for que está DENTRO de otro for — varios niveles de
+# anidamiento a la vez, para forzar que el hoisting no se pierda al
+# combinarse (esto es lo que rompía sporkIdxCount/chartCount en el
+# emitter visual: contenedores hermanos anidados perdían sincronía).
+# "total" se declara ANTES del loop externo (caso ya conocido, sirve de
+# control/sanity-check para comparar contra "etiqueta").
+# Resultado esperado: 9 líneas (i=1..3, j=1..3), termina con
+# "Total acumulado: 18" y "Última etiqueta vista: otro" (última vuelta:
+# i=3,j=3 → j==3 cae en el else).
+
+total = 0
+for i in range(1, 4) {
+  for j in range(1, 4) {
+    if j == 1 {
+      etiqueta = "uno"
+    } elif j == 2 {
+      etiqueta = "dos"
+    } else {
+      etiqueta = "otro"
+    }
+    total = total + j
+    print("i=#{i} j=#{j} etiqueta = #{etiqueta}")
+  }
+}
+print("Total acumulado: #{total}")
+print("Última etiqueta vista: #{ etiqueta}")

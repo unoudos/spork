@@ -1,0 +1,9 @@
+# Lambda con un parámetro implícito (_)
+doble    = -> { _ * 2 }
+positivo = -> { _ > 0 }
+
+# Lambda con parámetros explícitos
+sumar = ->(a, b) { a + b }
+
+print(doble(5))       # → 10
+print(sumar(3, 4))    # → 7

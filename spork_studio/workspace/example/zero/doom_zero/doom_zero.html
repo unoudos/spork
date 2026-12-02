@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>DOOM Zero</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none}canvas{display:block}</style>
+</head>
+<body tabindex="-1" autofocus>
+<script src="assets/three.r170.js"></script>
+<script>
+(function() {
+  var _exp = ["Mesh","Group","Points","Line","LineSegments","Sprite","InstancedMesh","BoxGeometry","SphereGeometry","PlaneGeometry","CylinderGeometry","ConeGeometry","TorusGeometry","TorusKnotGeometry","RingGeometry","CircleGeometry","DodecahedronGeometry","IcosahedronGeometry","OctahedronGeometry","TetrahedronGeometry","BufferGeometry","EdgesGeometry","WireframeGeometry","MeshBasicMaterial","MeshStandardMaterial","MeshPhongMaterial","MeshLambertMaterial","MeshNormalMaterial","MeshDepthMaterial","MeshToonMaterial","LineBasicMaterial","PointsMaterial","SpriteMaterial","AmbientLight","DirectionalLight","PointLight","SpotLight","HemisphereLight","PerspectiveCamera","OrthographicCamera","Vector2","Vector3","Vector4","Quaternion","Euler","Matrix3","Matrix4","Color","Fog","FogExp2","TextureLoader","CubeTextureLoader","DataTexture","CanvasTexture","Raycaster","Clock","AnimationMixer","Scene","Object3D","BufferAttribute","Float32BufferAttribute","MathUtils","DoubleSide","BackSide","FrontSide","RepeatWrapping","NearestFilter","LinearFilter","AdditiveBlending"];
+  for (var i = 0; i < _exp.length; i++) if (THREE[_exp[i]] !== undefined) window[_exp[i]] = THREE[_exp[i]];
+  window.on = function(ev, fn) { window.addEventListener(ev, fn); };
+  window.random = function(a, b) { return a === undefined ? Math.random() : Math.random() * (b - a) + a; };
+  window.sin = Math.sin; window.cos = Math.cos; window.tan = Math.tan; window.sqrt = Math.sqrt; window.abs = Math.abs;
+  window.floor = Math.floor; window.ceil = Math.ceil; window.round = Math.round; window.pow = Math.pow; window.atan2 = Math.atan2;
+  window.min = Math.min; window.max = Math.max; window.PI = Math.PI;
+  window._spkAudioInit = window._spkAudioInit || function() { var AC = window.AudioContext || window.webkitAudioContext; return AC ? new AC() : null; };
+  window.__initThree = function() {
+    var app = document.getElementById('app') || document.body;
+    window.scene = new THREE.Scene(); window.clock = new THREE.Clock();
+    window.camera = new THREE.PerspectiveCamera(75, (app.clientWidth || innerWidth) / (app.clientHeight || innerHeight), 0.01, 1000);
+    window.renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(app.clientWidth || innerWidth, app.clientHeight || innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setClearColor(0x000000, 1);
+    renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;';
+    app.appendChild(renderer.domElement);
+    if (typeof window.setup === 'function') window.setup();
+    window.addEventListener('resize', function() {
+      var w = app.clientWidth || innerWidth, h = app.clientHeight || innerHeight;
+      camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+      if (typeof window.onResize === 'function') window.onResize();
+    });
+    (function animate() { requestAnimationFrame(animate); if (typeof window.draw === 'function') window.draw(clock.getDelta()); renderer.render(scene, camera); })();
+  };
+  setTimeout(function t() { if (innerWidth > 0 && innerHeight > 0) window.__initThree(); else setTimeout(t, 50); }, 0);
+})();
+function make_wall_tex(wr, wg, wb) {
+  let wc, wctx, wi, wbx, wby, wdr, wdg, wdb, wnr, wng, wnb, wj;
+  wc = document.createElement("canvas");
+  wc.width = 64;
+  wc.height = 64;
+  wctx = wc.getContext("2d");
+  wctx.fillStyle = ("rgb(" + wr + "," + wg + "," + wb + ")");
+  wctx.fillRect(0, 0, 64, 64);
+  wi = 0;
+  while (wi < 200) {
+    wbx = Math.trunc(Number(random(0, 63)));
+    wby = Math.trunc(Number(random(0, 63)));
+    wdr = Math.trunc(Number(random(-30, 30)));
+    wdg = Math.trunc(Number(random(-30, 30)));
+    wdb = Math.trunc(Number(random(-30, 30)));
+    wnr = Math.max(0, Math.min(255, wr + wdr));
+    wng = Math.max(0, Math.min(255, wg + wdg));
+    wnb = Math.max(0, Math.min(255, wb + wdb));
+    wctx.fillStyle = ("rgb(" + wnr + "," + wng + "," + wnb + ")");
+    wctx.fillRect(wbx, wby, Math.trunc(Number(random(2, 8))), Math.trunc(Number(random(2, 8))));
+    wi += 1;
+  }
+  wctx.strokeStyle = "rgba(0,0,0,0.3)";
+  wctx.lineWidth = 2;
+  wj = 0;
+  while (wj < 4) {
+    wctx.beginPath();
+    wctx.moveTo(0, wj * 16);
+    wctx.lineTo(64, wj * 16);
+    wctx.stroke();
+    wctx.beginPath();
+    wctx.moveTo(wj * 16, 0);
+    wctx.lineTo(wj * 16, 64);
+    wctx.stroke();
+    wj += 1;
+  }
+  return new CanvasTexture(wc);
+}
+
+function make_floor_tex() {
+  let fc, fctx, fi, fx, fy, fv;
+  fc = document.createElement("canvas");
+  fc.width = 64;
+  fc.height = 64;
+  fctx = fc.getContext("2d");
+  fctx.fillStyle = "#3a3a2a";
+  fctx.fillRect(0, 0, 64, 64);
+  fi = 0;
+  while (fi < 300) {
+    fx = Math.trunc(Number(random(0, 63)));
+    fy = Math.trunc(Number(random(0, 63)));
+    fv = Math.trunc(Number(random(40, 80)));
+    fctx.fillStyle = ("rgb(" + fv + "," + fv + "," + Math.trunc(Number(fv * 0.7)) + ")");
+    fctx.fillRect(fx, fy, 2, 2);
+    fi += 1;
+  }
+  return new CanvasTexture(fc);
+}
+
+function make_enemy_sprite() {
+  let ec, ectx, etex, egeo, emat;
+  ec = document.createElement("canvas");
+  ec.width = 64;
+  ec.height = 64;
+  ectx = ec.getContext("2d");
+  ectx.fillStyle = "#884400";
+  ectx.fillRect(20, 24, 24, 28);
+  ectx.fillStyle = "#cc7722";
+  ectx.beginPath();
+  ectx.arc(32, 18, 12, 0, 6.28);
+  ectx.fill();
+  ectx.fillStyle = "#ff0000";
+  ectx.fillRect(26, 14, 5, 5);
+  ectx.fillRect(34, 14, 5, 5);
+  ectx.fillStyle = "#553300";
+  ectx.fillRect(22, 4, 5, 10);
+  ectx.fillRect(38, 4, 5, 10);
+  ectx.fillStyle = "#884400";
+  ectx.fillRect(10, 28, 12, 8);
+  ectx.fillRect(42, 28, 12, 8);
+  ectx.fillStyle = "#553300";
+  ectx.fillRect(20, 50, 9, 10);
+  ectx.fillRect(34, 50, 9, 10);
+  etex = new CanvasTexture(ec);
+  egeo = new PlaneGeometry(CELL * 0.8, CELL * 0.9);
+  emat = new MeshBasicMaterial({ map: etex, transparent: true, alphaTest: 0.5, side: 2 });
+  return new Mesh(egeo, emat);
+}
+
+function make_flash() {
+  let flc, flctx, flgrd, fltex, flgeo, flmat, flm;
+  flc = document.createElement("canvas");
+  flc.width = 64;
+  flc.height = 64;
+  flctx = flc.getContext("2d");
+  flgrd = flctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+  flgrd.addColorStop(0, "rgba(255,255,200,1)");
+  flgrd.addColorStop(0.3, "rgba(255,180,0,0.8)");
+  flgrd.addColorStop(1, "rgba(255,80,0,0)");
+  flctx.fillStyle = flgrd;
+  flctx.fillRect(0, 0, 64, 64);
+  fltex = new CanvasTexture(flc);
+  flgeo = new PlaneGeometry(0.3, 0.3);
+  flmat = new MeshBasicMaterial({ map: fltex, transparent: true, depthTest: false, side: 2 });
+  flm = new Mesh(flgeo, flmat);
+  flm.position.set(0, 0.02, -0.55);
+  flm.visible = false;
+  return flm;
+}
+
+function make_gun() {
+  let gg, bar_geo, bar_mat, bar_m, bod_geo, bod_mat, bod_m, grp_geo, grp_mat, grp_m;
+  gg = new Group();
+  bar_geo = new BoxGeometry(0.08, 0.08, 0.5);
+  bar_mat = new MeshLambertMaterial({ color: 2236962 });
+  bar_m = new Mesh(bar_geo, bar_mat);
+  bar_m.position.set(0, 0, -0.25);
+  gg.add(bar_m);
+  bod_geo = new BoxGeometry(0.14, 0.12, 0.3);
+  bod_mat = new MeshLambertMaterial({ color: 3355443 });
+  bod_m = new Mesh(bod_geo, bod_mat);
+  bod_m.position.set(0, -0.04, 0.05);
+  gg.add(bod_m);
+  grp_geo = new BoxGeometry(0.1, 0.18, 0.12);
+  grp_mat = new MeshLambertMaterial({ color: 5583633 });
+  grp_m = new Mesh(grp_geo, grp_mat);
+  grp_m.position.set(0, -0.15, 0.1);
+  gg.add(grp_m);
+  gg.position.set(0.22, -0.22, -0.4);
+  return gg;
+}
+
+function update_hud() {
+  let hctx, hhp;
+  hctx = hud_canvas.getContext("2d");
+  hctx.clearRect(0, 0, 512, 128);
+  hctx.fillStyle = "rgba(0,0,0,0.75)";
+  hctx.fillRect(0, 0, 512, 128);
+  hctx.fillStyle = "#880000";
+  hctx.fillRect(16, 16, 200, 28);
+  hhp = Math.trunc(Number(200 * salud / 100));
+  hctx.fillStyle = "#ff2222";
+  hctx.fillRect(16, 16, hhp, 28);
+  hctx.strokeStyle = "#ff6666";
+  hctx.lineWidth = 2;
+  hctx.strokeRect(16, 16, 200, 28);
+  hctx.fillStyle = "#ffffff";
+  hctx.font = "bold 18px monospace";
+  hctx.fillText("HP: " + salud, 22, 36);
+  hctx.fillStyle = "#ffcc00";
+  hctx.font = "bold 22px monospace";
+  hctx.fillText("AMMO: " + ammo, 240, 36);
+  hctx.fillStyle = "#ff6622";
+  hctx.font = "bold 20px monospace";
+  hctx.fillText("KILLS: " + kills, 380, 36);
+  if (game_over) {
+    hctx.fillStyle = "#ff0000";
+    hctx.font = "bold 48px monospace";
+    hctx.textAlign = "center";
+    hctx.fillText("YOU DIED", 256, 90);
+    hctx.textAlign = "left";
+  }
+  hud_tex.needsUpdate = true;
+}
+
+function celda_libre(clx, clz) {
+  let clcx, clcz;
+  clcx = Math.trunc(Number(clx / CELL));
+  clcz = Math.trunc(Number(clz / CELL));
+  if (clcx < 0 || clcx >= MAP_W || clcz < 0 || clcz >= MAP_H) {
+    return false;
+  }
+  return mapa[(clcz * MAP_W + clcx)] === 0;
+}
+
+function disparar() {
+  let scos, ssin, sei, sedx, sedz, sdist, sang, sdiff;
+  if (ammo <= 0) {
+    return;
+  }
+  ammo -= 1;
+  shoot_t = 0.18;
+  flash_mesh.visible = true;
+  flash_t = 0.08;
+  snd_disparo();
+  scos = Math.cos(pangulo);
+  ssin = Math.sin(pangulo);
+  sei = 0;
+  while (sei < 5) {
+    if (enemigos[sei].vivo) {
+      sedx = enemigos[sei].x - px;
+      sedz = enemigos[sei].z - pz;
+      sdist = Math.sqrt(sedx * sedx + sedz * sedz);
+      if (sdist < 20.0) {
+        sang = Math.atan2(sedz, sedx);
+        sdiff = sang - pangulo;
+        if (sdiff > 3.14159) {
+          sdiff -= 6.28318;
+        }
+        if (sdiff < (-3.14159)) {
+          sdiff += 6.28318;
+        }
+        if (Math.abs(sdiff) < 0.22) {
+          enemigos[sei].hp = (enemigos[sei].hp - 1);
+          if (enemigos[sei].hp <= 0) {
+            enemigos[sei].vivo = false;
+            enemy_meshes[sei].visible = false;
+            kills += 1;
+            snd_muerte_enemigo();
+          }
+        }
+      }
+    }
+    sei += 1;
+  }
+  return update_hud();
+}
+
+function init_audio() {
+  audio_ctx = window._spkAudioInit();
+}
+
+function snd_disparo() {
+  let t, buf_sz, buf, dat, bi, src, filt, gain;
+  if (audio_ctx === null) {
+    return;
+  }
+  if (audio_ctx.state === "suspended") {
+    audio_ctx.resume();
+  }
+  t = audio_ctx.currentTime;
+  buf_sz = Math.trunc(Number(audio_ctx.sampleRate * 0.12));
+  buf = audio_ctx.createBuffer(1, buf_sz, audio_ctx.sampleRate);
+  dat = buf.getChannelData(0);
+  bi = 0;
+  while (bi < buf_sz) {
+    dat[bi] = (random() * 2.0 - 1.0);
+    bi += 1;
+  }
+  src = audio_ctx.createBufferSource();
+  src.buffer = buf;
+  filt = audio_ctx.createBiquadFilter();
+  filt.type = "lowpass";
+  filt.frequency.setValueAtTime(800, t);
+  filt.frequency.exponentialRampToValueAtTime(80, t + 0.12);
+  gain = audio_ctx.createGain();
+  gain.gain.setValueAtTime(1.2, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  src.connect(filt);
+  filt.connect(gain);
+  gain.connect(audio_ctx.destination);
+  return src.start(t);
+}
+
+function snd_hit() {
+  let t, osc, gain;
+  if (audio_ctx === null) {
+    return;
+  }
+  if (audio_ctx.state === "suspended") {
+    audio_ctx.resume();
+  }
+  t = audio_ctx.currentTime;
+  osc = audio_ctx.createOscillator();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(220, t);
+  osc.frequency.exponentialRampToValueAtTime(60, t + 0.15);
+  gain = audio_ctx.createGain();
+  gain.gain.setValueAtTime(0.4, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+  osc.connect(gain);
+  gain.connect(audio_ctx.destination);
+  osc.start(t);
+  return osc.stop(t + 0.15);
+}
+
+function snd_muerte_enemigo() {
+  let t, buf_sz, buf, dat, bi, src, filt, gain;
+  if (audio_ctx === null) {
+    return;
+  }
+  if (audio_ctx.state === "suspended") {
+    audio_ctx.resume();
+  }
+  t = audio_ctx.currentTime;
+  buf_sz = Math.trunc(Number(audio_ctx.sampleRate * 0.3));
+  buf = audio_ctx.createBuffer(1, buf_sz, audio_ctx.sampleRate);
+  dat = buf.getChannelData(0);
+  bi = 0;
+  while (bi < buf_sz) {
+    dat[bi] = (random() * 2.0 - 1.0);
+    bi += 1;
+  }
+  src = audio_ctx.createBufferSource();
+  src.buffer = buf;
+  filt = audio_ctx.createBiquadFilter();
+  filt.type = "bandpass";
+  filt.frequency.setValueAtTime(300, t);
+  filt.frequency.exponentialRampToValueAtTime(50, t + 0.3);
+  gain = audio_ctx.createGain();
+  gain.gain.setValueAtTime(1.5, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+  src.connect(filt);
+  filt.connect(gain);
+  gain.connect(audio_ctx.destination);
+  return src.start(t);
+}
+
+function snd_game_over() {
+  let t, freqs, fi, osc, gain;
+  if (audio_ctx === null) {
+    return;
+  }
+  if (audio_ctx.state === "suspended") {
+    audio_ctx.resume();
+  }
+  t = audio_ctx.currentTime;
+  freqs = [220, 185, 147, 110];
+  fi = 0;
+  while (fi < 4) {
+    osc = audio_ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(freqs[fi], t + fi * 0.18);
+    osc.frequency.exponentialRampToValueAtTime(freqs[fi] * 0.5, t + fi * 0.18 + 0.6);
+    gain = audio_ctx.createGain();
+    gain.gain.setValueAtTime(0.3, t + fi * 0.18);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + fi * 0.18 + 0.6);
+    osc.connect(gain);
+    gain.connect(audio_ctx.destination);
+    osc.start(t + fi * 0.18);
+    osc.stop(t + fi * 0.18 + 0.6);
+    fi += 1;
+  }
+}
+
+function snd_paso() {
+  let t, buf_sz, buf, dat, bi, src, filt, gain;
+  if (audio_ctx === null) {
+    return;
+  }
+  if (audio_ctx.state === "suspended") {
+    audio_ctx.resume();
+  }
+  t = audio_ctx.currentTime;
+  buf_sz = Math.trunc(Number(audio_ctx.sampleRate * 0.05));
+  buf = audio_ctx.createBuffer(1, buf_sz, audio_ctx.sampleRate);
+  dat = buf.getChannelData(0);
+  bi = 0;
+  while (bi < buf_sz) {
+    dat[bi] = (random() * 2.0 - 1.0);
+    bi += 1;
+  }
+  src = audio_ctx.createBufferSource();
+  src.buffer = buf;
+  filt = audio_ctx.createBiquadFilter();
+  filt.type = "lowpass";
+  filt.frequency.value = 120;
+  gain = audio_ctx.createGain();
+  gain.gain.setValueAtTime(0.35, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+  src.connect(filt);
+  filt.connect(gain);
+  gain.connect(audio_ctx.destination);
+  return src.start(t);
+}
+
+function setup() {
+  let sun, wall_tex1, wall_mat1, wall_tex2, wall_mat2, fl_tex, fl_mat, cl_mat, fl_geo, fl_mesh, cl_geo, cl_mesh, sw_geo, smy, smx, sw_mat, sw_m, sei2, sem, hud_geo, hud_mat;
+  init_audio();
+  renderer.shadowMap.enabled = true;
+  camera.position.set(px, CELL * 0.5, pz);
+  camera.lookAt(px + 1, CELL * 0.5, pz);
+  camera.fov = 75;
+  camera.updateProjectionMatrix();
+  scene.background = new Color(1114112);
+  scene.fog = new Fog(1114112, 20, 60);
+  amb_light = new AmbientLight(16729088, 0.4);
+  scene.add(amb_light);
+  sun = new DirectionalLight(16746547, 0.9);
+  sun.position.set(MAP_W * CELL * 0.5, CELL * 6, MAP_H * CELL * 0.5);
+  sun.castShadow = true;
+  scene.add(sun);
+  wall_tex1 = make_wall_tex(120, 50, 20);
+  wall_tex1.wrapS = 1000;
+  wall_tex1.wrapT = 1000;
+  wall_mat1 = new MeshLambertMaterial({ map: wall_tex1 });
+  wall_tex2 = make_wall_tex(60, 60, 80);
+  wall_mat2 = new MeshLambertMaterial({ map: wall_tex2 });
+  fl_tex = make_floor_tex();
+  fl_tex.wrapS = 1000;
+  fl_tex.wrapT = 1000;
+  fl_tex.repeat.set(MAP_W, MAP_H);
+  fl_mat = new MeshLambertMaterial({ map: fl_tex });
+  cl_mat = new MeshLambertMaterial({ color: 1708048 });
+  fl_geo = new PlaneGeometry(MAP_W * CELL, MAP_H * CELL);
+  fl_mesh = new Mesh(fl_geo, fl_mat);
+  fl_mesh.rotation.x = (-1.5708);
+  fl_mesh.position.set(MAP_W * CELL * 0.5, 0, MAP_H * CELL * 0.5);
+  fl_mesh.receiveShadow = true;
+  scene.add(fl_mesh);
+  cl_geo = new PlaneGeometry(MAP_W * CELL, MAP_H * CELL);
+  cl_mesh = new Mesh(cl_geo, cl_mat);
+  cl_mesh.rotation.x = 1.5708;
+  cl_mesh.position.set(MAP_W * CELL * 0.5, CELL, MAP_H * CELL * 0.5);
+  scene.add(cl_mesh);
+  sw_geo = new BoxGeometry(CELL, CELL, CELL);
+  smy = 0;
+  while (smy < MAP_H) {
+    smx = 0;
+    while (smx < MAP_W) {
+      if (mapa[(smy * MAP_W + smx)] === 1) {
+        sw_mat = wall_mat1;
+        if ((smx + smy) % 3 === 0) {
+          sw_mat = wall_mat2;
+        }
+        sw_m = new Mesh(sw_geo, sw_mat);
+        sw_m.position.set(smx * CELL + CELL * 0.5, CELL * 0.5, smy * CELL + CELL * 0.5);
+        sw_m.castShadow = true;
+        scene.add(sw_m);
+      }
+      smx += 1;
+    }
+    smy += 1;
+  }
+  sei2 = 0;
+  while (sei2 < 5) {
+    sem = make_enemy_sprite();
+    sem.position.set(enemigos[sei2].x, CELL * 0.45, enemigos[sei2].z);
+    scene.add(sem);
+    enemy_meshes.push(sem);
+    sei2 += 1;
+  }
+  gun_group = make_gun();
+  camera.add(gun_group);
+  scene.add(camera);
+  flash_mesh = make_flash();
+  gun_group.add(flash_mesh);
+  hud_canvas = document.createElement("canvas");
+  hud_canvas.width = 512;
+  hud_canvas.height = 128;
+  hud_tex = new CanvasTexture(hud_canvas);
+  hud_geo = new PlaneGeometry(1.8, 0.45);
+  hud_mat = new MeshBasicMaterial({ map: hud_tex, transparent: true, depthTest: false });
+  hud_mesh = new Mesh(hud_geo, hud_mat);
+  hud_mesh.position.set(0, -0.52, -1.0);
+  camera.add(hud_mesh);
+  update_hud();
+  on("keydown", on_kd);
+  on("keyup", on_ku);
+  on("mousemove", on_mm);
+  on("mousedown", on_md);
+  on("mouseup", on_mu);
+  document.addEventListener("pointerlockchange", on_plc);
+  return document.addEventListener("pointerlockerror", on_ple);
+}
+
+function on_kd(e) {
+  if (e.key === "ArrowLeft") {
+    key_left = true;
+  }
+  if (e.key === "ArrowRight") {
+    key_right = true;
+  }
+  if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+    key_up = true;
+  }
+  if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") {
+    key_down = true;
+  }
+  if (e.key === " " || e.key === "z" || e.key === "Z") {
+    key_shoot = true;
+  }
+}
+
+function on_ku(e) {
+  if (e.key === "ArrowLeft") {
+    key_left = false;
+  }
+  if (e.key === "ArrowRight") {
+    key_right = false;
+  }
+  if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+    key_up = false;
+  }
+  if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") {
+    key_down = false;
+  }
+  if (e.key === " " || e.key === "z" || e.key === "Z") {
+    key_shoot = false;
+  }
+}
+
+function on_mm(e) {
+  let fx;
+  if (document.pointerLockElement !== null) {
+    pangulo += e.movementX * SENS_RATON;
+    mouse_edge = 0.0;
+  } else {
+    pangulo += e.movementX * SENS_RATON;
+    fx = e.clientX / window.innerWidth;
+    mouse_edge = 0.0;
+    if (fx < 0.12) {
+      mouse_edge = -1.0;
+    }
+    if (fx > 0.88) {
+      mouse_edge = 1.0;
+    }
+  }
+}
+
+function on_md(e) {
+  let p;
+  if (e.button === 0) {
+    key_shoot = true;
+    if (document.pointerLockElement === null) {
+      p = renderer.domElement.requestPointerLock();
+      if (p !== undefined) {
+        p.then((_x) => {
+          mouse_edge = 0.0;
+        }, (er) => {
+          document.title = ("DOOM Zero — ratón NO capturado: " + er);
+        });
+      }
+    }
+  }
+}
+
+function on_mu(e) {
+  key_shoot = false;
+}
+
+function on_plc(e) {
+  if (document.pointerLockElement !== null) {
+    document.title = "DOOM Zero — ratón capturado (Esc para soltar)";
+  } else {
+    document.title = "DOOM Zero";
+  }
+}
+
+function on_ple(e) {
+  document.title = "DOOM Zero — el sistema no deja capturar el ratón (pointer lock)";
+}
+
+function draw(delta) {
+  let dcos, dsin, dnx, dnz, dnx2, dnz2, rkt, dbt, dei, dedx, dedz, ddist, dspd, enx, enz, dt2, dlx, dlz, dly;
+  if (game_over) {
+    return;
+  }
+  if (key_left) {
+    pangulo -= VEL_ROT * delta;
+  }
+  if (key_right) {
+    pangulo += VEL_ROT * delta;
+  }
+  pangulo += mouse_edge * VEL_ROT * delta;
+  dcos = Math.cos(pangulo);
+  dsin = Math.sin(pangulo);
+  paso_t -= delta;
+  if ((key_up || key_down) && paso_t <= 0.0) {
+    snd_paso();
+    paso_t = paso_interval;
+  }
+  if (key_up) {
+    dnx = px + dcos * VEL_MOV * delta;
+    dnz = pz + dsin * VEL_MOV * delta;
+    if (celda_libre(dnx, pz)) {
+      px = dnx;
+    }
+    if (celda_libre(px, dnz)) {
+      pz = dnz;
+    }
+  }
+  if (key_down) {
+    dnx2 = px - dcos * VEL_MOV * delta;
+    dnz2 = pz - dsin * VEL_MOV * delta;
+    if (celda_libre(dnx2, pz)) {
+      px = dnx2;
+    }
+    if (celda_libre(px, dnz2)) {
+      pz = dnz2;
+    }
+  }
+  shoot_cd -= delta;
+  if (key_shoot && shoot_cd <= 0.0) {
+    disparar();
+    shoot_cd = 0.28;
+  }
+  shoot_t -= delta;
+  if (shoot_t > 0.0) {
+    rkt = shoot_t / 0.18;
+    gun_group.position.z = ((-0.4) + rkt * 0.12);
+    gun_group.position.y = ((-0.22) - rkt * 0.06);
+    gun_group.rotation.x = (rkt * 0.25);
+  } else {
+    gun_group.position.set(0.22, -0.22, -0.4);
+    gun_group.rotation.x = 0.0;
+  }
+  if (key_up || key_down) {
+    dbt = clock.getElapsedTime() * 8.0;
+    gun_group.position.y = ((-0.22) + Math.sin(dbt) * 0.015);
+    gun_group.position.x = (0.22 + Math.cos(dbt * 0.5) * 0.008);
+  }
+  flash_t -= delta;
+  if (flash_t <= 0.0) {
+    flash_mesh.visible = false;
+  }
+  dei = 0;
+  while (dei < 5) {
+    if (enemigos[dei].vivo) {
+      enemy_meshes[dei].lookAt(camera.position);
+      dedx = px - enemigos[dei].x;
+      dedz = pz - enemigos[dei].z;
+      ddist = Math.sqrt(dedx * dedx + dedz * dedz);
+      if (ddist > 1.5 && ddist < 25.0) {
+        dspd = 2.5 * delta;
+        enx = enemigos[dei].x + dedx / ddist * dspd;
+        enz = enemigos[dei].z + dedz / ddist * dspd;
+        if (celda_libre(enx, enz)) {
+          enemigos[dei].x = enx;
+          enemigos[dei].z = enz;
+          enemy_meshes[dei].position.x = enx;
+          enemy_meshes[dei].position.z = enz;
+        }
+      }
+      enemigos[dei].atk_t = (enemigos[dei].atk_t + delta);
+      if (ddist < 1.8 && enemigos[dei].atk_t > 1.2) {
+        salud -= 10;
+        enemigos[dei].atk_t = 0.0;
+        snd_hit();
+        update_hud();
+        if (salud <= 0) {
+          salud = 0;
+          game_over = true;
+          snd_game_over();
+          update_hud();
+        }
+      }
+    }
+    dei += 1;
+  }
+  dt2 = clock.getElapsedTime();
+  amb_light.intensity = (0.4 + Math.sin(dt2 * 3.0) * 0.05);
+  dlx = px + dcos * 5;
+  dlz = pz + dsin * 5;
+  dly = CELL * 0.5;
+  camera.position.set(px, dly, pz);
+  return camera.lookAt(dlx, dly, dlz);
+}
+
+var MAP_W = 16;
+var MAP_H = 16;
+var CELL = 4.0;
+var mapa = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+var px = 2.5 * CELL;
+var pz = 2.5 * CELL;
+var pangulo = 0.0;
+var salud = 100;
+var ammo = 50;
+var kills = 0;
+var game_over = false;
+var VEL_MOV = 10.0;
+var VEL_ROT = 2.2;
+var key_left = false;
+var key_right = false;
+var key_up = false;
+var key_down = false;
+var key_shoot = false;
+var shoot_t = 0.0;
+var shoot_cd = 0.0;
+var enemigos = [{ x: (6.5 * CELL), z: (6.5 * CELL), vivo: true, hp: 3, atk_t: 0.0 }, { x: (9.5 * CELL), z: (9.5 * CELL), vivo: true, hp: 3, atk_t: 0.0 }, { x: (3.5 * CELL), z: (11.5 * CELL), vivo: true, hp: 3, atk_t: 0.0 }, { x: (12.5 * CELL), z: (3.5 * CELL), vivo: true, hp: 3, atk_t: 0.0 }, { x: (7.5 * CELL), z: (2.5 * CELL), vivo: true, hp: 3, atk_t: 0.0 }];
+var enemy_meshes = [];
+var gun_group = null;
+var flash_mesh = null;
+var flash_t = 0.0;
+var hud_canvas = null;
+var hud_tex = null;
+var hud_mesh = null;
+var amb_light = null;
+var audio_ctx = null;
+var paso_t = 0.0;
+var paso_interval = 0.35;
+var SENS_RATON = 0.0025;
+var mouse_edge = 0.0;
+
+window.setup = setup; window.draw = draw; 
+</script>
+</body>
+</html>

@@ -1,0 +1,805 @@
+title: Asteroids
+width: 800
+height: 600
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Asteroids</title>
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none}</style>
+</head>
+<body tabindex="-1" autofocus>
+<script>
+(function() {
+  function grabFocus() {
+    try { window.focus(); } catch(e) {}
+    try { document.body.focus(); } catch(e) {}
+    var c = document.querySelector('canvas');
+    if (c) { c.setAttribute('tabindex', '-1'); try { c.focus(); } catch(e) {} }
+  }
+  grabFocus();
+  [50, 150, 300, 600].forEach(function(ms) { setTimeout(grabFocus, ms); });
+  window.addEventListener('load', grabFocus);
+  document.addEventListener('mousedown', grabFocus);
+  document.addEventListener('click', grabFocus);
+  document.addEventListener('visibilitychange', function() { if (!document.hidden) grabFocus(); });
+})();
+</script>
+<script>
+(function() {
+  // Cap de DPR: máximo 1 en móvil, 2 en desktop — nunca más
+  var _dpr = Math.min(window.devicePixelRatio || 1, /Mobi|Android/i.test(navigator.userAgent) ? 1 : 2);
+  Object.defineProperty(window, 'devicePixelRatio', { get: function() { return _dpr; }, configurable: true });
+
+  // Parchear getContext para añadir alpha:false + desynchronized:true
+  var _orig = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function(type, opts) {
+    if (type === '2d') {
+      opts = Object.assign({ alpha: false, desynchronized: true }, opts || {});
+    }
+    return _orig.call(this, type, opts);
+  };
+})();
+</script>
+<script>
+(function(){
+/* SporkZero runtime [canvas2d] */
+(()=>{var{defineProperty:Q,getOwnPropertyNames:Y,getOwnPropertyDescriptor:$}=Object,I=Object.prototype.hasOwnProperty;function K(q){return this[q]}var j=(q)=>{var z=(T??=new WeakMap).get(q),D;if(z)return z;if(z=Q({},"__esModule",{value:!0}),q&&typeof q==="object"||typeof q==="function"){for(var E of Y(q))if(!I.call(z,E))Q(z,E,{get:K.bind(q,E),enumerable:!(D=$(q,E))||D.enumerable})}return T.set(q,z),z},T;var B=(q)=>q;function C(q,z){this[q]=B.bind(null,z)}var P=(q,z)=>{for(var D in z)Q(q,D,{get:z[D],enumerable:!0,configurable:!0,set:C.bind(z,D)})};var k={};P(k,{SporkZero:()=>R,SZSpritesheet:()=>L,SZSound:()=>O,SZAudio:()=>N,SZActor:()=>M});class R{canvas;ctx;_w;_h;_bg;_running=!1;_lastTime=0;_fpsInterval=null;_actors=new Set;_watchPairs=[];_hooks={draw:[],update:[],key_down:[],key_up:[],touch:[],touch_move:[],collide:[]};keyboard={};keys;clock;audio;mouse={x:0,y:0,left:!1,left_pressed:!1,left_released:!1,right:!1,right_pressed:!1,right_released:!1};constructor(q){if(this._w=q.w,this._h=q.h,this._bg=q.bg??"#000",this._fpsInterval=q.fps?1000/q.fps:null,this.canvas=document.createElement("canvas"),this.canvas.width=q.w,this.canvas.height=q.h,this.canvas.style.cssText="display:block;max-width:100%;max-height:100%;image-rendering:pixelated;",document.body.style.cssText="margin:0;background:#000;display:flex;align-items:center;justify-content:center;width:100vw;height:100vh;overflow:hidden;touch-action:none;",document.body.appendChild(this.canvas),q.title)document.title=q.title;this.ctx=this.canvas.getContext("2d"),this.ctx.imageSmoothingEnabled=!1,this.keys=w(),this.clock=new X,this.audio=new N,this._bindInput()}on(q,z){if(this._hooks[q])this._hooks[q].push(z)}Actor(q){let z=new M(q,this.ctx);return this._actors.add(z),z}Spritesheet(q){return new L(q)}load_images(q){let z={},D=Object.entries(q).map(([E,F])=>new Promise((G,J)=>{let H=new Image;H.onload=()=>{z[E]=H,G()},H.onerror=J,H.src=F}));return Promise.all(D).then(()=>z)}load_sounds(q){return this.audio.loadAll(q)}spawn(q,z={}){q.vx=z.vx??q.vx,q.vy=z.vy??q.vy,this._actors.add(q)}kill(q){this._actors.delete(q);for(let[z,D]of this._watchPairs)z.delete(q),D.delete(q)}watch_collide(q,z){this._watchPairs.push([q,z])}camera(q,z,D){this.ctx.save(),this.ctx.translate(q,z),D(),this.ctx.restore()}text(q,z={}){let D=this.ctx,E=z.x??(Array.isArray(z.pos)?z.pos[0]:z.pos?.x??0),F=z.y??(Array.isArray(z.pos)?z.pos[1]:z.pos?.y??0);D.save(),D.fillStyle=z.color??"#fff",D.font=`${z.size??16}px ${z.font??"sans-serif"}`,D.textAlign=z.align??"left",D.textBaseline=z.baseline??"top",D.fillText(String(q),E,F),D.restore()}fill_rect(q,z,D,E,F={}){let G=this.ctx;if(G.save(),F.alpha!==void 0)G.globalAlpha=F.alpha;if(G.fillStyle=F.color??"#fff",F.radius)G.beginPath(),G.roundRect(q,z,D,E,F.radius),G.fill();else G.fillRect(q,z,D,E);G.restore()}stroke_rect(q,z,D,E,F={}){let G=this.ctx;if(G.save(),F.alpha!==void 0)G.globalAlpha=F.alpha;if(G.strokeStyle=F.color??"#fff",G.lineWidth=F.width??1,F.radius)G.beginPath(),G.roundRect(q,z,D,E,F.radius),G.stroke();else G.strokeRect(q,z,D,E);G.restore()}fill_circle(q,z,D,E={}){let F=this.ctx;if(F.save(),E.alpha!==void 0)F.globalAlpha=E.alpha;F.fillStyle=E.color??"#fff",F.beginPath(),F.arc(q,z,Math.max(0,D),0,Math.PI*2),F.fill(),F.restore()}stroke_circle(q,z,D,E={}){let F=this.ctx;if(F.save(),E.alpha!==void 0)F.globalAlpha=E.alpha;F.strokeStyle=E.color??"#fff",F.lineWidth=E.width??1,F.beginPath(),F.arc(q,z,Math.max(0,D),0,Math.PI*2),F.stroke(),F.restore()}fill_ellipse(q,z,D,E,F={}){let G=this.ctx;if(G.save(),F.alpha!==void 0)G.globalAlpha=F.alpha;G.fillStyle=F.color??"#fff",G.beginPath(),G.ellipse(q,z,Math.max(0,D),Math.max(0,E),0,0,Math.PI*2),G.fill(),G.restore()}stroke_ellipse(q,z,D,E,F={}){let G=this.ctx;if(G.save(),F.alpha!==void 0)G.globalAlpha=F.alpha;G.strokeStyle=F.color??"#fff",G.lineWidth=F.width??1,G.beginPath(),G.ellipse(q,z,Math.max(0,D),Math.max(0,E),0,0,Math.PI*2),G.stroke(),G.restore()}draw_line(q,z,D,E,F={}){let G=this.ctx;if(G.save(),F.alpha!==void 0)G.globalAlpha=F.alpha;G.strokeStyle=F.color??"#fff",G.lineWidth=F.width??1,G.beginPath(),G.moveTo(q,z),G.lineTo(D,E),G.stroke(),G.restore()}fill_poly(q,z,D={}){if(q.length<2)return;let E=this.ctx;if(E.save(),D.alpha!==void 0)E.globalAlpha=D.alpha;E.fillStyle=D.color??"#fff",E.beginPath(),E.moveTo(q[0],z[0]);for(let F=1;F<q.length;F++)E.lineTo(q[F],z[F]);E.closePath(),E.fill(),E.restore()}stroke_poly(q,z,D={}){if(q.length<2)return;let E=this.ctx;if(E.save(),D.alpha!==void 0)E.globalAlpha=D.alpha;E.strokeStyle=D.color??"#fff",E.lineWidth=D.width??1,E.beginPath(),E.moveTo(q[0],z[0]);for(let F=1;F<q.length;F++)E.lineTo(q[F],z[F]);E.closePath(),E.stroke(),E.restore()}start(){this._running=!0,requestAnimationFrame((q)=>{this._lastTime=q,this._loop(q)})}stop(){this._running=!1}_loop(q){if(!this._running)return;if(this._fpsInterval!==null){let E=q-this._lastTime;if(E<this._fpsInterval){requestAnimationFrame((F)=>this._loop(F));return}this._lastTime=q-E%this._fpsInterval}let z=Math.min((q-this._lastTime)/1000,0.05);this._lastTime=q,this.mouse.left_pressed=!1,this.mouse.left_released=!1,this.mouse.right_pressed=!1,this.mouse.right_released=!1,this.clock._tick(z);for(let E of this._hooks.update)E(z);for(let[E,F]of this._watchPairs)for(let G of E)for(let J of F)if(_(G,J))for(let H of this._hooks.collide)H(G,J);let D=this.ctx;D.clearRect(0,0,this._w,this._h),D.fillStyle=Array.isArray(this._bg)?`rgb(${this._bg[0]},${this._bg[1]},${this._bg[2]})`:this._bg,D.fillRect(0,0,this._w,this._h);for(let E of this._hooks.draw)E();requestAnimationFrame((E)=>this._loop(E))}_bindInput(){window.addEventListener("keydown",(q)=>{this.keyboard[q.code]=!0;let z=W(q.code);if(z)this.keyboard[z]=!0;for(let D of this._hooks.key_down)D(q.code);q.preventDefault()}),window.addEventListener("keyup",(q)=>{this.keyboard[q.code]=!1;let z=W(q.code);if(z)this.keyboard[z]=!1;for(let D of this._hooks.key_up)D(q.code)}),this.canvas.addEventListener("touchstart",(q)=>{q.preventDefault();for(let z of this._hooks.touch)z(U(q,this.canvas))},{passive:!1}),this.canvas.addEventListener("touchmove",(q)=>{q.preventDefault();for(let z of this._hooks.touch_move)z(U(q,this.canvas))},{passive:!1}),this.canvas.addEventListener("mousemove",(q)=>{let z=V(q,this.canvas);this.mouse.x=z.x,this.mouse.y=z.y}),this.canvas.addEventListener("mousedown",(q)=>{let z=V(q,this.canvas);if(this.mouse.x=z.x,this.mouse.y=z.y,q.button===0)this.mouse.left=!0,this.mouse.left_pressed=!0;if(q.button===2)this.mouse.right=!0,this.mouse.right_pressed=!0;for(let D of this._hooks.touch)D(z)}),this.canvas.addEventListener("mouseup",(q)=>{if(q.button===0)this.mouse.left=!1,this.mouse.left_released=!0;if(q.button===2)this.mouse.right=!1,this.mouse.right_released=!0}),this.canvas.addEventListener("contextmenu",(q)=>q.preventDefault())}}class L{image;fw;fh;atlas;_cols;constructor(q){this.image=q.image,this.fw=q.fw??32,this.fh=q.fh??32,this.atlas=q.atlas,this._cols=Math.floor(this.image.width/this.fw)}frameRect(q){let z=q%this._cols,D=Math.floor(q/this._cols);return{sx:z*this.fw,sy:D*this.fh,sw:this.fw,sh:this.fh}}namedRect(q){let z=this.atlas?.[q];if(!z)return null;return{sx:z.x,sy:z.y,sw:z.w,sh:z.h}}}class M{x;y;w;h;vx;vy;color;image;alpha;angle;flip_x;flip_y;sheet;anims;anim;fps;frame=0;_animT=0;_ctx;constructor(q,z){this.x=q.x??0,this.y=q.y??0,this.w=q.w??32,this.h=q.h??32,this.vx=q.vx??0,this.vy=q.vy??0,this.color=q.color??"#fff",this.image=q.image,this.sheet=q.sheet,this.anims=q.anims??{},this.anim=q.anim??Object.keys(q.anims??{})[0]??"",this.fps=q.fps??10,this.alpha=q.alpha??1,this.angle=q.angle??0,this.flip_x=q.flip_x??!1,this.flip_y=q.flip_y??!1,this._ctx=z}play(q){if(this.anim===q)return;this.anim=q,this.frame=0,this._animT=0}update(q){let z=this.anims[this.anim];if(!z||z.length<=1)return;this._animT+=q;let D=1/this.fps;if(this._animT>=D)this._animT-=D,this.frame=(this.frame+1)%z.length}draw(){let q=this._ctx;q.save(),q.globalAlpha=this.alpha;let z=this.x+this.w/2,D=this.y+this.h/2;if(q.translate(z,D),this.angle!==0)q.rotate(this.angle);if(this.flip_x||this.flip_y)q.scale(this.flip_x?-1:1,this.flip_y?-1:1);if(q.translate(-z,-D),this.sheet){let E=this.anims[this.anim],F=E?E[this.frame%E.length]:0,G=this.sheet.frameRect(F);q.drawImage(this.sheet.image,G.sx,G.sy,G.sw,G.sh,this.x,this.y,this.w,this.h)}else if(this.image)q.drawImage(this.image,this.x,this.y,this.w,this.h);else q.fillStyle=this.color,q.fillRect(this.x,this.y,this.w,this.h);q.restore()}move_to(q,z){this.x=q,this.y=z}move_toward(q,z,D){let E=q-this.x,F=z-this.y,G=Math.sqrt(E*E+F*F);if(G<=D){this.x=q,this.y=z;return}this.x+=E/G*D,this.y+=F/G*D}get rect(){return{x:this.x,y:this.y,w:this.w,h:this.h}}}class N{_ctx;_getCtx(){if(!this._ctx)this._ctx=new AudioContext;return this._ctx}async loadAll(q){let z={};return await Promise.all(Object.entries(q).map(async([D,E])=>{let F=new O(this);await F._load(E),z[D]=F})),z}async _decode(q){return this._getCtx().decodeAudioData(q)}_play(q,z){let D=this._getCtx();if(D.state==="suspended")D.resume();let E=D.createBufferSource();if(E.buffer=q,E.loop=z.loop??!1,z.volume!==void 0){let F=D.createGain();F.gain.value=z.volume,E.connect(F),F.connect(D.destination)}else E.connect(D.destination);return E.start(),E}}class O{_audio;_buffer;_src;constructor(q){this._audio=q}async _load(q){let D=await(await fetch(q)).arrayBuffer();this._buffer=await this._audio._decode(D)}play(q={}){if(!this._buffer)return;this._src=this._audio._play(this._buffer,q)}stop(){try{this._src?.stop()}catch{}}}class X{_scheduled=[];schedule(q,z){this._scheduled.push({fn:q,remaining:z})}schedule_interval(q,z){this._scheduled.push({fn:q,remaining:z,repeat:z})}unschedule(q){this._scheduled=this._scheduled.filter((z)=>z.fn!==q)}_tick(q){for(let z=this._scheduled.length-1;z>=0;z--){let D=this._scheduled[z];if(D.remaining-=q,D.remaining<=0)if(D.fn(),D.repeat!==void 0)D.remaining=D.repeat;else this._scheduled.splice(z,1)}}}function _(q,z){return q.x<z.x+z.w&&q.x+q.w>z.x&&q.y<z.y+z.h&&q.y+q.h>z.y}function U(q,z){let D=z.getBoundingClientRect();return{x:(q.touches[0].clientX-D.left)*(z.width/D.width),y:(q.touches[0].clientY-D.top)*(z.height/D.height)}}function V(q,z){let D=z.getBoundingClientRect();return{x:(q.clientX-D.left)*(z.width/D.width),y:(q.clientY-D.top)*(z.height/D.height)}}function W(q){return{ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down",Space:"space",Enter:"enter",ShiftLeft:"shift",ShiftRight:"shift",ControlLeft:"ctrl",ControlRight:"ctrl"}[q]??null}function w(){let q={LEFT:"ArrowLeft",RIGHT:"ArrowRight",UP:"ArrowUp",DOWN:"ArrowDown",SPACE:"Space",ENTER:"Enter",SHIFT:"ShiftLeft",CTRL:"ControlLeft"};return"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach((z)=>q[z]=`Key${z}`),q}window.SporkZero=R;window.SZActor=M;window.SZSpritesheet=L;window.SZAudio=N;window.SZSound=O;})();
+})();
+</script>
+<script>
+(function(){
+/* SporkZeroWebGL runtime */
+function g(D,E=1){let F=D.replace("#","");if(F.length===3)F=F.split("").map((J)=>J+J).join("");let H=parseInt(F,16);return[(H>>16&255)/255,(H>>8&255)/255,(H&255)/255,E]}function W(D,E=1){if(!D||D==="transparent")return[0,0,0,0];if(D.startsWith("#"))return g(D,E);let F=D.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);if(F)return[+F[1]/255,+F[2]/255,+F[3]/255,F[4]!==void 0?+F[4]:E];return[1,1,1,E]}function l(D,E){return D.x<E.x+E.w&&D.x+D.w>E.x&&D.y<E.y+E.h&&D.y+D.h>E.y}function T(D,E){let F=E.getBoundingClientRect();return{x:(D.touches[0].clientX-F.left)*(E.width/F.width),y:(D.touches[0].clientY-F.top)*(E.height/F.height)}}function k(D,E){let F=E.getBoundingClientRect();return{x:(D.clientX-F.left)*(E.width/F.width),y:(D.clientY-F.top)*(E.height/F.height)}}function S(D){return{ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down",Space:"space",Enter:"enter",ShiftLeft:"shift",ShiftRight:"shift",ControlLeft:"ctrl",ControlRight:"ctrl"}[D]??null}function o(){let D={LEFT:"ArrowLeft",RIGHT:"ArrowRight",UP:"ArrowUp",DOWN:"ArrowDown",SPACE:"Space",ENTER:"Enter",SHIFT:"ShiftLeft",CTRL:"ControlLeft"};return"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach((E)=>D[E]=`Key${E}`),D}class _{_gl;_cache=new Map;constructor(D){this._gl=D}get(D,E,F){let H=`${D}|${E}|${F}`;if(this._cache.has(H))return this._cache.get(H);let J=new OffscreenCanvas(512,64),N=J.getContext("2d");N.font=E;let V=N.measureText(D),O=Math.ceil(V.width)+4,U=Math.ceil(V.actualBoundingBoxAscent+V.actualBoundingBoxDescent)+4;J.width=O,J.height=U;let X=J.getContext("2d");X.font=E,X.fillStyle=F,X.textBaseline="top",X.fillText(D,2,2);let Q=this._gl,z=Q.createTexture();Q.bindTexture(Q.TEXTURE_2D,z),Q.texImage2D(Q.TEXTURE_2D,0,Q.RGBA,Q.RGBA,Q.UNSIGNED_BYTE,J),Q.texParameteri(Q.TEXTURE_2D,Q.TEXTURE_MIN_FILTER,Q.LINEAR),Q.texParameteri(Q.TEXTURE_2D,Q.TEXTURE_MAG_FILTER,Q.LINEAR),Q.texParameteri(Q.TEXTURE_2D,Q.TEXTURE_WRAP_S,Q.CLAMP_TO_EDGE),Q.texParameteri(Q.TEXTURE_2D,Q.TEXTURE_WRAP_T,Q.CLAMP_TO_EDGE);let K={tex:z,w:O,h:U};return this._cache.set(H,K),K}}class w{gl;_prog;_vao;_vbo;_ibo;_verts;_vtxCount=0;_quadCount=0;_texSlots=Array(16).fill(null);_texMap=new Map;_texCount=0;_uRes;_uTexIdx;textCache;_curTexSlot=0;constructor(D){this.gl=D,this._verts=new Float32Array(147456),this._prog=t(D,`#version 300 es
+precision mediump float;
+layout(location=0) in vec2 a_pos;
+layout(location=1) in vec2 a_uv;
+layout(location=2) in vec4 a_color;
+layout(location=3) in float a_mode;  // 0=color, 1=texture, 2=circle_sdf, 3=text
+uniform vec2 u_res;
+out vec2 v_uv;
+out vec4 v_color;
+out float v_mode;
+void main(){
+  vec2 clip = a_pos / u_res * 2.0 - 1.0;
+  gl_Position = vec4(clip.x, -clip.y, 0, 1);
+  v_uv = a_uv;
+  v_color = a_color;
+  v_mode = a_mode;
+}`,`#version 300 es
+precision mediump float;
+in vec2 v_uv;
+in vec4 v_color;
+in float v_mode;
+uniform sampler2D u_tex[16];
+uniform int u_tex_idx;
+out vec4 outColor;
+
+// SDF círculo en quad [0,1]x[0,1]
+float circle_sdf(vec2 uv){
+  vec2 d = uv - 0.5;
+  return length(d) - 0.5;
+}
+
+// Sampler array manual (GLSL ES 3.0 no permite indexing dinámico con variable)
+vec4 sampleTex(int idx, vec2 uv){
+  if(idx==0)  return texture(u_tex[0],  uv);
+  if(idx==1)  return texture(u_tex[1],  uv);
+  if(idx==2)  return texture(u_tex[2],  uv);
+  if(idx==3)  return texture(u_tex[3],  uv);
+  if(idx==4)  return texture(u_tex[4],  uv);
+  if(idx==5)  return texture(u_tex[5],  uv);
+  if(idx==6)  return texture(u_tex[6],  uv);
+  if(idx==7)  return texture(u_tex[7],  uv);
+  if(idx==8)  return texture(u_tex[8],  uv);
+  if(idx==9)  return texture(u_tex[9],  uv);
+  if(idx==10) return texture(u_tex[10], uv);
+  if(idx==11) return texture(u_tex[11], uv);
+  if(idx==12) return texture(u_tex[12], uv);
+  if(idx==13) return texture(u_tex[13], uv);
+  if(idx==14) return texture(u_tex[14], uv);
+  return texture(u_tex[15], uv);
+}
+
+void main(){
+  int mode = int(v_mode + 0.5);
+  if(mode == 0){
+    // Color sólido
+    outColor = v_color;
+  } else if(mode == 1 || mode == 3){
+    // Textura (imagen o texto)
+    vec4 t = sampleTex(u_tex_idx, v_uv);
+    outColor = t * v_color;
+  } else if(mode == 2){
+    // Círculo SDF anti-aliased
+    float d = circle_sdf(v_uv);
+    float a = 1.0 - smoothstep(-0.01, 0.01, d);
+    outColor = v_color * a;
+  } else if(mode == 4){
+    // Stroke círculo SDF
+    float d = abs(circle_sdf(v_uv)) - v_uv.x * 0.02; // grosor relativo
+    float a = 1.0 - smoothstep(-0.01, 0.01, d);
+    outColor = v_color * a;
+  }
+}`),D.useProgram(this._prog),this._vao=D.createVertexArray(),D.bindVertexArray(this._vao),this._vbo=D.createBuffer(),D.bindBuffer(D.ARRAY_BUFFER,this._vbo),D.bufferData(D.ARRAY_BUFFER,this._verts.byteLength,D.DYNAMIC_DRAW);let E=36;D.enableVertexAttribArray(0),D.vertexAttribPointer(0,2,D.FLOAT,!1,E,0),D.enableVertexAttribArray(1),D.vertexAttribPointer(1,2,D.FLOAT,!1,E,8),D.enableVertexAttribArray(2),D.vertexAttribPointer(2,4,D.FLOAT,!1,E,16),D.enableVertexAttribArray(3),D.vertexAttribPointer(3,1,D.FLOAT,!1,E,32),this._ibo=D.createBuffer();let F=new Uint16Array(24576);for(let H=0,J=0;H<24576;H+=6,J+=4)F[H]=J,F[H+1]=J+1,F[H+2]=J+2,F[H+3]=J,F[H+4]=J+2,F[H+5]=J+3;D.bindBuffer(D.ELEMENT_ARRAY_BUFFER,this._ibo),D.bufferData(D.ELEMENT_ARRAY_BUFFER,F,D.STATIC_DRAW),this._uRes=D.getUniformLocation(this._prog,"u_res"),this._uTexIdx=D.getUniformLocation(this._prog,"u_tex_idx");for(let H=0;H<16;H++){let J=D.getUniformLocation(this._prog,`u_tex[${H}]`);if(J)D.uniform1i(J,H)}D.enable(D.BLEND),D.blendFunc(D.SRC_ALPHA,D.ONE_MINUS_SRC_ALPHA),D.disable(D.DEPTH_TEST),this.textCache=new _(D)}setResolution(D,E){this.gl.uniform2f(this._uRes,D,E)}_slotFor(D){if(this._texMap.has(D))return this._texMap.get(D);if(this._texCount>=16)this.flush();let E=this._texCount++;this._texSlots[E]=D,this._texMap.set(D,E);let F=this.gl;return F.activeTexture(F.TEXTURE0+E),F.bindTexture(F.TEXTURE_2D,D),E}pushQuad(D,E,F,H,J,N,V,O=0,U=0){if(this._quadCount>=4096)this.flush();let[X,Q,z,K]=N,[Y,C,M,I]=J,P;if(U!==0){let j=D+F/2,A=E+H/2,B=Math.cos(U),q=Math.sin(U),R=(e,p)=>{let G=e-j,L=p-A;return[j+G*B-L*q,A+G*q+L*B]},[Z,d]=R(D,E),[i,c]=R(D+F,E),[y,a]=R(D+F,E+H),[r,x]=R(D,E+H);P=[[Z,d,Y,C],[i,c,M,C],[y,a,M,I],[r,x,Y,I]]}else P=[[D,E,Y,C],[D+F,E,M,C],[D+F,E+H,M,I],[D,E+H,Y,I]];let $=this._vtxCount*9;for(let[j,A,B,q]of P)this._verts[$++]=j,this._verts[$++]=A,this._verts[$++]=B,this._verts[$++]=q,this._verts[$++]=X,this._verts[$++]=Q,this._verts[$++]=z,this._verts[$++]=K,this._verts[$++]=V+O*16;if(V>=1&&O!==this._curTexSlot&&this._quadCount>0)this.flush();this._curTexSlot=O,$=this._vtxCount*9;for(let[j,A,B,q]of P)this._verts[$++]=j,this._verts[$++]=A,this._verts[$++]=B,this._verts[$++]=q,this._verts[$++]=X,this._verts[$++]=Q,this._verts[$++]=z,this._verts[$++]=K,this._verts[$++]=V;this._vtxCount+=4,this._quadCount++}flush(){if(this._quadCount===0)return;let D=this.gl;D.useProgram(this._prog),D.bindVertexArray(this._vao),D.bindBuffer(D.ARRAY_BUFFER,this._vbo),D.bufferSubData(D.ARRAY_BUFFER,0,this._verts,0,this._vtxCount*9),D.uniform1i(this._uTexIdx,this._curTexSlot);for(let E=0;E<this._texCount;E++)if(this._texSlots[E])D.activeTexture(D.TEXTURE0+E),D.bindTexture(D.TEXTURE_2D,this._texSlots[E]);D.drawElements(D.TRIANGLES,this._quadCount*6,D.UNSIGNED_SHORT,0),this._quadCount=0,this._vtxCount=0}uploadTexture(D){let E=this.gl,F=E.createTexture();return E.bindTexture(E.TEXTURE_2D,F),E.texImage2D(E.TEXTURE_2D,0,E.RGBA,E.RGBA,E.UNSIGNED_BYTE,D),E.texParameteri(E.TEXTURE_2D,E.TEXTURE_MIN_FILTER,E.NEAREST),E.texParameteri(E.TEXTURE_2D,E.TEXTURE_MAG_FILTER,E.NEAREST),E.texParameteri(E.TEXTURE_2D,E.TEXTURE_WRAP_S,E.CLAMP_TO_EDGE),E.texParameteri(E.TEXTURE_2D,E.TEXTURE_WRAP_T,E.CLAMP_TO_EDGE),F}}function t(D,E,F){let H=D.createShader(D.VERTEX_SHADER);if(D.shaderSource(H,E),D.compileShader(H),!D.getShaderParameter(H,D.COMPILE_STATUS))throw Error("VS: "+D.getShaderInfoLog(H));let J=D.createShader(D.FRAGMENT_SHADER);if(D.shaderSource(J,F),D.compileShader(J),!D.getShaderParameter(J,D.COMPILE_STATUS))throw Error("FS: "+D.getShaderInfoLog(J));let N=D.createProgram();if(D.attachShader(N,H),D.attachShader(N,J),D.linkProgram(N),!D.getProgramParameter(N,D.LINK_STATUS))throw Error("Link: "+D.getProgramInfoLog(N));return D.deleteShader(H),D.deleteShader(J),N}class h{_b;_map=new WeakMap;constructor(D){this._b=D}tex(D){if(!this._map.has(D))this._map.set(D,this._b.uploadTexture(D));return this._map.get(D)}}class v{canvas;_gl;_batcher;_imgStore;_w;_h;_bg;_bgColor=[0,0,0,1];_running=!1;_lastTime=0;_fpsInterval=null;_watchPairs=[];_hooks={draw:[],update:[],key_down:[],key_up:[],touch:[],touch_move:[],collide:[]};keyboard={};keys;clock;audio;mouse={x:0,y:0,left:!1,left_pressed:!1,left_released:!1,right:!1,right_pressed:!1,right_released:!1};wasm={};constructor(D){if(this._w=D.w,this._h=D.h,this._bg=D.bg??"#000",this._fpsInterval=D.fps?1000/D.fps:null,D.title)document.title=D.title;document.body.style.cssText="margin:0;background:#000;display:flex;align-items:center;justify-content:center;width:100vw;height:100vh;overflow:hidden;touch-action:none;",this.canvas=document.createElement("canvas"),this.canvas.width=D.w,this.canvas.height=D.h,this.canvas.style.cssText="display:block;max-width:100%;max-height:100%;",document.body.appendChild(this.canvas);let E=this.canvas.getContext("webgl2",{alpha:!1,desynchronized:!0,antialias:!1});if(!E)throw Error('WebGL2 no disponible — usa # @mode "canvas" para Canvas2D');this._gl=E,this._batcher=new w(this._gl),this._imgStore=new h(this._batcher),this._batcher.setResolution(D.w,D.h);let F=Array.isArray(this._bg)?`rgb(${this._bg[0]},${this._bg[1]},${this._bg[2]})`:this._bg;this._bgColor=W(F),this.keys=o(),this.clock=new m,this.audio=new n,this._bindInput()}on(D,E){if(this._hooks[D])this._hooks[D].push(E)}Actor(D){return new u(D,this._batcher,this._imgStore)}Spritesheet(D){return new b(D,this._batcher,this._imgStore)}load_images(D){let E={};return Promise.all(Object.entries(D).map(([F,H])=>new Promise((J,N)=>{let V=new Image;V.onload=()=>{E[F]=V,J()},V.onerror=N,V.src=H}))).then(()=>E)}load_sounds(D){return this.audio.loadAll(D)}async wasm_load(D,E,F={}){let H={env:{memory:new WebAssembly.Memory({initial:16,maximum:256}),abort:(U,X,Q,z)=>{throw Error("WASM abort")},sin:Math.sin,cos:Math.cos,sqrt:Math.sqrt,abs:Math.abs,floor:Math.floor,ceil:Math.ceil,pow:Math.pow,atan2:Math.atan2,random:Math.random,trace:(U,X)=>{let Q=this.wasm[D]?.u8;if(Q)console.log("[wasm]",new TextDecoder().decode(Q.slice(U,U+X)))}},...F},N=(await WebAssembly.instantiateStreaming(fetch(E),H).catch(()=>WebAssembly.instantiate(fetch(E).then((U)=>U.arrayBuffer()),H))).instance,V=N.exports,O=V.memory?.buffer??H.env.memory.buffer;this.wasm[D]={instance:N,exports:V,mem:new DataView(O),u8:new Uint8Array(O),i32:new Int32Array(O),f32:new Float32Array(O),f64:new Float64Array(O)}}wasm_call(D,E,...F){let H=this.wasm[D];if(!H)throw Error(`WASM módulo '${D}' no cargado`);let J=H.exports[E];if(typeof J!=="function")throw Error(`WASM: '${E}' no es función`);return J(...F)}spawn(D,E={}){D.vx=E.vx??D.vx,D.vy=E.vy??D.vy}kill(D){for(let[E,F]of this._watchPairs)E.delete(D),F.delete(D)}watch_collide(D,E){this._watchPairs.push([D,E])}text(D,E={}){let F=E.x??(Array.isArray(E.pos)?E.pos[0]:E.pos?.x??0),H=E.y??(Array.isArray(E.pos)?E.pos[1]:E.pos?.y??0),J=E.size??16,N=E.color??"#fff",V=`${J}px ${E.font??"sans-serif"}`,O=E.alpha??1,U=this._batcher.textCache.get(D,V,N),[X,Q,z]=W(N),K=F;if(E.align==="center")K=F-U.w/2;if(E.align==="right")K=F-U.w;let Y=H;if(E.baseline==="middle")Y=H-U.h/2;if(E.baseline==="bottom")Y=H-U.h;let C=this._batcher._slotFor(U.tex);this._batcher.pushQuad(K,Y,U.w,U.h,[0,0,1,1],[X,Q,z,O],3,C)}fill_rect(D,E,F,H,J={}){let[N,V,O]=W(J.color??"#fff"),U=J.alpha??1;this._batcher.pushQuad(D,E,F,H,[0,0,1,1],[N,V,O,U],0)}stroke_rect(D,E,F,H,J={}){let[N,V,O]=W(J.color??"#fff"),U=J.alpha??1,X=J.width??1;this._batcher.pushQuad(D,E,F,X,[0,0,1,1],[N,V,O,U],0),this._batcher.pushQuad(D,E+H-X,F,X,[0,0,1,1],[N,V,O,U],0),this._batcher.pushQuad(D,E,X,H,[0,0,1,1],[N,V,O,U],0),this._batcher.pushQuad(D+F-X,E,X,H,[0,0,1,1],[N,V,O,U],0)}fill_circle(D,E,F,H={}){let[J,N,V]=W(H.color??"#fff"),O=H.alpha??1;this._batcher.pushQuad(D-F,E-F,F*2,F*2,[0,0,1,1],[J,N,V,O],2)}stroke_circle(D,E,F,H={}){let[J,N,V]=W(H.color??"#fff"),O=H.alpha??1;this._batcher.pushQuad(D-F,E-F,F*2,F*2,[0,0,1,1],[J,N,V,O],4)}fill_ellipse(D,E,F,H,J={}){let[N,V,O]=W(J.color??"#fff"),U=J.alpha??1;this._batcher.pushQuad(D-F,E-H,F*2,H*2,[0,0,1,1],[N,V,O,U],2)}stroke_ellipse(D,E,F,H,J={}){let[N,V,O]=W(J.color??"#fff"),U=J.alpha??1;this._batcher.pushQuad(D-F,E-H,F*2,H*2,[0,0,1,1],[N,V,O,U],4)}draw_line(D,E,F,H,J={}){let[N,V,O]=W(J.color??"#fff"),U=J.alpha??1,X=J.width??1,Q=F-D,z=H-E,K=Math.sqrt(Q*Q+z*z)||1,Y=-z/K*X/2,C=Q/K*X/2,M=Math.atan2(z,Q),I=(D+F)/2,P=(E+H)/2;this._batcher.pushQuad(I-K/2,P-X/2,K,X,[0,0,1,1],[N,V,O,U],0,0,M)}fill_poly(D,E,F={}){if(D.length<3)return;let[H,J,N]=W(F.color??"#fff"),V=F.alpha??1,O=D[0],U=E[0],X=D[0],Q=E[0];for(let Y=1;Y<D.length;Y++)O=Math.min(O,D[Y]),U=Math.min(U,E[Y]),X=Math.max(X,D[Y]),Q=Math.max(Q,E[Y]);let z=0,K=0;for(let Y=0;Y<D.length;Y++)z+=D[Y],K+=E[Y];z/=D.length,K/=E.length;for(let Y=0;Y<D.length;Y++){let C=(Y+1)%D.length,M=z,I=K,P=D[Y],$=E[Y],j=D[C],A=E[C],B=Math.min(M,P,j),q=Math.min(I,$,A),R=Math.max(M,P,j)-B,Z=Math.max(I,$,A)-q;if(R>0&&Z>0)this._batcher.pushQuad(B,q,R,Z,[0,0,1,1],[H,J,N,V],0)}}stroke_poly(D,E,F={}){for(let H=0;H<D.length;H++){let J=(H+1)%D.length;this.draw_line(D[H],E[H],D[J],E[J],F)}}camera(D,E,F){this._pushCamera(D,E),F(),this._popCamera()}_camStack=[];_camOff=[0,0];_pushCamera(D,E){this._camStack.push([this._camOff[0],this._camOff[1]]),this._camOff=[this._camOff[0]+D,this._camOff[1]+E],this._batcher.flush(),this._batcher.gl.uniform2f(this._batcher._uRes,this._w-D*2,this._h-E*2)}_popCamera(){this._batcher.flush();let[D,E]=this._camStack.pop()??[0,0];this._camOff=[D,E],this._batcher.gl.uniform2f(this._batcher._uRes,this._w,this._h)}start(){this._running=!0,requestAnimationFrame((D)=>{this._lastTime=D,this._loop(D)})}stop(){this._running=!1}_loop(D){if(!this._running)return;if(this._fpsInterval!==null){let O=D-this._lastTime;if(O<this._fpsInterval){requestAnimationFrame((U)=>this._loop(U));return}this._lastTime=D-O%this._fpsInterval}let E=Math.min((D-this._lastTime)/1000,0.05);this._lastTime=D,this.mouse.left_pressed=!1,this.mouse.left_released=!1,this.mouse.right_pressed=!1,this.mouse.right_released=!1,this.clock._tick(E);for(let O of this._hooks.update)O(E);for(let[O,U]of this._watchPairs)for(let X of O)for(let Q of U)if(l(X,Q))for(let z of this._hooks.collide)z(X,Q);let F=this._gl,[H,J,N,V]=this._bgColor;F.clearColor(H,J,N,V),F.clear(F.COLOR_BUFFER_BIT);for(let O of this._hooks.draw)O();this._batcher.flush(),requestAnimationFrame((O)=>this._loop(O))}_bindInput(){window.addEventListener("keydown",(D)=>{this.keyboard[D.code]=!0;let E=S(D.code);if(E)this.keyboard[E]=!0;for(let F of this._hooks.key_down)F(D.code);D.preventDefault()}),window.addEventListener("keyup",(D)=>{this.keyboard[D.code]=!1;let E=S(D.code);if(E)this.keyboard[E]=!1;for(let F of this._hooks.key_up)F(D.code)}),this.canvas.addEventListener("touchstart",(D)=>{D.preventDefault();let E=T(D,this.canvas);for(let F of this._hooks.touch)F(E)},{passive:!1}),this.canvas.addEventListener("touchmove",(D)=>{D.preventDefault();let E=T(D,this.canvas);for(let F of this._hooks.touch_move)F(E)},{passive:!1}),this.canvas.addEventListener("mousemove",(D)=>{let E=k(D,this.canvas);this.mouse.x=E.x,this.mouse.y=E.y}),this.canvas.addEventListener("mousedown",(D)=>{let E=k(D,this.canvas);if(this.mouse.x=E.x,this.mouse.y=E.y,D.button===0)this.mouse.left=!0,this.mouse.left_pressed=!0;if(D.button===2)this.mouse.right=!0,this.mouse.right_pressed=!0;for(let F of this._hooks.touch)F(E)}),this.canvas.addEventListener("mouseup",(D)=>{if(D.button===0)this.mouse.left=!1,this.mouse.left_released=!0;if(D.button===2)this.mouse.right=!1,this.mouse.right_released=!0}),this.canvas.addEventListener("contextmenu",(D)=>D.preventDefault())}}class u{x;y;w;h;vx;vy;color;image;sheet;anims;anim;fps;frame=0;alpha;angle;flip_x;flip_y;_animT=0;_b;_is;constructor(D,E,F){this.x=D.x??0,this.y=D.y??0,this.w=D.w??32,this.h=D.h??32,this.vx=D.vx??0,this.vy=D.vy??0,this.color=D.color??"#fff",this.image=D.image,this.sheet=D.sheet,this.anims=D.anims??{},this.anim=D.anim??Object.keys(D.anims??{})[0]??"",this.fps=D.fps??10,this.alpha=D.alpha??1,this.angle=D.angle??0,this.flip_x=D.flip_x??!1,this.flip_y=D.flip_y??!1,this._b=E,this._is=F}play(D){if(this.anim===D)return;this.anim=D,this.frame=0,this._animT=0}update(D){let E=this.anims[this.anim];if(!E||E.length<=1)return;this._animT+=D;let F=1/this.fps;if(this._animT>=F)this._animT-=F,this.frame=(this.frame+1)%E.length}draw(){let D=this._b,E=this.flip_x||this.flip_y?this.angle+(this.flip_x&&this.flip_y?Math.PI:this.flip_x?Math.PI:-Math.PI):this.angle;if(this.sheet){let F=this.anims[this.anim],H=F?F[this.frame%F.length]:0,{sx:J,sy:N,sw:V,sh:O,iw:U,ih:X}=this.sheet.frameRect(H),Q=J/U,z=N/X,K=(J+V)/U,Y=(N+O)/X,C=this._is.tex(this.sheet.image),M=D._slotFor(C);D.pushQuad(this.x,this.y,this.w,this.h,[Q,z,K,Y],[1,1,1,this.alpha],1,M,E)}else if(this.image){let F=this._is.tex(this.image),H=D._slotFor(F);D.pushQuad(this.x,this.y,this.w,this.h,[0,0,1,1],[1,1,1,this.alpha],1,H,E)}else{let[F,H,J]=W(this.color);D.pushQuad(this.x,this.y,this.w,this.h,[0,0,1,1],[F,H,J,this.alpha],0,0,E)}}move_to(D,E){this.x=D,this.y=E}move_toward(D,E,F){let H=D-this.x,J=E-this.y,N=Math.sqrt(H*H+J*J);if(N<=F){this.x=D,this.y=E;return}this.x+=H/N*F,this.y+=J/N*F}get rect(){return{x:this.x,y:this.y,w:this.w,h:this.h}}}class b{image;fw;fh;_cols;_b;_is;constructor(D,E,F){this.image=D.image,this.fw=D.fw??32,this.fh=D.fh??32,this._cols=Math.floor(this.image.width/this.fw),this._b=E,this._is=F}frameRect(D){let E=D%this._cols,F=Math.floor(D/this._cols);return{sx:E*this.fw,sy:F*this.fh,sw:this.fw,sh:this.fh,iw:this.image.width,ih:this.image.height}}}class m{_s=[];schedule(D,E){this._s.push({fn:D,remaining:E})}schedule_interval(D,E){this._s.push({fn:D,remaining:E,repeat:E})}unschedule(D){this._s=this._s.filter((E)=>E.fn!==D)}_tick(D){for(let E=this._s.length-1;E>=0;E--){let F=this._s[E];if(F.remaining-=D,F.remaining<=0)if(F.fn(),F.repeat!==void 0)F.remaining=F.repeat;else this._s.splice(E,1)}}}class n{_ctx;_getCtx(){return this._ctx??(this._ctx=new AudioContext)}async loadAll(D){let E={};return await Promise.all(Object.entries(D).map(async([F,H])=>{let J=new f(this);await J._load(H),E[F]=J})),E}async _decode(D){return this._getCtx().decodeAudioData(D)}_play(D,E){let F=this._getCtx();if(F.state==="suspended")F.resume();let H=F.createBufferSource();if(H.buffer=D,H.loop=E.loop??!1,E.volume!==void 0){let J=F.createGain();J.gain.value=E.volume,H.connect(J),J.connect(F.destination)}else H.connect(F.destination);return H.start(),H}}class f{_audio;_buffer;_src;constructor(D){this._audio=D}async _load(D){let E=await(await fetch(D)).arrayBuffer();this._buffer=await this._audio._decode(E)}play(D={}){if(!this._buffer)return;this._src=this._audio._play(this._buffer,D)}stop(){try{this._src?.stop()}catch{}}}window.SporkZeroWebGL=v;
+})();
+</script>
+<script>
+const _SZ = new SporkZero({ w:800, h:600, bg:"#000010", title:"Asteroids" });
+function Actor(o)               { return _SZ.Actor(o); }
+function Spritesheet(o)         { return _SZ.Spritesheet(o); }
+function text(s, o)             { return _SZ.text(s, o); }
+function fill_rect(x,y,w,h,o)  { return _SZ.fill_rect(x,y,w,h,o); }
+function fill_circle(x,y,r,o)  { return _SZ.fill_circle(x,y,r,o); }
+function stroke_circle(x,y,r,o){ return _SZ.stroke_circle(x,y,r,o); }
+function fill_poly(xs,ys,o)     { return _SZ.fill_poly(xs,ys,o); }
+function stroke_poly(xs,ys,o)   { return _SZ.stroke_poly(xs,ys,o); }
+function stroke_rect(x,y,w,h,o){ return _SZ.stroke_rect(x,y,w,h,o); }
+function draw_line(x1,y1,x2,y2,o){ return _SZ.draw_line(x1,y1,x2,y2,o); }
+function fill_ellipse(x,y,rx,ry,o){ return _SZ.fill_ellipse(x,y,rx,ry,o); }
+function stroke_ellipse(x,y,rx,ry,o){ return _SZ.stroke_ellipse(x,y,rx,ry,o); }
+function spawn(a, o)            { return _SZ.spawn(a, o); }
+function kill(a)                { return _SZ.kill(a); }
+function watch_collide(a, b)    { return _SZ.watch_collide(a, b); }
+function on(ev, fn)             { return _SZ.on(ev, fn); }
+function camera(dx, dy, fn)     { return _SZ.camera(dx, dy, fn); }
+function chocan(a, b)           { return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y; }
+function random(min, max)       { if (min === undefined) return Math.random(); return Math.random()*(max-min)+min; }
+function int(n)                 { return Math.floor(n); }
+function float(n)               { return parseFloat(n); }
+function sin(n)                 { return Math.sin(n); }
+function cos(n)                 { return Math.cos(n); }
+function tan(n)                 { return Math.tan(n); }
+function sqrt(n)                { return Math.sqrt(n); }
+function abs(n)                 { return Math.abs(n); }
+function floor(n)               { return Math.floor(n); }
+function ceil(n)                { return Math.ceil(n); }
+function round(n)               { return Math.round(n); }
+function pow(a, b)              { return Math.pow(a, b); }
+function atan2(y, x)            { return Math.atan2(y, x); }
+function min(a, b)              { return Math.min(a, b); }
+function max(a, b)              { return Math.max(a, b); }
+const PI = Math.PI;
+const keyboard = _SZ.keyboard;
+const keys     = _SZ.keys;
+const clock    = _SZ.clock;
+window._spkAudioInit = window._spkAudioInit || function() {
+  var AC = window.AudioContext || window.webkitAudioContext;
+  return AC ? new AC() : null;
+};
+// mouse — compatible con runtime viejo (sin _SZ.mouse) y nuevo
+if (!_SZ.mouse) {
+  _SZ.mouse = { x:0, y:0, left:false, left_pressed:false, left_released:false,
+                right:false, right_pressed:false, right_released:false };
+  (function() {
+    var _m = _SZ.mouse;
+    var _c = _SZ.canvas;
+    function _pos(e) {
+      var r = _c.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * (_c.width / r.width),
+               y: (e.clientY - r.top)  * (_c.height / r.height) };
+    }
+    _c.addEventListener('mousemove', function(e) { var p=_pos(e); _m.x=p.x; _m.y=p.y; });
+    _c.addEventListener('mousedown', function(e) {
+      var p=_pos(e); _m.x=p.x; _m.y=p.y;
+      if (e.button===0) { _m.left=true;  _m.left_pressed=true;  }
+      if (e.button===2) { _m.right=true; _m.right_pressed=true; }
+    });
+    _c.addEventListener('mouseup', function(e) {
+      if (e.button===0) { _m.left=false;  _m.left_released=true;  }
+      if (e.button===2) { _m.right=false; _m.right_released=true; }
+    });
+    _c.addEventListener('contextmenu', function(e) { e.preventDefault(); });
+    // resetear flags al final de cada frame (draw ocurre después de update)
+    _SZ.on('draw', function() {
+      _m.left_pressed=false; _m.left_released=false;
+      _m.right_pressed=false; _m.right_released=false;
+    });
+  })();
+}
+const mouse = _SZ.mouse;
+const WIDTH = 800;
+const HEIGHT = 600;
+function wrap(v, maxv) {
+  if ((v < 0)) {
+    return (v + maxv);
+  }
+  if ((v >= maxv)) {
+    return (v - maxv);
+  }
+  return v;
+}
+
+function dist2(ax, ay, bx, by) {
+  var dx = (ax - bx);
+  var dy = (ay - by);
+  return ((dx * dx) + (dy * dy));
+}
+
+function rand_rango(a, b) {
+  return (a + (random() * (b - a)));
+}
+
+function angulo_random_seguro(nx, ny, margen) {
+  var ang = (random() * 6.2832);
+  var dx = Math.cos(ang);
+  var dy = Math.sin(ang);
+  var px = (nx + (Math.cos(ang) * margen));
+  var py = (ny + (Math.sin(ang) * margen));
+  if ((dist2(px, py, nave_x, nave_y) < (margen * margen))) {
+    ang = (ang + 3.14159);
+  }
+  return ang;
+}
+
+function crear_asteroide(x, y, radio, vel_base) {
+  var ang = (random() * 6.2832);
+  var vel = rand_rango((vel_base * 0.6), (vel_base * 1.4));
+  var rot = rand_rango((-1.8), 1.8);
+  var puntos_forma = [];
+  var i = 0;
+  while ((i < 8)) {
+    var a = (i * 0.7854);
+    var r = (radio * rand_rango(0.72, 1.28));
+    puntos_forma = puntos_forma.concat([{ a: a, r: r }]);
+    i += 1;
+  }
+  return { x: x, y: y, vx: (Math.cos(ang) * vel), vy: (Math.sin(ang) * vel), radio: radio, rot: 0.0, rot_vel: rot, forma: puntos_forma, vivo: true };
+}
+
+function audio_init() {
+  if ((audio_ctx !== null)) {
+    return;
+  }
+  audio_ctx = window._spkAudioInit();
+}
+
+function snd_disparo() {
+  if ((audio_ctx === null)) {
+    return;
+  }
+  var t = audio_ctx.currentTime;
+  var buf = audio_ctx.createBuffer(1, Math.trunc(Number((audio_ctx.sampleRate * 0.08))), audio_ctx.sampleRate);
+  var dat = buf.getChannelData(0);
+  var bi = 0;
+  var bsz = Math.trunc(Number((audio_ctx.sampleRate * 0.08)));
+  while ((bi < bsz)) {
+    dat[bi] = ((random() * 2.0) - 1.0);
+    bi += 1;
+  }
+  var src = audio_ctx.createBufferSource();
+  src.buffer = buf;
+  var flt = audio_ctx.createBiquadFilter();
+  flt.type = "bandpass";
+  flt.frequency.setValueAtTime(1200, t);
+  flt.frequency.exponentialRampToValueAtTime(400, (t + 0.08));
+  flt.Q.value = 0.8;
+  var gn = audio_ctx.createGain();
+  gn.gain.setValueAtTime(0.6, t);
+  gn.gain.exponentialRampToValueAtTime(0.001, (t + 0.08));
+  src.connect(flt);
+  flt.connect(gn);
+  gn.connect(audio_ctx.destination);
+  return src.start(t);
+}
+
+function snd_explosion(tamano) {
+  if ((audio_ctx === null)) {
+    return;
+  }
+  var t = audio_ctx.currentTime;
+  var dur = (0.1 + (tamano * 0.006));
+  var bsz = Math.trunc(Number((audio_ctx.sampleRate * dur)));
+  var buf = audio_ctx.createBuffer(1, bsz, audio_ctx.sampleRate);
+  var dat = buf.getChannelData(0);
+  var bi = 0;
+  while ((bi < bsz)) {
+    var fade = (1.0 - (bi / bsz));
+    dat[bi] = (((random() * 2.0) - 1.0) * fade);
+    bi += 1;
+  }
+  var src = audio_ctx.createBufferSource();
+  src.buffer = buf;
+  var flt = audio_ctx.createBiquadFilter();
+  flt.type = "lowpass";
+  var freq_base = (80 + (tamano * 4));
+  flt.frequency.setValueAtTime((freq_base * 3), t);
+  flt.frequency.exponentialRampToValueAtTime(freq_base, (t + dur));
+  var gn = audio_ctx.createGain();
+  var vol = (0.3 + (tamano * 0.02));
+  gn.gain.setValueAtTime(vol, t);
+  gn.gain.exponentialRampToValueAtTime(0.001, (t + dur));
+  src.connect(flt);
+  flt.connect(gn);
+  gn.connect(audio_ctx.destination);
+  return src.start(t);
+}
+
+function snd_nave_destruida() {
+  if ((audio_ctx === null)) {
+    return;
+  }
+  var t = audio_ctx.currentTime;
+  var bsz = Math.trunc(Number((audio_ctx.sampleRate * 0.5)));
+  var buf = audio_ctx.createBuffer(1, bsz, audio_ctx.sampleRate);
+  var dat = buf.getChannelData(0);
+  var bi = 0;
+  while ((bi < bsz)) {
+    var fade = (1.0 - (bi / bsz));
+    dat[bi] = (((random() * 2.0) - 1.0) * fade);
+    bi += 1;
+  }
+  var src = audio_ctx.createBufferSource();
+  src.buffer = buf;
+  var flt = audio_ctx.createBiquadFilter();
+  flt.type = "lowpass";
+  flt.frequency.setValueAtTime(600, t);
+  flt.frequency.exponentialRampToValueAtTime(40, (t + 0.5));
+  var gn = audio_ctx.createGain();
+  gn.gain.setValueAtTime(1.2, t);
+  gn.gain.exponentialRampToValueAtTime(0.001, (t + 0.5));
+  src.connect(flt);
+  flt.connect(gn);
+  gn.connect(audio_ctx.destination);
+  src.start(t);
+  var osc = audio_ctx.createOscillator();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(180, t);
+  osc.frequency.exponentialRampToValueAtTime(30, (t + 0.5));
+  var gn2 = audio_ctx.createGain();
+  gn2.gain.setValueAtTime(0.3, t);
+  gn2.gain.exponentialRampToValueAtTime(0.001, (t + 0.5));
+  osc.connect(gn2);
+  gn2.connect(audio_ctx.destination);
+  osc.start(t);
+  return osc.stop((t + 0.5));
+}
+
+function snd_nivel_superado() {
+  if ((audio_ctx === null)) {
+    return;
+  }
+  var t = audio_ctx.currentTime;
+  var freqs = [440, 550, 660, 880];
+  var fi = 0;
+  while ((fi < 4)) {
+    var osc = audio_ctx.createOscillator();
+    osc.type = "square";
+    osc.frequency.value = freqs[fi];
+    var gn = audio_ctx.createGain();
+    gn.gain.setValueAtTime(0.0, (t + (fi * 0.1)));
+    gn.gain.linearRampToValueAtTime(0.18, ((t + (fi * 0.1)) + 0.04));
+    gn.gain.exponentialRampToValueAtTime(0.001, ((t + (fi * 0.1)) + 0.18));
+    osc.connect(gn);
+    gn.connect(audio_ctx.destination);
+    osc.start((t + (fi * 0.1)));
+    osc.stop(((t + (fi * 0.1)) + 0.2));
+    fi += 1;
+  }
+}
+
+function snd_game_over() {
+  if ((audio_ctx === null)) {
+    return;
+  }
+  var t = audio_ctx.currentTime;
+  var freqs = [220, 196, 165, 147];
+  var fi = 0;
+  while ((fi < 4)) {
+    var osc = audio_ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(freqs[fi], (t + (fi * 0.22)));
+    osc.frequency.exponentialRampToValueAtTime((freqs[fi] * 0.5), ((t + (fi * 0.22)) + 0.4));
+    var gn = audio_ctx.createGain();
+    gn.gain.setValueAtTime(0.25, (t + (fi * 0.22)));
+    gn.gain.exponentialRampToValueAtTime(0.001, ((t + (fi * 0.22)) + 0.4));
+    osc.connect(gn);
+    gn.connect(audio_ctx.destination);
+    osc.start((t + (fi * 0.22)));
+    osc.stop(((t + (fi * 0.22)) + 0.4));
+    fi += 1;
+  }
+}
+
+function snd_thruster() {
+  if ((audio_ctx === null)) {
+    return;
+  }
+  var t = audio_ctx.currentTime;
+  var bsz = Math.trunc(Number((audio_ctx.sampleRate * 0.06)));
+  var buf = audio_ctx.createBuffer(1, bsz, audio_ctx.sampleRate);
+  var dat = buf.getChannelData(0);
+  var bi = 0;
+  while ((bi < bsz)) {
+    dat[bi] = ((random() * 2.0) - 1.0);
+    bi += 1;
+  }
+  var src = audio_ctx.createBufferSource();
+  src.buffer = buf;
+  var flt = audio_ctx.createBiquadFilter();
+  flt.type = "lowpass";
+  flt.frequency.value = 180;
+  var gn = audio_ctx.createGain();
+  gn.gain.setValueAtTime(0.12, t);
+  gn.gain.exponentialRampToValueAtTime(0.001, (t + 0.06));
+  src.connect(flt);
+  flt.connect(gn);
+  gn.connect(audio_ctx.destination);
+  return src.start(t);
+}
+
+function init_nivel() {
+  asteroides = [];
+  balas = [];
+  particulas = [];
+  var num = (3 + nivel);
+  var i = 0;
+  while ((i < num)) {
+    var lado = Math.floor((random() * 4));
+    var ax = 0.0;
+    var ay = 0.0;
+    if ((lado === 0)) {
+      ax = rand_rango(0, WIDTH);
+      ay = 0.0;
+    } else if ((lado === 1)) {
+      ax = WIDTH;
+      ay = rand_rango(0, HEIGHT);
+    } else if ((lado === 2)) {
+      ax = rand_rango(0, WIDTH);
+      ay = HEIGHT;
+    } else {
+      ax = 0.0;
+      ay = rand_rango(0, HEIGHT);
+    }
+    if ((dist2(ax, ay, nave_x, nave_y) < (150 * 150))) {
+      ax = wrap((ax + (WIDTH / 2)), WIDTH);
+      ay = wrap((ay + (HEIGHT / 2)), HEIGHT);
+    }
+    asteroides = asteroides.concat([crear_asteroide(ax, ay, AST_GRANDE, (55.0 + (nivel * 8)))]);
+    i += 1;
+  }
+}
+
+function explotar(x, y, num_part, vel_max, color) {
+  var i = 0;
+  while ((i < num_part)) {
+    var ang = (random() * 6.2832);
+    var vel = rand_rango(20.0, vel_max);
+    particulas = particulas.concat([{ x: x, y: y, vx: (Math.cos(ang) * vel), vy: (Math.sin(ang) * vel), vida: rand_rango(0.3, 0.9), max_vida: 0.9, color: color, r: rand_rango(1.5, 3.5) }]);
+    i += 1;
+  }
+}
+
+function respawn_nave() {
+  nave_x = 400.0;
+  nave_y = 300.0;
+  nave_vx = 0.0;
+  nave_vy = 0.0;
+  nave_ang = 0.0;
+  muerto = false;
+  invul_timer = INVUL_TIME;
+}
+
+_SZ.on("update", (dt) => {
+  parpadeo += (dt * 6.0);
+  if (game_over) {
+    if ((keyboard.space || keyboard.enter)) {
+      vidas = 3;
+      puntos = 0;
+      nivel = 1;
+      muerto = false;
+      invul_timer = INVUL_TIME;
+      shoot_timer = 0.0;
+      nave_x = 400.0;
+      nave_y = 300.0;
+      nave_vx = 0.0;
+      nave_vy = 0.0;
+      nave_ang = 0.0;
+      game_over = false;
+      init_nivel();
+    }
+    return;
+  }
+  var i, nuevas;
+  if (muerto) {
+    respawn_timer -= dt;
+    if ((respawn_timer <= 0)) {
+      if ((vidas > 0)) {
+        respawn_nave();
+      } else {
+        game_over = true;
+        snd_game_over();
+      }
+    }
+    i = 0;
+    nuevas = [];
+    while ((i < (Array.isArray(particulas) ? particulas.length : String(particulas).length))) {
+      var p = particulas[i];
+      p.x = (p.x + (p.vx * dt));
+      p.y = (p.y + (p.vy * dt));
+      p.vida = (p.vida - dt);
+      p.x = wrap(p.x, WIDTH);
+      p.y = wrap(p.y, HEIGHT);
+      if ((p.vida > 0)) {
+        nuevas = nuevas.concat([p]);
+      }
+      i += 1;
+    }
+    particulas = nuevas;
+    return;
+  }
+  if ((invul_timer > 0)) {
+    invul_timer -= dt;
+  }
+  if (keyboard.left) {
+    nave_ang -= (ROT_VEL * dt);
+  }
+  if (keyboard.right) {
+    nave_ang += (ROT_VEL * dt);
+  }
+  if (keyboard.up) {
+    nave_vx += ((Math.cos(nave_ang) * THRUST) * dt);
+    nave_vy += ((Math.sin(nave_ang) * THRUST) * dt);
+    snd_shoot_cd -= dt;
+    if ((snd_shoot_cd <= 0.0)) {
+      snd_thruster();
+      snd_shoot_cd = 0.07;
+    }
+  }
+  nave_vx *= Math.pow(FRICTION, (dt * 60));
+  nave_vy *= Math.pow(FRICTION, (dt * 60));
+  var spd = Math.sqrt(((nave_vx * nave_vx) + (nave_vy * nave_vy)));
+  if ((spd > 380.0)) {
+    nave_vx = ((nave_vx / spd) * 380.0);
+    nave_vy = ((nave_vy / spd) * 380.0);
+  }
+  nave_x = wrap((nave_x + (nave_vx * dt)), WIDTH);
+  nave_y = wrap((nave_y + (nave_vy * dt)), HEIGHT);
+  shoot_timer -= dt;
+  if ((((keyboard.space || keyboard.up) && (shoot_timer <= 0)) && ((Array.isArray(balas) ? balas.length : String(balas).length) < MAX_BULLETS))) {
+    shoot_timer = SHOOT_COOLDOWN;
+    snd_disparo();
+    balas = balas.concat([{ x: (nave_x + (Math.cos(nave_ang) * 14)), y: (nave_y + (Math.sin(nave_ang) * 14)), vx: (nave_vx + (Math.cos(nave_ang) * BULLET_VEL)), vy: (nave_vy + (Math.sin(nave_ang) * BULLET_VEL)), vida: BULLET_LIFE }]);
+  }
+  var i = 0;
+  var balas_vivas = [];
+  while ((i < (Array.isArray(balas) ? balas.length : String(balas).length))) {
+    var b = balas[i];
+    b.x = wrap((b.x + (b.vx * dt)), WIDTH);
+    b.y = wrap((b.y + (b.vy * dt)), HEIGHT);
+    b.vida = (b.vida - dt);
+    if ((b.vida > 0)) {
+      balas_vivas = balas_vivas.concat([b]);
+    }
+    i += 1;
+  }
+  balas = balas_vivas;
+  i = 0;
+  while ((i < (Array.isArray(asteroides) ? asteroides.length : String(asteroides).length))) {
+    var a = asteroides[i];
+    a.x = wrap((a.x + (a.vx * dt)), WIDTH);
+    a.y = wrap((a.y + (a.vy * dt)), HEIGHT);
+    a.rot = (a.rot + (a.rot_vel * dt));
+    i += 1;
+  }
+  i = 0;
+  var nuevas = [];
+  while ((i < (Array.isArray(particulas) ? particulas.length : String(particulas).length))) {
+    var p = particulas[i];
+    p.x = wrap((p.x + (p.vx * dt)), WIDTH);
+    p.y = wrap((p.y + (p.vy * dt)), HEIGHT);
+    p.vida = (p.vida - dt);
+    if ((p.vida > 0)) {
+      nuevas = nuevas.concat([p]);
+    }
+    i += 1;
+  }
+  particulas = nuevas;
+  var nuevas_balas = [];
+  var nuevos_asts = [];
+  var hits_balas = [];
+  var bi = 0;
+  while ((bi < (Array.isArray(balas) ? balas.length : String(balas).length))) {
+    var golpeo = false;
+    var ai = 0;
+    while ((ai < (Array.isArray(asteroides) ? asteroides.length : String(asteroides).length))) {
+      var a = asteroides[ai];
+      if ((dist2(balas[bi].x, balas[bi].y, a.x, a.y) < (a.radio * a.radio))) {
+        golpeo = true;
+        explotar(a.x, a.y, 8, 120.0, "#ff8800");
+        snd_explosion(a.radio);
+        if ((a.radio >= AST_GRANDE)) {
+          puntos = (puntos + 20);
+          nuevos_asts = nuevos_asts.concat([crear_asteroide(a.x, a.y, AST_MEDIO, (80.0 + (nivel * 6)))]);
+          nuevos_asts = nuevos_asts.concat([crear_asteroide(a.x, a.y, AST_MEDIO, (80.0 + (nivel * 6)))]);
+        } else if ((a.radio >= AST_MEDIO)) {
+          puntos = (puntos + 50);
+          nuevos_asts = nuevos_asts.concat([crear_asteroide(a.x, a.y, AST_PEQUENO, (110.0 + (nivel * 8)))]);
+          nuevos_asts = nuevos_asts.concat([crear_asteroide(a.x, a.y, AST_PEQUENO, (110.0 + (nivel * 8)))]);
+        } else {
+          puntos = (puntos + 100);
+        }
+        hits_balas = hits_balas.concat([ai]);
+      }
+      ai += 1;
+    }
+    if ((!golpeo)) {
+      nuevas_balas = nuevas_balas.concat([balas[bi]]);
+    }
+    bi += 1;
+  }
+  balas = nuevas_balas;
+  var ai = 0;
+  var asts_finales = [];
+  while ((ai < (Array.isArray(asteroides) ? asteroides.length : String(asteroides).length))) {
+    var esta = false;
+    var hi = 0;
+    while ((hi < (Array.isArray(hits_balas) ? hits_balas.length : String(hits_balas).length))) {
+      if ((hits_balas[hi] === ai)) {
+        esta = true;
+      }
+      hi += 1;
+    }
+    if ((!esta)) {
+      asts_finales = asts_finales.concat([asteroides[ai]]);
+    }
+    ai += 1;
+  }
+  asteroides = asts_finales.concat(nuevos_asts);
+  if (((Array.isArray(asteroides) ? asteroides.length : String(asteroides).length) === 0)) {
+    nivel += 1;
+    explotar(nave_x, nave_y, 20, 80.0, "#00ffff");
+    snd_nivel_superado();
+    init_nivel();
+  }
+  if ((invul_timer <= 0)) {
+    ai = 0;
+    while ((ai < (Array.isArray(asteroides) ? asteroides.length : String(asteroides).length))) {
+      var a = asteroides[ai];
+      if ((dist2(nave_x, nave_y, a.x, a.y) < ((a.radio + 11) * (a.radio + 11)))) {
+        muerto = true;
+        respawn_timer = RESPAWN_TIME;
+        vidas -= 1;
+        snd_nave_destruida();
+        explotar(nave_x, nave_y, 18, 200.0, "#ffffff");
+        explotar(nave_x, nave_y, 10, 100.0, "#ff4400");
+      }
+      ai += 1;
+    }
+  }
+});
+
+function dibujar_nave() {
+  if (((invul_timer > 0) && ((Math.floor(parpadeo) % 2) === 0))) {
+    return;
+  }
+  var px = (nave_x + (Math.cos(nave_ang) * 14));
+  var py = (nave_y + (Math.sin(nave_ang) * 14));
+  var lx = (nave_x + (Math.cos((nave_ang + 2.45)) * 11));
+  var ly = (nave_y + (Math.sin((nave_ang + 2.45)) * 11));
+  var rx = (nave_x + (Math.cos((nave_ang - 2.45)) * 11));
+  var ry = (nave_y + (Math.sin((nave_ang - 2.45)) * 11));
+  var cx = (nave_x + (Math.cos((nave_ang + 3.14159)) * 5));
+  var cy = (nave_y + (Math.sin((nave_ang + 3.14159)) * 5));
+  fill_poly([px, lx, cx, rx], [py, ly, cy, ry], { color: "#00ddff" });
+  var fx1, fy1, fx2, fy2, fx3, fy3;
+  if (keyboard.up) {
+    fx1 = (cx + (Math.cos((nave_ang + 3.14159)) * rand_rango(6, 16)));
+    fy1 = (cy + (Math.sin((nave_ang + 3.14159)) * rand_rango(6, 16)));
+    fx2 = (nave_x + (Math.cos((nave_ang + 2.8)) * 6));
+    fy2 = (nave_y + (Math.sin((nave_ang + 2.8)) * 6));
+    fx3 = (nave_x + (Math.cos((nave_ang - 2.8)) * 6));
+    fy3 = (nave_y + (Math.sin((nave_ang - 2.8)) * 6));
+    fill_poly([fx2, fx1, fx3], [fy2, fy1, fy3], { color: "#ff6600" });
+  }
+}
+
+function dibujar_asteroide(a) {
+  if ((!en_pantalla(a.x, a.y, (a.radio + 10)))) {
+    return;
+  }
+  var xs = [];
+  var ys = [];
+  var i = 0;
+  while ((i < (Array.isArray(a.forma) ? a.forma.length : String(a.forma).length))) {
+    var p = a.forma[i];
+    var ang = (p.a + a.rot);
+    xs = xs.concat([(a.x + (Math.cos(ang) * p.r))]);
+    ys = ys.concat([(a.y + (Math.sin(ang) * p.r))]);
+    i += 1;
+  }
+  return stroke_poly(xs, ys, { color: "#aaddff", width: 1.5 });
+}
+
+function en_pantalla(x, y, margen) {
+  return (((((x + margen) > 0) && ((x - margen) < WIDTH)) && ((y + margen) > 0)) && ((y - margen) < HEIGHT));
+}
+
+_SZ.on("draw", () => {
+  text(("PUNTOS: " + puntos), { x: 10, y: 10, size: 16, color: "#00ffff" });
+  text(("NIVEL: " + nivel), { x: 10, y: 32, size: 14, color: "#aaaaff" });
+  var i = 0;
+  while ((i < vidas)) {
+    var vx = ((WIDTH - 30) - (i * 26));
+    var vy = 18;
+    fill_poly([vx, (vx - 8), (vx + 8)], [(vy - 10), (vy + 6), (vy + 6)], { color: "#00ddff" });
+    i += 1;
+  }
+  i = 0;
+  while ((i < (Array.isArray(particulas) ? particulas.length : String(particulas).length))) {
+    var p = particulas[i];
+    var alp = (p.vida / p.max_vida);
+    fill_circle(p.x, p.y, ((p.r * alp) + 0.5), { color: p.color, alpha: alp });
+    i += 1;
+  }
+  i = 0;
+  while ((i < (Array.isArray(asteroides) ? asteroides.length : String(asteroides).length))) {
+    dibujar_asteroide(asteroides[i]);
+    i += 1;
+  }
+  i = 0;
+  while ((i < (Array.isArray(balas) ? balas.length : String(balas).length))) {
+    var b = balas[i];
+    fill_circle(b.x, b.y, 2.5, { color: "#ffff44" });
+    i += 1;
+  }
+  if ((!muerto)) {
+    dibujar_nave();
+  }
+  if (game_over) {
+    text("GAME OVER", { x: (WIDTH / 2), y: ((HEIGHT / 2) - 30), size: 42, color: "#ff2200", align: "center" });
+    text(("PUNTOS: " + puntos), { x: (WIDTH / 2), y: ((HEIGHT / 2) + 20), size: 22, color: "#ffffff", align: "center" });
+    text("ESPACIO para reiniciar", { x: (WIDTH / 2), y: ((HEIGHT / 2) + 56), size: 16, color: "#aaaaaa", align: "center" });
+  }
+});
+
+_SZ.on("key_down", (key) => {
+  audio_init();
+  if ((((key === "KeyZ") && (!muerto)) && (!game_over))) {
+    if (((shoot_timer <= 0) && ((Array.isArray(balas) ? balas.length : String(balas).length) < MAX_BULLETS))) {
+      shoot_timer = SHOOT_COOLDOWN;
+      snd_disparo();
+      balas = balas.concat([{ x: (nave_x + (Math.cos(nave_ang) * 14)), y: (nave_y + (Math.sin(nave_ang) * 14)), vx: (nave_vx + (Math.cos(nave_ang) * BULLET_VEL)), vy: (nave_vy + (Math.sin(nave_ang) * BULLET_VEL)), vida: BULLET_LIFE }]);
+    }
+  }
+});
+
+var TARGET_FPS = 60;
+var ROT_VEL = 3.5;
+var THRUST = 220.0;
+var FRICTION = 0.985;
+var BULLET_VEL = 520.0;
+var BULLET_LIFE = 1.1;
+var MAX_BULLETS = 6;
+var SHOOT_COOLDOWN = 0.18;
+var INVUL_TIME = 2.5;
+var RESPAWN_TIME = 1.8;
+var AST_GRANDE = 42;
+var AST_MEDIO = 24;
+var AST_PEQUENO = 13;
+var nave_x = 400.0;
+var nave_y = 300.0;
+var nave_vx = 0.0;
+var nave_vy = 0.0;
+var nave_ang = 0.0;
+var vidas = 3;
+var puntos = 0;
+var nivel = 1;
+var muerto = false;
+var respawn_timer = 0.0;
+var invul_timer = 0.0;
+var shoot_timer = 0.0;
+var parpadeo = 0.0;
+var game_over = false;
+var balas = [];
+var asteroides = [];
+var particulas = [];
+var audio_ctx = null;
+var snd_shoot_cd = 0.0;
+init_nivel();
+_SZ.start();
+</script>
+</body>
+</html>

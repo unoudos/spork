@@ -1,0 +1,306 @@
+# SSTV con el decodificador en un worker (sstv_worker_wasm.htx) y el demodulador FM en wasm (sstv_fm.spk → assets/sstv_fm.wasm; bun build_fm_wasm.ts). Para Android (#@kt) habría que comprobar que el WebView carga workers desde assets.
+# @title "SSTV Micro (worker + wasm)"
+# @windowW 460
+# @windowH 950
+
+import "gui"
+
+app "SSTV Micro" {
+  page Inicio "/" {
+
+    html {
+      <script src="assets/sstv_dsp.js"></script>
+      <div style="padding:18px;background:#16181d;color:#e8e8e8;font-family:Arial,sans-serif;min-height:100vh;box-sizing:border-box;">
+        <h2 id="estado" style="margin:0 0 4px;">🖼️ SSTV por micrófono</h2>
+        <div style="color:#8a93a0;font-size:13px;margin-bottom:12px;">Televisión de barrido lento: imágenes en sonido · acerca el micro al altavoz</div>
+
+        <select id="modo" style="width:100%;padding:10px;border-radius:8px;background:#262a33;color:#e8e8e8;border:0;font-size:14px;margin-bottom:10px;"></select>
+
+        <div style="display:flex;gap:10px;margin-bottom:10px;">
+          <button id="btn-escuchar" style="flex:1;padding:12px;border:0;border-radius:8px;background:#22c55e;color:#fff;font-size:15px;">Escuchar</button>
+          <button id="btn-test"     style="flex:1;padding:12px;border:0;border-radius:8px;background:#3b82f6;color:#fff;font-size:15px;">Probar sin micro</button>
+        </div>
+
+        <canvas id="img" width="320" height="256" style="width:100%;background:#0e1014;border-radius:6px;display:block;"></canvas>
+        <div id="progreso" style="font-size:12px;color:#8a93a0;margin:6px 0 10px;">Sin imagen todavía</div>
+
+        <button id="btn-emitir" style="width:100%;padding:10px;border:0;border-radius:8px;background:#6b7280;color:#fff;font-size:14px;margin-bottom:14px;">🔊 Emitir imagen de prueba por el altavoz</button>
+
+        <div style="display:flex;gap:12px;align-items:center;">
+          <div style="flex:1;">
+            <div style="font-size:12px;color:#8a93a0;">Nivel</div>
+            <div style="background:#262a33;border-radius:4px;height:10px;margin-top:3px;"><div id="b-nivel" style="height:10px;width:0%;background:#eab308;border-radius:4px;"></div></div>
+          </div>
+          <div style="flex:1;font-size:13px;line-height:1.5;">Frecuencia: <b id="fq">–</b> Hz<br>En banda SSTV: <b id="banda">–</b></div>
+        </div>
+
+        <div id="diag" style="font-size:11px;color:#8a93a0;margin-top:6px;min-height:14px;"></div>
+
+        <div style="font-size:12px;color:#8a93a0;margin-top:10px;">Espectrograma (0–3 kHz) · sync 1200 · negro 1500 · blanco 2300</div>
+        <div style="position:relative;margin-top:3px;">
+          <canvas id="espectro" width="420" height="120" style="width:100%;height:120px;background:#0e1014;border-radius:6px;display:block;"></canvas>
+          <div style="position:absolute;left:0;right:0;top:60%;border-top:1px dashed rgba(244,114,182,.55);font-size:10px;color:#f472b6;line-height:10px;">&nbsp;1200</div>
+          <div style="position:absolute;left:0;right:0;top:50%;border-top:1px dashed rgba(148,163,184,.55);font-size:10px;color:#94a3b8;line-height:10px;">&nbsp;1500</div>
+          <div style="position:absolute;left:0;right:0;top:23.3%;border-top:1px dashed rgba(250,250,250,.55);font-size:10px;color:#fafafa;line-height:10px;">&nbsp;2300</div>
+        </div>
+
+        <pre id="log" style="margin-top:12px;font-size:11px;color:#9aa3af;background:#0e1014;padding:10px;border-radius:6px;white-space:pre-wrap;word-break:break-all;"></pre>
+      </div>
+    }
+
+    ts {
+      // El DSP (MODOS, makeSstv, sstvCodifica, fftMag…) vive en assets/sstv_dsp.js; en la página solo se usan MODOS y sstvCodifica (pruebas y emisión).
+      // makeSstv y el espectrograma corren en el worker.
+      declare const __spkWeb: any;   // el runtime de la página (WEB_RUNTIME); se llama al worker a mano porque esto es un bloque ts{}
+      declare const MODOS: any[];
+      declare function sstvCodifica(m: any, img: Uint8ClampedArray, fs: number): Float32Array;
+
+      // ── Página ─────────────────────────────────────────────────────────────
+      const $ = (id: string) => document.getElementById(id) as HTMLElement;
+      const log = (m: string) => { $("log").textContent += new Date().toISOString().slice(11, 23) + "  " + m + "\n"; };
+
+      const imgCv = $("img") as HTMLCanvasElement;
+      const imgCx = imgCv.getContext("2d") as CanvasRenderingContext2D;
+      function limpiarImagen(w: number, h: number) {
+        imgCv.width = w; imgCv.height = h;
+        imgCx.fillStyle = "#0e1014"; imgCx.fillRect(0, 0, w, h);
+      }
+      limpiarImagen(320, 256);
+
+      // selector de modo: Auto (por VIS) o un modo concreto (decodifica sin VIS, buscando los pulsos de sync)
+      const sel = $("modo") as HTMLSelectElement;
+      const optAuto = document.createElement("option");
+      optAuto.value = "auto"; optAuto.textContent = "Modo: automático (detecta el código VIS)";
+      sel.appendChild(optAuto);
+      for (const m of MODOS) {
+        const o = document.createElement("option");
+        o.value = String(m.vis); o.textContent = m.nombre + " · " + m.w + "×" + m.h;
+        sel.appendChild(o);
+      }
+      function modoElegido(): any {
+        for (const m of MODOS) if (String(m.vis) === sel.value) return m;
+        return null;
+      }
+
+      let modoActual: any = null;
+      let bandaS = NaN;
+      // Este ts{} se ejecuta antes que el runtime de la página (__spkWeb): el worker se crea al primer uso, no aquí.
+      let wk: any = null;
+      let cbActual: any = null;
+      const facade: any = { state: { estado: "buscar", f: NaN, level: 0, fila: 0, diag: "" } };
+      facade.process = (blk: Float32Array) => { wk.send({ c: "audio", x: blk.slice() }); };   // slice: el clon de un subarray copiaría TODO su buffer
+      facade.forzar = (m: any) => { wk.send({ c: "force", vis: m ? m.vis : null }); };
+      function creaWorker() {
+        wk = __spkWeb.worker("sstv_worker_wasm.htx");
+        wk.on_message((m: any) => {
+          if (!cbActual) return;
+          if (m.t === "mode") cbActual.onMode(MODOS.filter((x: any) => x.vis === m.vis)[0]);
+          else if (m.t === "row") cbActual.onRow(m.y, m.px);
+          else if (m.t === "done") cbActual.onDone();
+          else if (m.t === "abort") cbActual.onAbort();
+          else if (m.t === "log") cbActual.onLog(m.s);
+          else if (m.t === "spec") pintaEspectro(m.db);
+          else if (m.t === "state") { Object.assign(facade.state, m.st); bandaS = m.banda; actualizaMedidores(facade); }
+        });
+      }
+      function nuevoDecoder(fs: number): any {
+        if (!wk) creaWorker();
+        cbActual = {
+          onMode: (m: any) => {
+            modoActual = m;
+            limpiarImagen(m.w, m.h);
+            $("estado").textContent = "📡 " + m.nombre + " (" + m.w + "×" + m.h + ")";
+            $("progreso").textContent = "Recibiendo…";
+            log("modo " + m.nombre + " · " + m.w + "×" + m.h);
+          },
+          onRow: (y: number, px: Uint8ClampedArray) => {
+            imgCx.putImageData(new ImageData(px, imgCv.width, 1), 0, y);
+            if (modoActual && (y % 4 === 0)) $("progreso").textContent = modoActual.nombre + " · línea " + (y + 1) + " de " + modoActual.h;
+          },
+          onDone: () => {
+            $("estado").textContent = "✔ Imagen completa (" + (modoActual ? modoActual.nombre : "") + ")";
+            $("progreso").textContent = "Terminada · " + (modoActual ? modoActual.h : 0) + " líneas";
+            log("imagen completa");
+          },
+          onAbort: () => {
+            $("estado").textContent = "⚠ Señal perdida";
+            $("progreso").textContent = "La imagen quedó incompleta";
+          },
+          onLog: log
+        };
+        facade.state.estado = "buscar"; facade.state.level = 0; facade.state.f = NaN; facade.state.diag = "";
+        wk.send({ c: "start", fs: fs });
+        return facade;
+      }
+
+      // Espectrograma: una columna por bloque, el tiempo corre a la izquierda
+      const specCv = $("espectro") as HTMLCanvasElement;
+      const specCx = specCv.getContext("2d") as CanvasRenderingContext2D;
+      specCx.fillStyle = "#0e1014"; specCx.fillRect(0, 0, specCv.width, specCv.height);
+      const SPEC_MAX = 3000;
+      function colorEspectro(t: number): number[] {
+        const c = (v: number) => Math.max(0, Math.min(1, v));
+        return [255 * c((t - 0.45) * 2.2), 255 * c((t - 0.2) * 1.8), 255 * c(t * 2.5 - (t > 0.7 ? (t - 0.7) * 5 : 0))];
+      }
+      // Una columna del espectrograma (db = 120 valores en dB que calcula el worker); el cálculo (FFT y % de banda SSTV) ya no está en la página
+      function pintaEspectro(db: Float32Array) {
+        const H = specCv.height, W = specCv.width;
+        specCx.drawImage(specCv, -1, 0);
+        const col = specCx.createImageData(1, H);
+        for (let y = 0; y < H; y++) {
+          const c = colorEspectro(Math.max(0, Math.min(1, (db[Math.min(db.length - 1, Math.round(y * (db.length - 1) / (H - 1)))] + 85) / 70)));
+          col.data[y * 4] = c[0]; col.data[y * 4 + 1] = c[1]; col.data[y * 4 + 2] = c[2]; col.data[y * 4 + 3] = 255;
+        }
+        specCx.putImageData(col, W - 1, 0);
+      }
+      function espectro(_x: Float32Array, _fs: number) { /* lo hace el worker */ }
+
+      function actualizaMedidores(d: any) {
+        const s = d.state;
+        $("b-nivel").style.width = Math.min(100, s.level * 300) + "%";
+        $("fq").textContent = isNaN(s.f) ? "–" : String(Math.round(s.f));
+        $("diag").textContent = s.diag ? "Sync: " + s.diag : "";
+        const b = $("banda");
+        if (s.level < 0.003 || isNaN(bandaS)) { b.textContent = "–"; b.style.color = "#e8e8e8"; }
+        else {
+          const pc = Math.round(bandaS * 100);
+          b.textContent = pc + " % " + (pc >= 80 ? "✔" : "✗ no parece SSTV");
+          b.style.color = pc >= 80 ? "#86efac" : "#fca5a5";
+        }
+      }
+
+      // Imagen de prueba dibujada en un canvas (barras, degradado, círculo y texto)
+      function imagenPrueba(m: any): Uint8ClampedArray {
+        const w = m.w, h = m.h;
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        const g = c.getContext("2d") as CanvasRenderingContext2D;
+        const barras = ["#ffffff", "#ffff00", "#00ffff", "#00ff00", "#ff00ff", "#ff0000", "#0000ff", "#000000"];
+        for (let i = 0; i < 8; i++) { g.fillStyle = barras[i]; g.fillRect(i * w / 8, 0, w / 8 + 1, h * 0.25); }
+        const gr = g.createLinearGradient(0, 0, w, 0);
+        gr.addColorStop(0, "#000000"); gr.addColorStop(1, "#ffffff");
+        g.fillStyle = gr; g.fillRect(0, h * 0.25, w, h * 0.12);
+        g.fillStyle = "#1e3a8a"; g.fillRect(0, h * 0.37, w, h * 0.63);
+        g.fillStyle = "#f59e0b"; g.beginPath(); g.arc(w * 0.8, h * 0.72, h * 0.15, 0, 2 * Math.PI); g.fill();
+        g.fillStyle = "#ffffff"; g.textBaseline = "middle";
+        g.font = "bold " + Math.round(h * 0.16) + "px Arial"; g.fillText("SPORK", w * 0.05, h * 0.55);
+        g.font = Math.round(h * 0.075) + "px Arial"; g.fillText(m.nombre + " · SSTV", w * 0.05, h * 0.78);
+        return g.getImageData(0, 0, w, h).data;
+      }
+      function modoDePrueba(): any {
+        const m = modoElegido();
+        if (m) return m;
+        for (const c of MODOS) if (c.nombre === "Robot 36") return c;
+        return MODOS[0];
+      }
+
+      // Probar sin micro: la imagen codificada pasa por el decodificador a toda velocidad
+      let probando = false;
+      $("btn-test").onclick = () => {
+        if (probando) return;
+        const fs = 48000;
+        const m = modoDePrueba();
+        const sig = sstvCodifica(m, imagenPrueba(m), fs);
+        const d = nuevoDecoder(fs);
+        limpiarImagen(m.w, m.h);
+        $("estado").textContent = "⏳ Probando " + m.nombre + "…";
+        log("prueba sin micro: " + m.nombre + ", " + (sig.length / fs).toFixed(0) + " s de audio a " + fs + " Hz");
+        probando = true;
+        let i = 0;
+        const B = 4096;
+        const tick = () => {
+          const fin = Math.min(sig.length, i + B * 16);
+          for (; i < fin; i += B) {
+            const blk = sig.subarray(i, Math.min(sig.length, i + B));
+            d.process(blk);
+            espectro(blk, fs);
+          }
+          if (i < sig.length) setTimeout(tick, 0); else probando = false;
+        };
+        tick();
+      };
+
+      // Emitir por el altavoz, en tiempo real (para probar micro y altavoz, o dos móviles)
+      $("btn-emitir").onclick = () => {
+        const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
+        const c = new AC();
+        const m = modoDePrueba();
+        const sig = sstvCodifica(m, imagenPrueba(m), c.sampleRate);
+        const buf = c.createBuffer(1, sig.length, c.sampleRate);
+        buf.copyToChannel(sig, 0);
+        const s = c.createBufferSource();
+        s.buffer = buf;
+        s.connect(c.destination);
+        s.onended = () => c.close();
+        s.start();
+        log("emitiendo " + m.nombre + " (" + (sig.length / c.sampleRate).toFixed(0) + " s) a " + c.sampleRate + " Hz");
+      };
+
+      // Escuchar con el micrófono, sin cancelación de eco, supresión de ruido ni control de ganancia
+      let ctx: AudioContext | null = null;
+      let stream: MediaStream | null = null;
+      let proc: ScriptProcessorNode | null = null;
+      let dec: any = null;
+
+      async function escuchar() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          $("estado").textContent = "❌ micrófono no disponible";
+          return;
+        }
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+          });
+        } catch (e) {
+          const err = e as Error;
+          log("getUserMedia (sin procesado): " + err.name + " — " + err.message);
+          if (err.name === "NotAllowedError" || err.name === "SecurityError") {
+            $("estado").textContent = "❌ permiso de micrófono denegado";
+            return;
+          }
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            log("⚠ micrófono abierto con los ajustes por defecto: la decodificación puede fallar");
+          } catch (e2) {
+            const err2 = e2 as Error;
+            log("getUserMedia (por defecto): " + err2.name + " — " + err2.message);
+            $("estado").textContent = "❌ no se puede abrir el micrófono";
+            return;
+          }
+        }
+        const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
+        ctx = new AC();
+        await ctx!.resume();
+        const fs = ctx!.sampleRate;
+        dec = nuevoDecoder(fs);
+        dec.forzar(modoElegido());
+        const src = ctx!.createMediaStreamSource(stream);
+        proc = ctx!.createScriptProcessor(4096, 1, 1);
+        proc.onaudioprocess = (e: AudioProcessingEvent) => {
+          const blk = e.inputBuffer.getChannelData(0);
+          dec.process(blk);
+          espectro(blk, fs);
+        };
+        src.connect(proc);
+        proc.connect(ctx!.destination);
+        $("estado").textContent = modoElegido() ? "👂 Escuchando (" + modoElegido().nombre + ", sin VIS)…" : "👂 Escuchando… esperando una señal SSTV";
+        $("btn-escuchar").textContent = "Parar";
+        log("micrófono a " + fs + " Hz");
+      }
+
+      function parar() {
+        if (proc) { proc.disconnect(); proc = null; }
+        if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+        if (ctx) { ctx.close(); ctx = null; }
+        dec = null;
+        $("estado").textContent = "⏸ Parado";
+        $("btn-escuchar").textContent = "Escuchar";
+        $("b-nivel").style.width = "0%";
+      }
+
+      $("btn-escuchar").onclick = () => { if (ctx) parar(); else escuchar(); };
+      sel.onchange = () => { if (dec) dec.forzar(modoElegido()); };
+    }
+
+  }
+}

@@ -1,0 +1,14 @@
+import "turtle"
+
+turtle.speed("fastest")
+turtle.bgcolor("#111")
+
+colores = ["#e74c3c","#e67e22","#f1c40f","#2ecc71","#3498db","#9b59b6"]
+
+for i in range(200) {
+  turtle.pencolor(colores[i % size(colores)])
+  turtle.pensize(i / 80 + 1)
+  turtle.forward(i * 0.9)
+  turtle.right(91)
+}
+turtle.hideturtle()

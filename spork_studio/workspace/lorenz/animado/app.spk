@@ -1,0 +1,118 @@
+# @title "Lorenz"
+# @windowW 776
+# @windowH 760
+
+import "web"
+import "gui"
+import "wasm=lorenz.wasm"
+
+app "Lorenz" {
+  page Home "/" {
+    col { 
+      col {
+        col {
+          h1 "Atractor de Lorenz — 100 000 puntos" {  }
+          p "Calculado en WASM, pintado en canvas sin serializar nada." { style:"text-align:center" }
+          html {
+<canvas id="lorenz-canvas" width="900" height="600"
+  style="display:block;width:100%;max-width:900px;height:auto;background:#050510;margin:16px 0;border-radius:8px"></canvas>
+          }
+          js {
+function dibujar() {
+  const N = 100000, DT = 0.005;
+  const PASO = 600;                       // segmentos dibujados por fotograma
+
+  // El cálculo lo hace WASM, una sola vez
+  const t0 = performance.now();
+  const xs = calcular_xs(N, DT);
+  const zs = calcular_zs(N, DT);
+  console.log('WASM: ' + (performance.now() - t0).toFixed(1) + ' ms para ' + N + ' puntos');
+
+  const canvas = document.getElementById('lorenz-canvas');
+  const ctx    = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < xs.length; i++) {
+    if (xs[i] < minX) minX = xs[i]; if (xs[i] > maxX) maxX = xs[i];
+    if (zs[i] < minZ) minZ = zs[i]; if (zs[i] > maxZ) maxZ = zs[i];
+  }
+  const pad    = 32;
+  const scaleX = (W - pad * 2) / (maxX - minX);
+  const scaleZ = (H - pad * 2) / (maxZ - minZ);
+  const px = i => pad + (xs[i] - minX) * scaleX;
+  const pz = i => pad + (zs[i] - minZ) * scaleZ;
+
+  // ── Grabar: una pasada completa del recorrido → vídeo WebM ──
+  let rec = null, trozos = [], grabando = false, cerrando = false;
+  const btn = document.createElement('button');
+  btn.textContent = 'Grabar vídeo';
+  btn.style.cssText = 'padding:8px 16px;border:0;border-radius:8px;background:#1F7A4D;color:#fff;font-size:15px;cursor:pointer';
+  canvas.insertAdjacentElement('afterend', btn);
+  btn.onclick = async () => {
+    if (grabando || cerrando || typeof MediaRecorder === 'undefined') return;
+    let destino = null;                   // Chrome/Edge: «Guardar como» para elegir carpeta; si no, descarga normal
+    if (window.showSaveFilePicker) {
+      try { destino = await window.showSaveFilePicker({ suggestedName: 'lorenz.webm', types: [{ description: 'Vídeo WebM', accept: { 'video/webm': ['.webm'] } }] }); }
+      catch (e) { return; }               // el usuario canceló
+    }
+    const tipo = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+    rec = new MediaRecorder(canvas.captureStream(60), { mimeType: tipo, videoBitsPerSecond: 12000000 });
+    trozos = [];
+    rec.ondataavailable = e => { if (e.data.size) trozos.push(e.data); };
+    rec.onstop = async () => {
+      const blob = new Blob(trozos, { type: 'video/webm' });
+      if (destino) { const w = await destino.createWritable(); await w.write(blob); await w.close(); }
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'lorenz.webm'; a.click(); }
+      btn.textContent = 'Grabar vídeo'; cerrando = false;
+    };
+    grabando = true; btn.textContent = 'Grabando…';
+    i = 1;                                // empieza desde el principio
+    rec.start();
+  };
+
+  let i = 1;
+  function fotograma() {
+    if (cerrando) { requestAnimationFrame(fotograma); return; }   // último fotograma fijo mientras se cierra el vídeo
+    if (i >= xs.length && grabando) {     // fin de la pasada grabada
+      grabando = false; cerrando = true;
+      setTimeout(() => rec.stop(), 800);
+      requestAnimationFrame(fotograma); return;
+    }
+    if (i >= xs.length) {                 // al terminar, vuelve a empezar
+      i = 1;
+      ctx.fillStyle = '#050510';
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (i === 1) { ctx.fillStyle = '#050510'; ctx.fillRect(0, 0, W, H); }
+    ctx.lineWidth = 0.8;
+    const fin = Math.min(i + PASO, xs.length);
+    for (; i < fin; i++) {
+      const t = i / xs.length;
+      ctx.strokeStyle = `rgba(${Math.round(20 + t*200)},${Math.round(100 + t*155)},255,0.35)`;
+      ctx.beginPath();
+      ctx.moveTo(px(i - 1), pz(i - 1));
+      ctx.lineTo(px(i), pz(i));
+      ctx.stroke();
+    }
+    requestAnimationFrame(fotograma);
+  }
+  requestAnimationFrame(fotograma);
+}
+
+function intentar() {
+  if (typeof calcular_xs === 'function' && typeof __spkWasm !== 'undefined') {
+    dibujar();
+  } else {
+    setTimeout(intentar, 100);
+  }
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', intentar);
+} else { intentar(); }
+          }
+        }
+      }
+    }
+  }
+}

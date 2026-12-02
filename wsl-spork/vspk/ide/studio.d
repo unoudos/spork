@@ -1,0 +1,1 @@
+/home/uno/spork/vspk/ide/rust_out/target/release/studio: /home/uno/spork/vspk/ide/rust_out/build.rs /home/uno/spork/vspk/ide/rust_out/src/main.rs /home/uno/spork/vspk/ide/rust_out/src/prelude.rs /home/uno/spork/vspk/ide/rust_out/src/runtime.rs

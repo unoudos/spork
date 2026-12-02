@@ -1,0 +1,17 @@
+app "Lorenz" {
+  page Home "/" {
+    html {
+      <canvas id="lorenz-canvas" width="900" height="600"></canvas>
+    }
+
+    on_wasm_ready {
+      const N = 100000;
+      calcular_xs(N, 0.005);          // primero todas las llamadas
+      calcular_zs(N, 0.005);
+      const xs = calcular_xs.read();  // después las lecturas
+      const zs = calcular_zs.read();
+      const ctx = document.getElementById('lorenz-canvas').getContext('2d');
+      // ... dibujar con xs y zs
+    }
+  }
+}

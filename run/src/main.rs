@@ -24,6 +24,12 @@ use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
+mod ext;
+mod host;
+mod htv;
+mod htx_pty;
+mod opener;
+mod webcompile;
 mod daemon;   // spork run --daemon / stop / logs / ps: servicios en segundo plano sin ventana
 
 // sporkc.js embebido en el binario
@@ -31,7 +37,7 @@ static SPORKC_EMBEDDED: &str = include_str!("sporkc.js");
 
 // ── Helpers de búsqueda ───────────────────────────────────────────────────────
 
-fn spork_exe_dir() -> PathBuf {
+pub fn spork_exe_dir() -> PathBuf {
     std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|p| p.to_path_buf()))
@@ -750,9 +756,9 @@ fn run_embedded() {
         let Some(app_dir) = extraer_app_python(&zip, "spork-py") else { dll_log("no puedo extraer la app de Python"); std::process::exit(1) };
         std::process::exit(run_script_app(&app_dir, &dll_out, true));
     }
-    match dll_call(b"spkui_open\0", &wsk_out.to_string_lossy(), true) {
+    match host::open(&wsk_out.to_string_lossy(), 0) {
         Ok(0) => { dll_log("app empaquetada: OK"); std::process::exit(0) }
-        Ok(code) => { dll_log(&format!("app empaquetada: spkui_open devolvió {code}")); eprintln!("[app] spkui_open devolvió {code}"); std::process::exit(1) }
+        Ok(code) => { dll_log(&format!("app empaquetada: ventana devolvió {code}")); eprintln!("[app] ventana devolvió {code}"); std::process::exit(1) }
         Err(e) => { dll_log(&format!("app empaquetada: {e}")); eprintln!("[app] {e}"); std::process::exit(1) }
     }
 }
@@ -861,38 +867,6 @@ fn wax_crc32(data: &[u8]) -> u32 {
 // ventana y termina el proceso con código 0. Si no hay DLL, no carga o falla, vuelve y sigue el camino de siempre
 // (bun sporkc.js → spkui.exe). SPKUI_NO_DLL=1 lo desactiva.
 
-/// Carga spkui.dll y llama a `symbol(arg [, 0])`. Err = no se pudo usar la DLL (no encontrada / no carga / sin símbolo);
-/// Ok(código) = la DLL se ejecutó (0 = ventana abierta y cerrada con normalidad).
-fn dll_call(symbol: &[u8], arg: &str, con_flags: bool) -> Result<i32, String> {
-    if std::env::var_os("SPKUI_NO_DLL").is_some() { return Err("desactivada con SPKUI_NO_DLL".into()); }
-    let lib_name = if cfg!(windows) { "spkui.dll" } else if cfg!(target_os = "macos") { "libspkui.dylib" } else { "libspkui.so" };
-    let dll = std::env::var_os("SPKUI_DLL").map(PathBuf::from)
-        .into_iter()
-        .chain(std::iter::once(spork_exe_dir().join(lib_name)))
-        .find(|p| p.is_file())
-        .ok_or_else(|| format!("no encuentro {lib_name} junto a spork ni en SPKUI_DLL"))?;
-    // spork.exe es quien compila el código Spork de los .htv: la DLL lo busca en SPORK_EXE
-    if std::env::var_os("SPORK_EXE").is_none() {
-        if let Ok(me) = std::env::current_exe() {
-            let exe = spork_exe_dir().join(if cfg!(windows) { "spork.exe" } else { "spork" });
-            std::env::set_var("SPORK_EXE", if exe.is_file() { exe } else { me });
-        }
-    }
-    let c = std::ffi::CString::new(arg).map_err(|_| "ruta con byte nulo".to_string())?;
-    unsafe {
-        let lib = libloading::Library::new(&dll).map_err(|e| format!("no puedo cargar {}: {e}", dll.display()))?;
-        if con_flags {
-            let f: libloading::Symbol<unsafe extern "C" fn(*const std::os::raw::c_char, u32) -> i32> =
-                lib.get(symbol).map_err(|e| format!("{} no exporta {}: {e}", dll.display(), String::from_utf8_lossy(symbol)))?;
-            Ok(f(c.as_ptr(), 0))
-        } else {
-            let f: libloading::Symbol<unsafe extern "C" fn(*const std::os::raw::c_char) -> i32> =
-                lib.get(symbol).map_err(|e| format!("{} no exporta {}: {e}", dll.display(), String::from_utf8_lossy(symbol)))?;
-            Ok(f(c.as_ptr()))
-        }
-    }
-}
-
 /// Traza en %TEMP%\spork-dll.log (con doble clic la consola se cierra y no se vería el error).
 fn dll_log(msg: &str) {
     use std::io::Write;
@@ -921,9 +895,9 @@ fn try_spkui_dll(file: &str) {
             }
         }
     }
-    match dll_call(b"spkui_open\0", &path_sin_unc(file), true) {
-        Ok(0) => { dll_log("spkui_open OK (ventana cerrada)"); std::process::exit(0) }
-        Ok(code) => { dll_log(&format!("spkui_open devolvió {code}")); eprintln!("[spork] spkui.dll devolvió {code}; pruebo con spkui.exe"); }
+    match host::open(&path_sin_unc(file), 0) {
+        Ok(0) => { dll_log("ventana OK (ventana cerrada)"); std::process::exit(0) }
+        Ok(code) => { dll_log(&format!("ventana devolvió {code}")); eprintln!("[spork] spkui.dll devolvió {code}; pruebo con spkui.exe"); }
         Err(e) => { dll_log(&format!("DLL no usable: {e}")); if !e.contains("SPKUI_NO_DLL") { eprintln!("[spork] {e}"); } }
     }
 }
@@ -931,8 +905,8 @@ fn try_spkui_dll(file: &str) {
 /// `spork --config ventana.json`: lo que el compilador (spork.ts → openInSpkui) espera de «spkui». Apuntando SPORK_SPKUI a spork.exe,
 /// las ventanas de las apps visuales las abre la DLL y no hace falta spkui.exe. Si falla, sale con error y el compilador cae a Chrome.
 fn run_config_con_dll(cfg: &str) -> ! {
-    match dll_call(b"spkui_open_config\0", &path_sin_unc(cfg), false) {
-        Ok(code) => { dll_log(&format!("spkui_open_config devolvió {code}")); std::process::exit(if code == 0 { 0 } else { 1 }) }
+    match host::open_config(&path_sin_unc(cfg)) {
+        Ok(code) => { dll_log(&format!("--config devolvió {code}")); std::process::exit(if code == 0 { 0 } else { 1 }) }
         Err(e) => { dll_log(&format!("--config: DLL no usable: {e}")); eprintln!("[spork] {e}"); std::process::exit(1); }
     }
 }

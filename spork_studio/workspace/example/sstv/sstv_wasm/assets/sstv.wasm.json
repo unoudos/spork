@@ -1,0 +1,35 @@
+{
+  "module": "sstv.wasm",
+  "exports": [
+    {
+      "name": "fm_push",
+      "params": [
+        {
+          "name": "x",
+          "type": "float_array"
+        },
+        {
+          "name": "st",
+          "type": "float_array"
+        },
+        {
+          "name": "L",
+          "type": "i32"
+        },
+        {
+          "name": "D",
+          "type": "i32"
+        },
+        {
+          "name": "cr",
+          "type": "f64"
+        },
+        {
+          "name": "ci",
+          "type": "f64"
+        }
+      ],
+      "returns": "float_array"
+    }
+  ]
+}

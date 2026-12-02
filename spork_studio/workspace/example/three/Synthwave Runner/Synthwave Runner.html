@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#05050a">
+<title>Spork 3D Neon Overdrive - Corregido</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #f6f8fa; }
+#app { position: fixed; inset: 0; overflow: hidden; }
+canvas { display: block; position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; }</style>
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+
+  // ── Exponer constructores como globales (sin prefijo THREE. en Spork) ──
+  const _expose = [
+    'Mesh','Group','Points','Line','InstancedMesh',
+    'BoxGeometry','SphereGeometry','PlaneGeometry','CylinderGeometry',
+    'ConeGeometry','TorusGeometry','TorusKnotGeometry','RingGeometry',
+    'CircleGeometry','DodecahedronGeometry','IcosahedronGeometry',
+    'OctahedronGeometry','TetrahedronGeometry','CapsuleGeometry',
+    'BufferGeometry','EdgesGeometry','WireframeGeometry',
+    'MeshBasicMaterial','MeshStandardMaterial','MeshPhongMaterial',
+    'MeshLambertMaterial','MeshNormalMaterial','MeshDepthMaterial',
+    'MeshToonMaterial','LineBasicMaterial','PointsMaterial',
+    'AmbientLight','DirectionalLight','PointLight','SpotLight','HemisphereLight',
+    'PerspectiveCamera','OrthographicCamera',
+    'Vector2','Vector3','Vector4','Quaternion','Euler',
+    'Matrix3','Matrix4','Color','Fog','FogExp2',
+    'TextureLoader','CubeTextureLoader','DataTexture','CanvasTexture',
+    'Raycaster','Clock','AnimationMixer','Scene',
+    'PCFSoftShadowMap','ACESFilmicToneMapping',
+    'Object3D','BufferAttribute','Float32BufferAttribute',
+    'MathUtils','DoubleSide','FrontSide','BackSide',
+    'AdditiveBlending','NormalBlending',
+  ];
+  for (const name of _expose) {
+    if (THREE[name] !== undefined) window[name] = THREE[name];
+  }
+
+  // ── Helper para eventos DOM ──────────────────────────────────────────
+  window.on = function(ev, fn) { window.addEventListener(ev, fn); };
+
+  // ── Boot ──────────────────────────────────────────────────────────────
+  window.__initThree = function() {
+    const app = document.getElementById('app') || document.body;
+
+    window.scene    = new THREE.Scene();
+    window.clock    = new THREE.Clock();
+    window.camera   = new THREE.PerspectiveCamera(
+      75,
+      (app.clientWidth || window.innerWidth) / (app.clientHeight || window.innerHeight),
+      0.01, 1000
+    );
+
+    window.renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(app.clientWidth || window.innerWidth, app.clientHeight || window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+    renderer.toneMapping       = THREE.ACESFilmicToneMapping;
+    renderer.outputColorSpace  = 'srgb';
+
+    app.style.overflow = 'hidden';
+    renderer.domElement.style.cssText = 'position:absolute;top:0;left:0;width:100%!important;height:100%!important;display:block;';
+    app.appendChild(renderer.domElement);
+
+    if (typeof window.setup === 'function') window.setup();
+
+    window.addEventListener('resize', function() {
+      const a = document.getElementById('app') || document.body;
+      const w = a.clientWidth  || window.innerWidth;
+      const h = a.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      if (typeof window.onResize === 'function') window.onResize();
+    });
+
+    // Bucle de renderizado (exclusivo o coexistencia con Q5)
+    const hasQ5 = typeof window.Q5 !== 'undefined';
+    if (!hasQ5) {
+      (function animate() {
+        requestAnimationFrame(animate);
+        if (typeof window.draw === 'function') window.draw(clock.getDelta());
+        renderer.render(scene, camera);
+      })();
+    } else {
+      let __threeFrames = 0;
+      const _origDraw = window.draw;
+      window.draw = function() {
+        if (typeof _origDraw === 'function') _origDraw();
+        if (++__threeFrames > 1) renderer.render(scene, camera);
+      };
+    }
+  };
+
+  // ── Math helpers (compatibles con Q5) ─────────────────────────────────
+  window.constrain = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  window.lerp      = (a, b, t)   => a + (b - a) * t;
+  window.dist      = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+  window.map       = (v, a, b, c, d) => c + (v - a) / (b - a) * (d - c);
+  window.noise     = () => Math.random();
+
+  // ── Input de teclado (API compatible con Q5) ──────────────────────────
+  const _keys = new Set();
+  window.addEventListener('keydown', e => _keys.add(e.keyCode));
+  window.addEventListener('keyup',   e => _keys.delete(e.keyCode));
+  window.keyIsDown   = code => _keys.has(code);
+  window.LEFT_ARROW  = 37;
+  window.RIGHT_ARROW = 39;
+  window.UP_ARROW    = 38;
+  window.DOWN_ARROW  = 40;
+
+  // ── Carga de modelos GLTF/GLB ─────────────────────────────────────────
+  const _gltfLoader = new GLTFLoader();
+  window.loadModel = function(path, onLoaded, onProgress, onError) {
+    _gltfLoader.load(
+      path,
+      function(gltf) {
+        const done = onLoaded || window.onModelLoaded;
+        if (typeof done === 'function') done(gltf.scene, gltf);
+      },
+      function(xhr) {
+        const prog = onProgress || window.onModelProgress;
+        if (typeof prog === 'function' && xhr.total) prog(xhr.loaded / xhr.total);
+      },
+      function(err) {
+        const fail = onError || window.onModelError;
+        if (typeof fail === 'function') fail(String(err?.message ?? err));
+        else console.error('[Spork three] loadModel error:', err);
+      }
+    );
+  };
+
+  // ── Carga de entornos HDRI ────────────────────────────────────────────
+  const _rgbeLoader = new RGBELoader();
+  window.loadEnvironment = function(path, useAsBackground, onLoaded, onError) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    _rgbeLoader.load(
+      path,
+      function(hdrTexture) {
+        const envMap = pmrem.fromEquirectangular(hdrTexture).texture;
+        scene.environment = envMap;
+        if (useAsBackground) scene.background = envMap;
+        hdrTexture.dispose();
+        pmrem.dispose();
+        const done = onLoaded || window.onEnvironmentLoaded;
+        if (typeof done === 'function') done(envMap);
+      },
+      undefined,
+      function(err) {
+        const fail = onError || window.onEnvironmentError;
+        if (typeof fail === 'function') fail(String(err?.message ?? err));
+        else console.error('[Spork three] loadEnvironment error:', err);
+      }
+    );
+  };
+
+  // Arrancar tras la carga del DOM
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => window.__initThree());
+  } else {
+    window.__initThree();
+  }
+  </script>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+function setup() {
+  let car_geo, car_mat, cabina_geo, cabina_mat, cabina, base_geo, base_mat, carretera_base, linea_geo, linea_mat, l_izq, l_der, linea_h_geo, nz, lh, luz_sol, i, lado, poste_geo, poste_mat, poste, particulas_grupo, part_geo, part_mat, p;
+  camera.position.set(0, 3.5, 7);
+  camera.lookAt(0, 1.5, 0);
+  scene.fog = new Fog(328970, 5, 25);
+  renderer.setClearColor(328970);
+  car_geo = new BoxGeometry(1.2, 0.4, 2.0);
+  car_mat = new MeshStandardMaterial({ color: 65484, metalness: 0.9, roughness: 0.1, emissive: 13090 });
+  vehiculo = new Mesh(car_geo, car_mat);
+  vehiculo.position.set(0, 0.4, 0);
+  scene.add(vehiculo);
+  cabina_geo = new BoxGeometry(0.8, 0.3, 0.8);
+  cabina_mat = new MeshStandardMaterial({ color: 16711799, emissive: 5570594 });
+  cabina = new Mesh(cabina_geo, cabina_mat);
+  cabina.position.set(0, 0.35, -0.2);
+  vehiculo.add(cabina);
+  suelo_contenedor = new Group();
+  base_geo = new PlaneGeometry(16, 60);
+  base_mat = new MeshBasicMaterial({ color: 657941 });
+  carretera_base = new Mesh(base_geo, base_mat);
+  carretera_base.rotation.x = ((-Math.PI) / 2);
+  suelo_contenedor.add(carretera_base);
+  linea_geo = new BoxGeometry(0.05, 0.01, 60);
+  linea_mat = new MeshBasicMaterial({ color: 16711850 });
+  l_izq = new Mesh(linea_geo, linea_mat);
+  l_izq.position.set(-4, 0.01, 0);
+  suelo_contenedor.add(l_izq);
+  l_der = new Mesh(linea_geo, linea_mat);
+  l_der.position.set(4, 0.01, 0);
+  suelo_contenedor.add(l_der);
+  linea_h_geo = new BoxGeometry(8, 0.01, 0.08);
+  nz = 0;
+  while (nz < 30) {
+    lh = new Mesh(linea_h_geo, linea_mat);
+    lh.position.set(0, 0.02, (-30) + nz * 2);
+    suelo_contenedor.add(lh);
+    nz += 1;
+  }
+  scene.add(suelo_contenedor);
+  scene.add(new AmbientLight(16777215, 0.15));
+  luz_sol = new DirectionalLight(8913151, 1.5);
+  luz_sol.position.set(0, 5, -15);
+  scene.add(luz_sol);
+  i = 0;
+  while (i < 10) {
+    lado = 1;
+    if (i % 2 === 0) {
+      lado = -1;
+    }
+    poste_geo = new CylinderGeometry(0.1, 0.1, 4, 8);
+    poste_mat = new MeshStandardMaterial({ color: 65535, emissive: 34952 });
+    poste = new Mesh(poste_geo, poste_mat);
+    poste.position.set(5.5 * lado, 2, (-i) * 5);
+    scene.add(poste);
+    luces_neon.push(poste);
+    i += 1;
+  }
+  particulas_grupo = new Group();
+  part_geo = new SphereGeometry(0.05, 4, 4);
+  part_mat = new MeshBasicMaterial({ color: 16777215 });
+  i = 0;
+  while (i < 150) {
+    p = new Mesh(part_geo, part_mat);
+    p.position.set(Math.floor(Math.random() * (((20)) - ((-20)) + 1)) + ((-20)), ran(1, 15), Math.floor(Math.random() * (((10)) - ((-30)) + 1)) + ((-30)));
+    particulas_grupo.add(p);
+    i += 1;
+  }
+  scene.add(particulas_grupo);
+  particulas = particulas_grupo;
+}
+
+function draw(delta) {
+  let giro_giroscopio, velocidad_autopista, poste, p;
+  tiempo += delta;
+  if (keyIsDown(LEFT_ARROW) || keyIsDown(65)) {
+    pos_objetivo_x -= delta * 12.0;
+  }
+  if (keyIsDown(RIGHT_ARROW) || keyIsDown(68)) {
+    pos_objetivo_x += delta * 12.0;
+  }
+  pos_objetivo_x = constrain(pos_objetivo_x, -3.5, 3.5);
+  vehiculo.position.x = lerp(vehiculo.position.x, pos_objetivo_x, delta * 8.0);
+  giro_giroscopio = (pos_objetivo_x - vehiculo.position.x) * 0.2;
+  vehiculo.rotation.z = (-giro_giroscopio);
+  vehiculo.rotation.y = (giro_giroscopio * 0.5);
+  vehiculo.position.y = (0.4 + Math.sin(tiempo * 5.0) * 0.05);
+  velocidad_autopista = 18.0;
+  suelo_contenedor.position.z = (suelo_contenedor.position.z + delta * velocidad_autopista);
+  if (suelo_contenedor.position.z > 2.0) {
+    suelo_contenedor.position.z = 0.0;
+  }
+  for (poste of luces_neon) {
+    poste.position.z = (poste.position.z + delta * velocidad_autopista);
+    if (poste.position.z > 10.0) {
+      poste.position.z = (-40.0);
+    }
+    if ((Math.floor(Math.random() * (((100)) - ((0)) + 1)) + ((0))) > 97) {
+      poste.material.emissive.setHex(16711765);
+    } else if ((Math.floor(Math.random() * (((100)) - ((0)) + 1)) + ((0))) > 90) {
+      poste.material.emissive.setHex(4369);
+    } else {
+      poste.material.emissive.setHex(34952);
+    }
+  }
+  for (p of particulas.children) {
+    p.position.z = (p.position.z + delta * 2.0);
+    if (p.position.z > 10.0) {
+      p.position.z = (-30.0);
+    }
+  }
+  camera.position.y = (3.5 + Math.sin(tiempo * 15.0) * 0.01);
+}
+
+var vehiculo, suelo_contenedor, particulas, luces_neon, tiempo, pos_objetivo_x;
+vehiculo = null;
+suelo_contenedor = null;
+particulas = null;
+luces_neon = [];
+tiempo = 0.0;
+pos_objetivo_x = 0.0;
+
+</script>
+
+</body>
+</html>

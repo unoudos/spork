@@ -1,0 +1,27 @@
+import "web"
+# @title "Mi App"
+# @color "#0f766e"
+# @fcolor "#fff"
+# @windowW 400
+# @windowH 700
+
+app "Mi App" {
+  page Inicio "/" {
+    state {
+      contador = 0
+      nombre   = ""
+    }
+
+    h1 "Mi aplicación"
+
+    card {
+      input { label: "Tu nombre" bind: nombre }
+      p "Hola, #{nombre}"
+      button {
+        text: "Incrementar"
+        onClick: -> { contador = contador + 1 }
+      }
+      p "Contador: #{contador}"
+    }
+  }
+}

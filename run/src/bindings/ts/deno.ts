@@ -8,7 +8,6 @@ const lib = Deno.dlopen(findLib(), {
   spkui_set_message_callback: { parameters: ["function", "pointer"], result: "void" },
   spkui_eval: { parameters: ["buffer"], result: "i32" },
   spkui_close: { parameters: [], result: "i32" },
-  spkui_open: { parameters: ["buffer", "u32"], result: "i32" },
   spkui_run_html: { parameters: ["buffer", "buffer", "u32", "u32", "buffer", "u32"], result: "i32" },
 });
 
@@ -30,7 +29,6 @@ const backend: Backend = {
     );
     lib.symbols.spkui_set_message_callback(keep.pointer, null);
   },
-  open: (path, flags = 0) => lib.symbols.spkui_open(cstr(path), flags),
   evalJs: (js) => lib.symbols.spkui_eval(cstr(js)),
   close: () => lib.symbols.spkui_close(),
   run(html: string, o: RunOptions = {}) {

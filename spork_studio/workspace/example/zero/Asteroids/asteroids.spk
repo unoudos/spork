@@ -1,0 +1,478 @@
+# @title "Asteroids"
+import "zero"
+
+WIDTH      = 800
+HEIGHT     = 600
+TARGET_FPS = 60
+TITLE      = "Asteroids"
+BG         = "#000010"
+
+# ── Constantes ────────────────────────────────────────────────────────────────
+ROT_VEL      = 3.5
+THRUST       = 220.0
+FRICTION     = 0.985
+BULLET_VEL   = 520.0
+BULLET_LIFE  = 1.1
+MAX_BULLETS  = 6
+SHOOT_COOLDOWN = 0.18
+INVUL_TIME   = 2.5
+RESPAWN_TIME = 1.8
+
+# Tamaños de asteroides
+AST_GRANDE  = 42
+AST_MEDIO   = 24
+AST_PEQUENO = 13
+
+# ── Estado global ─────────────────────────────────────────────────────────────
+nave_x   = 400.0
+nave_y   = 300.0
+nave_vx  = 0.0
+nave_vy  = 0.0
+nave_ang = 0.0
+vidas    = 3
+puntos   = 0
+nivel    = 1
+muerto   = false
+respawn_timer = 0.0
+invul_timer   = 0.0
+shoot_timer   = 0.0
+parpadeo      = 0.0
+game_over     = false
+
+balas      = []
+asteroides = []
+particulas = []
+
+# ── Matemática auxiliar ───────────────────────────────────────────────────────
+def wrap(v, maxv) {
+  if v < 0    { return v + maxv }
+  if v >= maxv { return v - maxv }
+  return v
+}
+
+def dist2(ax, ay, bx, by) {
+  dx = ax - bx
+  dy = ay - by
+  return dx*dx + dy*dy
+}
+
+def rand_rango(a, b) {
+  return a + random() * (b - a)
+}
+
+def angulo_random_seguro(nx, ny, margen) {
+  # Ángulo aleatorio que no apunte hacia el centro (nave)
+  ang = random() * 6.2832
+  dx  = cos(ang)
+  dy  = sin(ang)
+  # Si está muy cerca de la nave elegir otra dirección
+  px  = nx + cos(ang) * margen
+  py  = ny + sin(ang) * margen
+  if dist2(px, py, nave_x, nave_y) < margen * margen {
+    ang = ang + 3.14159
+  }
+  return ang
+}
+
+# ── Crear asteroide ───────────────────────────────────────────────────────────
+def crear_asteroide(x, y, radio, vel_base) {
+  ang = random() * 6.2832
+  vel = rand_rango(vel_base * 0.6, vel_base * 1.4)
+  rot = rand_rango(-1.8, 1.8)
+  # Forma irregular: 8 vértices con variación
+  puntos_forma = []
+  i = 0
+  while i < 8 {
+    a  = i * 0.7854  # 2π/8
+    r  = radio * rand_rango(0.72, 1.28)
+    puntos_forma = puntos_forma + [{ a: a, r: r }]
+    i += 1
+  }
+  return {
+    x: x, y: y,
+    vx: cos(ang) * vel,
+    vy: sin(ang) * vel,
+    radio: radio,
+    rot: 0.0,
+    rot_vel: rot,
+    forma: puntos_forma,
+    vivo: true
+  }
+}
+
+# ── Inicializar nivel ─────────────────────────────────────────────────────────
+def init_nivel() {
+  asteroides = []
+  balas      = []
+  particulas = []
+  num = 3 + nivel
+  i = 0
+  while i < num {
+    # Aparecer en el borde, lejos de la nave
+    lado = floor(random() * 4)
+    ax = 0.0
+    ay = 0.0
+    if lado == 0 { ax = rand_rango(0, WIDTH);  ay = 0.0 }
+    elif lado == 1 { ax = WIDTH;  ay = rand_rango(0, HEIGHT) }
+    elif lado == 2 { ax = rand_rango(0, WIDTH);  ay = HEIGHT }
+    else           { ax = 0.0;    ay = rand_rango(0, HEIGHT) }
+    # Asegurar distancia mínima a la nave
+    if dist2(ax, ay, nave_x, nave_y) < 150*150 {
+      ax = wrap(ax + WIDTH/2, WIDTH)
+      ay = wrap(ay + HEIGHT/2, HEIGHT)
+    }
+    asteroides = asteroides + [crear_asteroide(ax, ay, AST_GRANDE, 55.0 + nivel * 8)]
+    i += 1
+  }
+}
+
+# ── Partículas de explosión ───────────────────────────────────────────────────
+def explotar(x, y, num_part, vel_max, color) {
+  i = 0
+  while i < num_part {
+    ang = random() * 6.2832
+    vel = rand_rango(20.0, vel_max)
+    particulas = particulas + [{
+      x: x, y: y,
+      vx: cos(ang) * vel,
+      vy: sin(ang) * vel,
+      vida: rand_rango(0.3, 0.9),
+      max_vida: 0.9,
+      color: color,
+      r: rand_rango(1.5, 3.5)
+    }]
+    i += 1
+  }
+}
+
+# ── Respawn nave ──────────────────────────────────────────────────────────────
+def respawn_nave() {
+  nave_x    = 400.0
+  nave_y    = 300.0
+  nave_vx   = 0.0
+  nave_vy   = 0.0
+  nave_ang  = 0.0
+  muerto    = false
+  invul_timer = INVUL_TIME
+}
+
+# ── Inicio ────────────────────────────────────────────────────────────────────
+init_nivel()
+
+# ── Update ────────────────────────────────────────────────────────────────────
+def update(dt) {
+  parpadeo += dt * 6.0
+
+  if game_over {
+    if keyboard.space or keyboard.enter {
+      # Reiniciar
+      vidas         = 3
+      puntos        = 0
+      nivel         = 1
+      muerto        = false
+      invul_timer   = INVUL_TIME
+      shoot_timer   = 0.0
+      nave_x        = 400.0
+      nave_y        = 300.0
+      nave_vx       = 0.0
+      nave_vy       = 0.0
+      nave_ang      = 0.0
+      game_over     = false
+      init_nivel()
+    }
+    return
+  }
+
+  if muerto {
+    respawn_timer -= dt
+    if respawn_timer <= 0 {
+      if vidas > 0 { respawn_nave() }
+      else         { game_over = true }
+    }
+    # Actualizar partículas aunque la nave esté muerta
+    i = 0
+    nuevas = []
+    while i < len(particulas) {
+      p = particulas[i]
+      p.x    += p.vx * dt
+      p.y    += p.vy * dt
+      p.vida -= dt
+      p.x = wrap(p.x, WIDTH)
+      p.y = wrap(p.y, HEIGHT)
+      if p.vida > 0 { nuevas = nuevas + [p] }
+      i += 1
+    }
+    particulas = nuevas
+    return
+  }
+
+  # Invulnerabilidad tras respawn
+  if invul_timer > 0 { invul_timer -= dt }
+
+  # ── Controles nave ──────────────────────────────────────────────────────────
+  if keyboard.left  { nave_ang -= ROT_VEL * dt }
+  if keyboard.right { nave_ang += ROT_VEL * dt }
+
+  if keyboard.up {
+    nave_vx += cos(nave_ang) * THRUST * dt
+    nave_vy += sin(nave_ang) * THRUST * dt
+  }
+
+  # Fricción espacial leve
+  nave_vx *= pow(FRICTION, dt * 60)
+  nave_vy *= pow(FRICTION, dt * 60)
+
+  # Limitar velocidad máxima
+  spd = sqrt(nave_vx*nave_vx + nave_vy*nave_vy)
+  if spd > 380.0 {
+    nave_vx = nave_vx / spd * 380.0
+    nave_vy = nave_vy / spd * 380.0
+  }
+
+  nave_x = wrap(nave_x + nave_vx * dt, WIDTH)
+  nave_y = wrap(nave_y + nave_vy * dt, HEIGHT)
+
+  # ── Disparo ─────────────────────────────────────────────────────────────────
+  shoot_timer -= dt
+  if (keyboard.space or keyboard.up) and shoot_timer <= 0 and len(balas) < MAX_BULLETS {
+    shoot_timer = SHOOT_COOLDOWN
+    balas = balas + [{
+      x: nave_x + cos(nave_ang) * 14,
+      y: nave_y + sin(nave_ang) * 14,
+      vx: nave_vx + cos(nave_ang) * BULLET_VEL,
+      vy: nave_vy + sin(nave_ang) * BULLET_VEL,
+      vida: BULLET_LIFE
+    }]
+  }
+
+  # ── Actualizar balas ─────────────────────────────────────────────────────────
+  i = 0
+  balas_vivas = []
+  while i < len(balas) {
+    b = balas[i]
+    b.x    = wrap(b.x + b.vx * dt, WIDTH)
+    b.y    = wrap(b.y + b.vy * dt, HEIGHT)
+    b.vida -= dt
+    if b.vida > 0 { balas_vivas = balas_vivas + [b] }
+    i += 1
+  }
+  balas = balas_vivas
+
+  # ── Actualizar asteroides ────────────────────────────────────────────────────
+  i = 0
+  while i < len(asteroides) {
+    a = asteroides[i]
+    a.x   = wrap(a.x + a.vx * dt, WIDTH)
+    a.y   = wrap(a.y + a.vy * dt, HEIGHT)
+    a.rot += a.rot_vel * dt
+    i += 1
+  }
+
+  # ── Actualizar partículas ────────────────────────────────────────────────────
+  i = 0
+  nuevas = []
+  while i < len(particulas) {
+    p = particulas[i]
+    p.x    = wrap(p.x + p.vx * dt, WIDTH)
+    p.y    = wrap(p.y + p.vy * dt, HEIGHT)
+    p.vida -= dt
+    if p.vida > 0 { nuevas = nuevas + [p] }
+    i += 1
+  }
+  particulas = nuevas
+
+  # ── Colisiones bala-asteroide ────────────────────────────────────────────────
+  nuevas_balas = []
+  nuevos_asts  = []
+  hits_balas   = []
+
+  bi = 0
+  while bi < len(balas) {
+    golpeo = false
+    ai = 0
+    while ai < len(asteroides) {
+      a = asteroides[ai]
+      if dist2(balas[bi].x, balas[bi].y, a.x, a.y) < a.radio * a.radio {
+        golpeo = true
+        # Explotar asteroide
+        explotar(a.x, a.y, 8, 120.0, "#ff8800")
+        # Fragmentar
+        if a.radio >= AST_GRANDE {
+          puntos = puntos + 20
+          nuevos_asts = nuevos_asts + [crear_asteroide(a.x, a.y, AST_MEDIO,   80.0 + nivel*6)]
+          nuevos_asts = nuevos_asts + [crear_asteroide(a.x, a.y, AST_MEDIO,   80.0 + nivel*6)]
+        } elif a.radio >= AST_MEDIO {
+          puntos = puntos + 50
+          nuevos_asts = nuevos_asts + [crear_asteroide(a.x, a.y, AST_PEQUENO, 110.0 + nivel*8)]
+          nuevos_asts = nuevos_asts + [crear_asteroide(a.x, a.y, AST_PEQUENO, 110.0 + nivel*8)]
+        } else {
+          puntos = puntos + 100
+        }
+        hits_balas = hits_balas + [ai]
+      }
+      ai += 1
+    }
+    if not golpeo { nuevas_balas = nuevas_balas + [balas[bi]] }
+    bi += 1
+  }
+  balas = nuevas_balas
+
+  # Reconstruir asteroides sin los golpeados
+  ai = 0
+  asts_finales = []
+  while ai < len(asteroides) {
+    esta = false
+    hi = 0
+    while hi < len(hits_balas) {
+      if hits_balas[hi] == ai { esta = true }
+      hi += 1
+    }
+    if not esta { asts_finales = asts_finales + [asteroides[ai]] }
+    ai += 1
+  }
+  asteroides = asts_finales + nuevos_asts
+
+  # ── Nivel superado ───────────────────────────────────────────────────────────
+  if len(asteroides) == 0 {
+    nivel += 1
+    explotar(nave_x, nave_y, 20, 80.0, "#00ffff")
+    init_nivel()
+  }
+
+  # ── Colisión nave-asteroide ──────────────────────────────────────────────────
+  if invul_timer <= 0 {
+    ai = 0
+    while ai < len(asteroides) {
+      a = asteroides[ai]
+      # Radio nave ~12
+      if dist2(nave_x, nave_y, a.x, a.y) < (a.radio + 11) * (a.radio + 11) {
+        muerto        = true
+        respawn_timer = RESPAWN_TIME
+        vidas        -= 1
+        explotar(nave_x, nave_y, 18, 200.0, "#ffffff")
+        explotar(nave_x, nave_y, 10, 100.0, "#ff4400")
+      }
+      ai += 1
+    }
+  }
+}
+
+# ── Dibujar nave ──────────────────────────────────────────────────────────────
+def dibujar_nave() {
+  # Parpadeo durante invulnerabilidad
+  if invul_timer > 0 and floor(parpadeo) % 2 == 0 { return }
+
+  # Punta
+  px = nave_x + cos(nave_ang) * 14
+  py = nave_y + sin(nave_ang) * 14
+  # Aleta izquierda
+  lx = nave_x + cos(nave_ang + 2.45) * 11
+  ly = nave_y + sin(nave_ang + 2.45) * 11
+  # Aleta derecha
+  rx = nave_x + cos(nave_ang - 2.45) * 11
+  ry = nave_y + sin(nave_ang - 2.45) * 11
+  # Cola centro
+  cx = nave_x + cos(nave_ang + 3.14159) * 5
+  cy = nave_y + sin(nave_ang + 3.14159) * 5
+
+  fill_poly([px, lx, cx, rx], [py, ly, cy, ry], color: "#00ddff")
+
+  # Llama del motor si acelera
+  if keyboard.up {
+    fx1 = cx + cos(nave_ang + 3.14159) * rand_rango(6, 16)
+    fy1 = cy + sin(nave_ang + 3.14159) * rand_rango(6, 16)
+    fx2 = nave_x + cos(nave_ang + 2.8) * 6
+    fy2 = nave_y + sin(nave_ang + 2.8) * 6
+    fx3 = nave_x + cos(nave_ang - 2.8) * 6
+    fy3 = nave_y + sin(nave_ang - 2.8) * 6
+    fill_poly([fx2, fx1, fx3], [fy2, fy1, fy3], color: "#ff6600")
+  }
+}
+
+# ── Dibujar asteroide ─────────────────────────────────────────────────────────
+def dibujar_asteroide(a) {
+  # Solo dibujar si está en pantalla (con margen)
+  if not en_pantalla(a.x, a.y, a.radio + 10) { return }
+
+  xs = []
+  ys = []
+  i  = 0
+  while i < len(a.forma) {
+    p  = a.forma[i]
+    ang = p.a + a.rot
+    xs = xs + [a.x + cos(ang) * p.r]
+    ys = ys + [a.y + sin(ang) * p.r]
+    i += 1
+  }
+  stroke_poly(xs, ys, color: "#aaddff", width: 1.5)
+}
+
+def en_pantalla(x, y, margen) {
+  return x + margen > 0 and x - margen < WIDTH and y + margen > 0 and y - margen < HEIGHT
+}
+
+# ── Draw ──────────────────────────────────────────────────────────────────────
+def draw() {
+  # HUD
+  text("PUNTOS: " + puntos, x: 10, y: 10, size: 16, color: "#00ffff")
+  text("NIVEL: "  + nivel,  x: 10, y: 32, size: 14, color: "#aaaaff")
+
+  # Vidas (naves pequeñas)
+  i = 0
+  while i < vidas {
+    vx = WIDTH - 30 - i * 26
+    vy = 18
+    fill_poly([vx, vx-8, vx+8], [vy-10, vy+6, vy+6], color: "#00ddff")
+    i += 1
+  }
+
+  # Partículas
+  i = 0
+  while i < len(particulas) {
+    p   = particulas[i]
+    alp = p.vida / p.max_vida
+    fill_circle(p.x, p.y, p.r * alp + 0.5, color: p.color, alpha: alp)
+    i += 1
+  }
+
+  # Asteroides
+  i = 0
+  while i < len(asteroides) {
+    dibujar_asteroide(asteroides[i])
+    i += 1
+  }
+
+  # Balas
+  i = 0
+  while i < len(balas) {
+    b = balas[i]
+    fill_circle(b.x, b.y, 2.5, color: "#ffff44")
+    i += 1
+  }
+
+  # Nave
+  if not muerto { dibujar_nave() }
+
+  # Game Over
+  if game_over {
+    text("GAME OVER",        x: WIDTH/2, y: HEIGHT/2 - 30, size: 42, color: "#ff2200", align: "center")
+    text("PUNTOS: " + puntos, x: WIDTH/2, y: HEIGHT/2 + 20, size: 22, color: "#ffffff", align: "center")
+    text("ESPACIO para reiniciar", x: WIDTH/2, y: HEIGHT/2 + 56, size: 16, color: "#aaaaaa", align: "center")
+  }
+}
+
+def on_key_down(key) {
+  # Disparo alternativo con Z
+  if key == "KeyZ" and not muerto and not game_over {
+    if shoot_timer <= 0 and len(balas) < MAX_BULLETS {
+      shoot_timer = SHOOT_COOLDOWN
+      balas = balas + [{
+        x: nave_x + cos(nave_ang) * 14,
+        y: nave_y + sin(nave_ang) * 14,
+        vx: nave_vx + cos(nave_ang) * BULLET_VEL,
+        vy: nave_vy + sin(nave_ang) * BULLET_VEL,
+        vida: BULLET_LIFE
+      }]
+    }
+  }
+}

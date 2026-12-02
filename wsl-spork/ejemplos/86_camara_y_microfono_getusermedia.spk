@@ -1,0 +1,15 @@
+import "web"
+
+app "Mi cámara" {
+  page Inicio "/" {
+    html {
+      <video id="video" autoplay playsinline></video>
+    }
+    js {
+      const video = document.getElementById("video")
+      navigator.mediaDevices.getUserMedia({ video: true })
+        .then(stream => { video.srcObject = stream })
+        .catch(err => { console.error(err.message) })
+    }
+  }
+}

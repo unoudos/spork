@@ -1,0 +1,48 @@
+#@py
+# 29_typed_assign.spk — TypedAssign y anotaciones de tipo
+
+# Variables con tipo
+x: int = 42
+print(x)
+
+name: string = "Spork"
+print(name)
+
+pi: float = 3.14
+print(pi)
+
+flag: bool = true
+print(flag)
+
+# Reasignación
+x = 100
+print(x)
+
+# Parámetros con tipo anotado
+def suma(a: int, b: int) {
+  return a + b
+}
+print(suma(3, 4))
+
+# Variable tipada en función
+def describe(n: int) {
+  label: string = "numero"
+  return "#{label}: #{n}"
+}
+print(describe(42))
+
+# Array tipado
+nums: array = [1, 2, 3]
+print(nums[1])
+print(length(nums))
+
+# EXPECT:
+# 42
+# Spork
+# 3.14
+# true
+# 100
+# 7
+# numero: 42
+# 2
+# 3

@@ -1,0 +1,45 @@
+#@rust
+# ═══════════════════════════════════════════════════════════════
+# test_fase1.spk — prueba de arrays de primitivos nativos (Fase 1)
+# Compilar:  spork build test_fase1.spk --target rust
+# Objetivo:  que compile y corra. Fijarse en los WARNINGS del caso 5.
+# ═══════════════════════════════════════════════════════════════
+
+# ── 1 · Declaración nativa (debe emitir vec![...] de Vec<f64>) ──
+precios: num_array = [10.5, 20.0, 3.25, 8.75]
+print("precios:")
+print(precios)
+
+# ── 2 · int_array (debe emitir Vec<i64>) ───────────────────────
+cantidades: int_array = [3, 1, 4, 2]
+print("cantidades:")
+print(cantidades)
+
+# ── 3 · Frontera hacia función TIPADA que espera num_array ─────
+#      (camino nativo: sin conversión, Vec<f64> entra directo)
+def total(xs: num_array) -> float {
+  s: float = 0.0
+  for x in xs {
+    s = s + x
+  }
+  return s
+}
+
+print("total precios:")
+print(total(precios))
+
+# ── 4 · Frontera hacia código DINÁMICO (auto-conversión) ───────
+#      print es dinámico → Vec<f64> se envuelve en SporkValue::Array
+copia = precios
+print("copia (vía dinámico):")
+print(copia)
+
+# ── 5 · EL WARNING · conversión nativo→dinámico dentro de bucle ─
+#      Esto COMPILA y corre, pero el compilador debe AVISAR de que
+#      la conversión se paga en cada iteración.
+print("bucle con conversión (mira el warning al compilar):")
+for i in [0, 1, 2] {
+  print(precios)   # ← precios (nativo) cruza a dinámico EN CADA VUELTA
+}
+
+print("fin")

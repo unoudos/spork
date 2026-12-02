@@ -1,0 +1,86 @@
+# @title "YouTube a MP3"
+# @color "#1565c0"
+# @windowW 700
+# @windowH 500
+#form {"title":"YouTube a MP3","w":700,"h":500,"color":"#1565c0","state":"url       = \"\"\ncarpeta   = \"\"\nresultado = \"\"\nestado    = \"Listo\"\nerror     = \"\"","layout":"flow"}
+
+import "web"
+
+app "YouTube a MP3" {
+  page Home "/" {
+    state {
+      url       = ""
+      carpeta   = ""
+      resultado = ""
+      estado    = "Listo"
+      error     = ""
+    }
+
+    col { 
+      #ctl {"id":"Heading11","t":"h1","x":0,"y":0,"w":220,"h":40,"p":{"text":"YouTube a MP3 ⬇"}}
+      h1 "YouTube a MP3 ⬇" {  }
+      #ctl {"id":"Card1","t":"card","x":0,"y":0,"w":200,"h":120,"p":{"bg":"#ffffff","radius":"16","bw":"1","bc":"#e5e5ea","center":1}}
+      div { x_class:"sz-card sz-center" style:"background:#ffffff;border-radius:16px;border:1px solid #e5e5ea"
+        #ctl {"id":"TextBox1","t":"input","x":0,"y":0,"w":160,"h":40,"p":{"placeholder":"","type":"text","label":"URL de YouTube","bind":"url","name":"campo_url"},"par":"Card1"}
+        input campo_url { label:"URL de YouTube" bind:url  }
+        #ctl {"id":"TextBox2","t":"input","x":0,"y":0,"w":160,"h":40,"p":{"placeholder":"","type":"text","label":"Carpeta destino (vacío = Downloads)","bind":"carpeta","name":"campo_carpeta"},"par":"Card1"}
+        input campo_carpeta { label:"Carpeta destino (vacío = Downloads)" bind:carpeta  }
+        #ctl {"id":"Button1","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Descargar","variant":"filled","onClick":"if url == \"\" {\n            error = \"Introduce una URL antes de descargar.\"\n          } else {\n            estado = \"Descargando...\"\n            error = \"\"\n            try {\n              resultado = await $backend.descargarAudio(url, carpeta)\n              if resultado.startsWith(\"ERROR\") {\n                error = resultado\n                resultado = \"\"\n                estado = \"Falló\"\n              } else {\n                estado = \"¡Listo!\"\n              }\n            } catch e {\n              error = \"ERROR del backend: \" + e\n              estado = \"Falló\"\n            }\n          }","arrow":1,"name":"btn"},"par":"Card1"}
+        button "Descargar" { style:"" onClick: -> { if url == "" {
+            error = "Introduce una URL antes de descargar."
+          } else {
+            estado = "Descargando..."
+            error = ""
+            try {
+              resultado = await $backend.descargarAudio(url, carpeta)
+              if resultado.startsWith("ERROR") {
+                error = resultado
+                resultado = ""
+                estado = "Falló"
+              } else {
+                estado = "¡Listo!"
+              }
+            } catch e {
+              error = "ERROR del backend: " + e
+              estado = "Falló"
+            }
+          } } }
+        #ctl {"id":"Bloque1","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"if estado != \"Listo\" {\n        text estado\n      }"},"par":"Card1"}
+        if estado != "Listo" {
+                text estado
+              }
+        #ctl {"id":"Bloque2","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"if error != \"\" {\n        text error\n      }"},"par":"Card1"}
+        if error != "" {
+                text error
+              }
+        #ctl {"id":"Bloque3","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"if resultado != \"\" {\n        text \"✔ Guardado en: \" + resultado\n      }"},"par":"Card1"}
+        if resultado != "" {
+                text "✔ Guardado en: " + resultado
+              }
+      }
+    }
+  }
+}
+
+python {
+  # uv: pytubefix, pydub
+  def descargarAudio(url: str, carpeta: str) -> str:
+    import os
+    try:
+      from pytubefix import YouTube
+      from pydub import AudioSegment
+
+      directorio = carpeta.strip() if carpeta.strip() else os.path.join(os.path.expanduser("~"), "Downloads")
+      os.makedirs(directorio, exist_ok=True)
+
+      yt = YouTube(url)
+      stream = yt.streams.get_audio_only()
+      descargado = stream.download(output_path=directorio)
+      mp3 = os.path.splitext(descargado)[0] + ".mp3"
+      AudioSegment.from_file(descargado).export(mp3, format="mp3")
+      os.remove(descargado)
+
+      return mp3
+    except Exception as e:
+      return "ERROR: " + type(e).__name__ + ": " + str(e)
+}

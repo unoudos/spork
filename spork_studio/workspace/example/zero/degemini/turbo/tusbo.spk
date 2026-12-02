@@ -1,0 +1,751 @@
+# @title "Turbo Horizon 3D"
+import "zero"
+
+# Carrera arcade en falso 3D sobre Canvas 2D con rasantes, curvas, derrape,
+# turbo por carga, obstáculos visibles, rivales y audio procedural.
+#
+#   Izquierda / Derecha (A / D) ... girar / derrapar en curva
+#   Arriba (W) / Abajo (S) ........ acelerar / frenar
+#   ESPACIO / SHIFT / Z ........... derrape (mantenido) -> suelta turbo al cargar
+#   ENTER ......................... reiniciar en Game Over
+#   M ............................. silenciar
+
+WIDTH      = 800
+HEIGHT     = 600
+TARGET_FPS = 60
+TITLE      = "Turbo Horizon 3D"
+BG         = "#070b1e"
+
+# ── Geometría de carretera y cámara ──────────────────────────────────────────
+CX          = 400.0
+CY_BASE     = 265.0
+FOCAL       = 310.0
+Z_CAM       = 110.0
+Z_CAR       = 240.0
+Z_FAR       = 1900.0
+ROAD_W      = 420.0
+NUM_BANDS   = 36
+TRACK_LEN   = 28000.0
+
+# ── Estado del coche y la carrera ─────────────────────────────────────────────
+coche_x     = 0.0
+coche_vx    = 0.0
+velocidad   = 0.0
+dist_pista  = 0.0
+vuelta      = 1
+vueltas_tot = 3
+puntos      = 0
+record      = 0
+tiempo_vta  = 0.0
+mejor_vta   = 0.0
+
+derrapando  = false
+dir_derrape = 0.0
+carga_turbo = 0.0
+turbo_timer = 0.0
+invul       = 0.0
+shake       = 0.0
+reloj       = 0.0
+spawn_obs_d = 700.0
+game_over   = false
+
+obstaculos  = []
+rivales     = []
+particulas  = []
+
+# ── Utilidades matemáticas ────────────────────────────────────────────────────
+def clamp(v, a, b) {
+  if v < a { return a }
+  if v > b { return b }
+  return v
+}
+
+def niebla(z) {
+  return clamp(1.16 - z / Z_FAR, 0.20, 1.0)
+}
+
+def curva_en(s) {
+  return sin(s * 0.00048) * 1.15 + cos(s * 0.00115) * 0.55 + sin(s * 0.00019) * 0.40
+}
+
+def rasante_en(s) {
+  return sin(s * 0.00062) * 120.0 + cos(s * 0.00140) * 50.0
+}
+
+def proy_pista(rx, ry, z) {
+  zz = max(z, 30.0)
+  t = (zz - Z_CAM) / 900.0
+  curva_coche = curva_en(dist_pista + Z_CAM)
+  curva_fondo = curva_en(dist_pista + zz)
+  wx = rx + (curva_fondo - curva_coche) * t * t * 340.0 - coche_x * 0.85
+
+  h_coche = rasante_en(dist_pista + Z_CAM)
+  h_punto = rasante_en(dist_pista + zz)
+  wy = (h_coche - h_punto) * 0.45 - ry + 95.0
+
+  s = FOCAL / zz
+  px = CX + wx * s
+  py = CY_BASE + wy * s
+  return [px, py, s]
+}
+
+# ── Audio sintético (Web Audio API) ───────────────────────────────────────────
+audio_ctx   = null
+motor_osc1  = null
+motor_osc2  = null
+motor_gain  = null
+derrape_src = null
+derrape_flt = null
+derrape_gn  = null
+sonido_on   = true
+
+def audio_init() {
+  if audio_ctx != null { return }
+  audio_ctx = window._spkAudioInit()
+  if audio_ctx == null { return }
+
+  motor_osc1 = audio_ctx.createOscillator()
+  motor_osc1.type = "sawtooth"
+  motor_osc1.frequency.value = 55
+
+  motor_osc2 = audio_ctx.createOscillator()
+  motor_osc2.type = "triangle"
+  motor_osc2.frequency.value = 110
+
+  flt = audio_ctx.createBiquadFilter()
+  flt.type = "lowpass"
+  flt.frequency.value = 340
+
+  motor_gain = audio_ctx.createGain()
+  motor_gain.gain.value = 0.0
+
+  motor_osc1.connect(flt)
+  motor_osc2.connect(flt)
+  flt.connect(motor_gain)
+  motor_gain.connect(audio_ctx.destination)
+  motor_osc1.start()
+  motor_osc2.start()
+
+  bsz = audio_ctx.sampleRate * 1
+  buf = audio_ctx.createBuffer(1, bsz, audio_ctx.sampleRate)
+  dat = buf.getChannelData(0)
+  i = 0
+  while i < bsz {
+    dat[i] = random() * 2.0 - 1.0
+    i += 1
+  }
+  derrape_src = audio_ctx.createBufferSource()
+  derrape_src.buffer = buf
+  derrape_src.loop = true
+
+  derrape_flt = audio_ctx.createBiquadFilter()
+  derrape_flt.type = "bandpass"
+  derrape_flt.frequency.value = 1250
+  derrape_flt.Q.value = 4.5
+
+  derrape_gn = audio_ctx.createGain()
+  derrape_gn.gain.value = 0.0
+
+  derrape_src.connect(derrape_flt)
+  derrape_flt.connect(derrape_gn)
+  derrape_gn.connect(audio_ctx.destination)
+  derrape_src.start()
+}
+
+def tono(tipo, f0, f1, dur, vol) {
+  if audio_ctx == null or not sonido_on { return }
+  t = audio_ctx.currentTime
+  osc = audio_ctx.createOscillator()
+  osc.type = tipo
+  osc.frequency.setValueAtTime(f0, t)
+  osc.frequency.exponentialRampToValueAtTime(max(f1, 25.0), t + dur)
+  gn = audio_ctx.createGain()
+  gn.gain.setValueAtTime(vol, t)
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur)
+  osc.connect(gn)
+  gn.connect(audio_ctx.destination)
+  osc.start(t)
+  osc.stop(t + dur + 0.02)
+}
+
+def ruido_golpe(dur, f0, f1, vol) {
+  if audio_ctx == null or not sonido_on { return }
+  t = audio_ctx.currentTime
+  bsz = int(audio_ctx.sampleRate * dur)
+  buf = audio_ctx.createBuffer(1, bsz, audio_ctx.sampleRate)
+  dat = buf.getChannelData(0)
+  i = 0
+  while i < bsz {
+    dat[i] = (random() * 2.0 - 1.0) * (1.0 - i / bsz)
+    i += 1
+  }
+  src = audio_ctx.createBufferSource()
+  src.buffer = buf
+  flt = audio_ctx.createBiquadFilter()
+  flt.type = "lowpass"
+  flt.frequency.setValueAtTime(f0, t)
+  flt.frequency.exponentialRampToValueAtTime(max(f1, 40.0), t + dur)
+  gn = audio_ctx.createGain()
+  gn.gain.setValueAtTime(vol, t)
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur)
+  src.connect(flt)
+  flt.connect(gn)
+  gn.connect(audio_ctx.destination)
+  src.start(t)
+}
+
+def snd_choque() {
+  ruido_golpe(0.32, 850, 55, 0.55)
+  tono("sawtooth", 145, 38, 0.25, 0.22)
+}
+
+def snd_turbo() {
+  tono("sawtooth", 220, 880, 0.28, 0.14)
+  tono("sine", 440, 1320, 0.32, 0.10)
+}
+
+def snd_vuelta() {
+  tono("square", 523.25, 523.25, 0.10, 0.10)
+  tono("square", 659.25, 659.25, 0.10, 0.10)
+  tono("square", 783.99, 1046.5, 0.22, 0.12)
+}
+
+def actualizar_audio() {
+  if audio_ctx == null or motor_osc1 == null { return }
+  if game_over or not sonido_on {
+    motor_gain.gain.setTargetAtTime(0.0, audio_ctx.currentTime, 0.08)
+    derrape_gn.gain.setTargetAtTime(0.0, audio_ctx.currentTime, 0.06)
+    return
+  }
+
+  vel_norm = clamp(velocidad / 1500.0, 0.0, 1.3)
+  marcha_pos = (vel_norm * 4.5) - floor(vel_norm * 4.5)
+  rpm = 46.0 + marcha_pos * 64.0 + vel_norm * 38.0
+  if turbo_timer > 0.0 { rpm += 32.0 }
+
+  motor_osc1.frequency.setTargetAtTime(rpm, audio_ctx.currentTime, 0.05)
+  motor_osc2.frequency.setTargetAtTime(rpm * 1.98, audio_ctx.currentTime, 0.05)
+  motor_gain.gain.setTargetAtTime(0.08 + vel_norm * 0.05, audio_ctx.currentTime, 0.06)
+
+  int_derrape = 0.0
+  if derrapando and abs(velocidad) > 350.0 {
+    int_derrape = clamp(0.04 + carga_turbo * 0.05, 0.0, 0.11)
+  }
+  derrape_flt.frequency.setTargetAtTime(1100.0 + carga_turbo * 550.0, audio_ctx.currentTime, 0.06)
+  derrape_gn.gain.setTargetAtTime(int_derrape, audio_ctx.currentTime, 0.06)
+}
+
+# ── Obstáculos visibles, rivales y partículas ─────────────────────────────────
+def crear_obstaculo() {
+  carril_idx = int(floor(random() * 3.0)) - 1
+  ox = carril_idx * 210.0 + (random() - 0.5) * 40.0
+  obstaculos.push({
+    x: ox,
+    w: 78.0,
+    h: 48.0,
+    z: Z_FAR - 60.0,
+    golpeado: false
+  })
+}
+
+def crear_rivales() {
+  rivales = []
+  colores = ["#ff3b5c", "#ffb82e", "#22d3ee", "#c084fc", "#fb7185", "#34d399"]
+  i = 0
+  while i < 6 {
+    carril = ((i % 3) - 1) * 210.0
+    rivales.push({
+      x: carril,
+      carril_obj: carril,
+      z: 580.0 + i * 480.0,
+      vel: 760.0 + i * 70.0 + random() * 80.0,
+      cd_carril: 1.8 + random() * 2.5,
+      color: colores[i % len(colores)],
+      adelantado: false
+    })
+    i += 1
+  }
+}
+
+def emitir_chispas(px, py, n, col, v_max) {
+  i = 0
+  while i < n {
+    ang = random() * 6.28318
+    spd = 45.0 + random() * v_max
+    particulas.push({
+      x: px,
+      y: py,
+      vx: cos(ang) * spd,
+      vy: sin(ang) * spd - 35.0,
+      vida: 0.25 + random() * 0.35,
+      max: 0.60,
+      r: 1.8 + random() * 2.8,
+      color: col
+    })
+    i += 1
+  }
+}
+
+def reiniciar() {
+  coche_x     = 0.0
+  coche_vx    = 0.0
+  velocidad   = 0.0
+  dist_pista  = 0.0
+  vuelta      = 1
+  puntos      = 0
+  tiempo_vta  = 0.0
+  derrapando  = false
+  dir_derrape = 0.0
+  carga_turbo = 0.0
+  turbo_timer = 0.0
+  invul       = 1.2
+  shake       = 0.0
+  spawn_obs_d = 650.0
+  game_over   = false
+  obstaculos  = []
+  particulas  = []
+  crear_rivales()
+  crear_obstaculo()
+}
+
+reiniciar()
+
+# ── Bucle de actualización ────────────────────────────────────────────────────
+def update(dt) {
+  reloj += dt
+  actualizar_audio()
+
+  if shake > 0.0 { shake = max(0.0, shake - 42.0 * dt) }
+  if invul > 0.0 { invul -= dt }
+  if turbo_timer > 0.0 { turbo_timer -= dt }
+
+  np = []
+  i = 0
+  while i < len(particulas) {
+    pt = particulas[i]
+    pt.x += pt.vx * dt
+    pt.y += pt.vy * dt
+    pt.vy += 260.0 * dt
+    pt.vida -= dt
+    if pt.vida > 0.0 { np.push(pt) }
+    i += 1
+  }
+  particulas = np
+
+  if game_over {
+    if keyboard.enter { reiniciar() }
+    return
+  }
+
+  tiempo_vta += dt
+
+  acel = 0.0
+  if keyboard.up or keyboard.KeyW { acel += 1.0 }
+  if keyboard.down or keyboard.KeyS { acel -= 1.0 }
+
+  vel_max = 1320.0
+  if turbo_timer > 0.0 {
+    vel_max = 1720.0
+    velocidad += 1400.0 * dt
+  }
+
+  if acel > 0.0 {
+    velocidad += 920.0 * acel * dt
+  } elif acel < 0.0 {
+    velocidad += 1350.0 * acel * dt
+  } else {
+    velocidad -= 340.0 * dt
+  }
+
+  fuera_asfalto = abs(coche_x) > ROAD_W
+  if fuera_asfalto and velocidad > 760.0 {
+    velocidad -= 650.0 * dt
+  }
+
+  velocidad = clamp(velocidad, 0.0, vel_max)
+
+  gir = 0.0
+  if keyboard.left  or keyboard.KeyA { gir -= 1.0 }
+  if keyboard.right or keyboard.KeyD { gir += 1.0 }
+
+  quiere_derrape = keyboard.space or keyboard.ShiftLeft or keyboard.ShiftRight or keyboard.KeyZ
+
+  if quiere_derrape and not derrapando and abs(gir) > 0.1 and velocidad > 420.0 {
+    derrapando = true
+    dir_derrape = gir
+    carga_turbo = 0.15
+  }
+
+  if derrapando {
+    if not quiere_derrape or velocidad < 260.0 {
+      if carga_turbo >= 0.45 {
+        turbo_timer = 0.75 + min(carga_turbo, 1.4) * 0.65
+        puntos += int(carga_turbo * 250)
+        snd_turbo()
+      }
+      derrapando = false
+      dir_derrape = 0.0
+      carga_turbo = 0.0
+    } else {
+      giro_efectivo = dir_derrape * 1.15 + gir * 0.45
+      coche_vx += giro_efectivo * 780.0 * dt
+      carga_turbo = min(1.6, carga_turbo + dt * (0.65 + abs(gir) * 0.35))
+      puntos += int(dt * 120 * (1.0 + carga_turbo))
+
+      p_car = proy_pista(coche_x, 0.0, Z_CAR)
+      col_ch = "#ffcc44"
+      if carga_turbo >= 1.0 { col_ch = "#22ffff" }
+      emitir_chispas(p_car[0] + dir_derrape * 22.0, p_car[1] - 4.0, 2, col_ch, 110.0)
+    }
+  } else {
+    coche_vx += gir * 690.0 * dt
+  }
+
+  curva_actual = curva_en(dist_pista + Z_CAR)
+  coche_vx -= curva_actual * (velocidad / 1200.0) * 195.0 * dt
+
+  coche_vx *= (1.0 - clamp(6.2 * dt, 0.0, 0.95))
+  coche_x = clamp(coche_x + coche_vx * dt, -ROAD_W - 150.0, ROAD_W + 150.0)
+
+  avance = velocidad * dt
+  dist_pista += avance
+  puntos += int(avance * 0.035)
+
+  if dist_pista >= TRACK_LEN {
+    dist_pista -= TRACK_LEN
+    if mejor_vta == 0.0 or tiempo_vta < mejor_vta {
+      mejor_vta = tiempo_vta
+    }
+    tiempo_vta = 0.0
+    vuelta += 1
+    puntos += 1000
+    snd_vuelta()
+    if vuelta > vueltas_tot {
+      game_over = true
+      if puntos > record { record = puntos }
+    }
+  }
+
+  spawn_obs_d -= avance
+  if spawn_obs_d <= 0.0 {
+    crear_obstaculo()
+    spawn_obs_d = 900.0 + random() * 600.0
+  }
+
+  no = []
+  i = 0
+  while i < len(obstaculos) {
+    ob = obstaculos[i]
+    ob.z -= avance
+    if not ob.golpeado and abs(ob.z - Z_CAR) < 36.0 and abs(ob.x - coche_x) < (ob.w * 0.5 + 24.0) {
+      ob.golpeado = true
+      velocidad *= 0.62
+      turbo_timer = 0.0
+      puntos = max(0, puntos - 150)
+      if invul <= 0.0 {
+        invul = 0.50
+        shake = 14.0
+        snd_choque()
+        p_ob = proy_pista(ob.x, 16.0, Z_CAR)
+        emitir_chispas(p_ob[0], p_ob[1], 22, "#ff6b35", 230.0)
+      }
+    }
+    if ob.z > Z_CAM - 60.0 { no.push(ob) }
+    i += 1
+  }
+  obstaculos = no
+
+  i = 0
+  while i < len(rivales) {
+    rv = rivales[i]
+    rv.cd_carril -= dt
+    if rv.cd_carril <= 0.0 {
+      rv.cd_carril = 1.8 + random() * 2.8
+      rv.carril_obj = ((floor(random() * 3.0)) - 1.0) * 210.0
+    }
+    rv.x += (rv.carril_obj - rv.x) * clamp(2.2 * dt, 0.0, 1.0)
+    rv.z += (rv.vel - velocidad) * dt
+
+    if rv.z < Z_CAM - 120.0 {
+      rv.z = Z_FAR - random() * 250.0
+      rv.x = ((floor(random() * 3.0)) - 1.0) * 210.0
+      rv.carril_obj = rv.x
+      rv.adelantado = false
+    } elif rv.z > Z_FAR + 150.0 {
+      rv.z = Z_CAM + 380.0 + random() * 400.0
+      rv.adelantado = false
+    }
+
+    if not rv.adelantado and rv.z < Z_CAR - 20.0 and rv.z > Z_CAM {
+      rv.adelantado = true
+      puntos += 200
+    }
+
+    if abs(rv.z - Z_CAR) < 42.0 and abs(rv.x - coche_x) < 66.0 {
+      sep = 1.0
+      if coche_x < rv.x { sep = -1.0 }
+      coche_x += sep * 22.0
+      coche_vx = sep * 320.0
+      rv.x -= sep * 28.0
+      velocidad *= 0.78
+      turbo_timer = 0.0
+      if invul <= 0.0 {
+        invul = 0.45
+        shake = 12.0
+        snd_choque()
+        p_col = proy_pista((coche_x + rv.x) * 0.5, 18.0, Z_CAR)
+        emitir_chispas(p_col[0], p_col[1], 18, "#ffaa33", 210.0)
+      }
+    }
+
+    i += 1
+  }
+}
+
+# ── Dibujo sin acumulación de alfa ──────────────────────────────────────────
+def dibujar_carretera() {
+  sx = 0.0
+  sy = 0.0
+  if shake > 0.0 {
+    sx = (random() * 2.0 - 1.0) * shake
+    sy = (random() * 2.0 - 1.0) * shake
+  }
+
+  # Cielo sólido arriba y terreno sólido abajo (una sola pasada, sin alfa acumulado)
+  fill_rect(0, 0, WIDTH, HEIGHT, color: "#0b1b18")
+  fill_rect(0, 0, WIDTH, int(CY_BASE + 24.0), color: "#0a1128")
+
+  # Montañas en el horizonte
+  curva_h = curva_en(dist_pista + Z_FAR * 0.7)
+  offset_m = -curva_h * 140.0 - coche_x * 0.12
+  mx = -240.0 + (offset_m - floor(offset_m / 240.0) * 240.0)
+  while mx < WIDTH + 260.0 {
+    fill_poly([mx, mx + 120.0, mx + 240.0], [CY_BASE + 24.0, CY_BASE - 38.0, CY_BASE + 24.0], color: "#15224c")
+    mx += 240.0
+  }
+
+  paso_z = (Z_FAR - Z_CAM) / NUM_BANDS
+  desp_s = dist_pista - floor(dist_pista / paso_z) * paso_z
+
+  k = NUM_BANDS - 1
+  while k >= 0 {
+    z0 = Z_CAM + k * paso_z - desp_s
+    z1 = z0 + paso_z
+    if z0 < Z_CAM { z0 = Z_CAM }
+
+    idx_seg = int(floor((dist_pista + z0) / paso_z))
+    alterno = (idx_seg % 2) == 0
+
+    arcen_w = ROAD_W * 1.16
+    l0 = proy_pista(-ROAD_W, 0.0, z0)
+    r0 = proy_pista( ROAD_W, 0.0, z0)
+    al0 = proy_pista(-arcen_w, 0.0, z0)
+    ar0 = proy_pista( arcen_w, 0.0, z0)
+
+    l1 = proy_pista(-ROAD_W, 0.0, z1)
+    r1 = proy_pista( ROAD_W, 0.0, z1)
+    al1 = proy_pista(-arcen_w, 0.0, z1)
+    ar1 = proy_pista( arcen_w, 0.0, z1)
+
+    a = niebla(z0)
+
+    # Pianos / arcenes
+    col_piano = "#c82333"
+    if alterno { col_piano = "#e2e8f0" }
+    fill_poly([al0[0] + sx, l0[0] + sx, l1[0] + sx, al1[0] + sx], [al0[1] + sy, l0[1] + sy, l1[1] + sy, al1[1] + sy], color: col_piano, alpha: a)
+    fill_poly([r0[0] + sx, ar0[0] + sx, ar1[0] + sx, r1[0] + sx], [r0[1] + sy, ar0[1] + sy, ar1[1] + sy, r1[1] + sy], color: col_piano, alpha: a)
+
+    # Asfalto
+    col_asf = "#22283c"
+    if alterno { col_asf = "#29314a" }
+    fill_poly([l0[0] + sx, r0[0] + sx, r1[0] + sx, l1[0] + sx], [l0[1] + sy, r0[1] + sy, r1[1] + sy, l1[1] + sy], color: col_asf, alpha: a)
+
+    # Líneas de carril
+    if alterno {
+      c1_0 = proy_pista(-ROAD_W * 0.33, 0.0, z0)
+      c1_1 = proy_pista(-ROAD_W * 0.33, 0.0, z1)
+      c2_0 = proy_pista( ROAD_W * 0.33, 0.0, z0)
+      c2_1 = proy_pista( ROAD_W * 0.33, 0.0, z1)
+      w_lin = max(1.0, 4.5 * c1_0[2])
+      draw_line(c1_0[0] + sx, c1_0[1] + sy, c1_1[0] + sx, c1_1[1] + sy, color: "#cbd5e1", width: w_lin, alpha: a * 0.75)
+      draw_line(c2_0[0] + sx, c2_0[1] + sy, c2_1[0] + sx, c2_1[1] + sy, color: "#cbd5e1", width: w_lin, alpha: a * 0.75)
+    }
+
+    # Postes laterales
+    if (idx_seg % 3) == 0 {
+      p_izq = proy_pista(-ROAD_W * 1.25, 42.0, z0)
+      p_der = proy_pista( ROAD_W * 1.25, 42.0, z0)
+      r_post = max(2.0, 9.0 * p_izq[2])
+      fill_rect(p_izq[0] - r_post * 0.5 + sx, p_izq[1] - r_post + sy, r_post, r_post * 2.0, color: "#38bdf8", alpha: a * 0.85)
+      fill_rect(p_der[0] - r_post * 0.5 + sx, p_der[1] - r_post + sy, r_post, r_post * 2.0, color: "#fb7185", alpha: a * 0.85)
+    }
+
+    k -= 1
+  }
+}
+
+def dibujar_obstaculo_3d(ob) {
+  base = proy_pista(ob.x, 0.0, ob.z)
+  top  = proy_pista(ob.x, ob.h, ob.z)
+  px = base[0]
+  py = base[1]
+  s  = base[2]
+  hw = ob.w * 0.5 * s
+  if hw < 3.0 { return }
+  a = niebla(ob.z)
+
+  fill_ellipse(px, py, hw * 1.2, max(2.0, hw * 0.35), color: "#000000", alpha: 0.45 * a)
+
+  y_b = py
+  y_t = top[1]
+  if y_t >= y_b { y_t = y_b - max(4.0, hw * 1.1) }
+  xs = [px - hw, px + hw, px + hw * 0.86, px - hw * 0.86]
+  ys = [y_b, y_b, y_t, y_t]
+  fill_poly(xs, ys, color: "#f97316", alpha: a)
+  stroke_poly(xs, ys, color: "#fef08a", width: max(1.0, 2.2 * s), alpha: a)
+}
+
+def dibujar_coche_3d(rx, z, col, es_jugador) {
+  base = proy_pista(rx, 0.0, z)
+  px = base[0]
+  py = base[1]
+  s  = base[2]
+
+  escala = s * 1.7     # tamaño en unidades de mundo: 34 * 1.7 ≈ 58 de ancho, igual para rivales y jugador
+
+  w = 34.0 * escala
+  h = 22.0 * escala
+  if w < 4.0 { return }
+
+  a = niebla(z)
+  fill_ellipse(px, py, w * 1.15, max(2.0, h * 0.35), color: "#000000", alpha: 0.45 * a)
+
+  yaw = clamp(coche_vx / 650.0, -0.35, 0.35)
+  if not es_jugador { yaw = 0.0 }
+  if derrapando and es_jugador { yaw += dir_derrape * 0.22 }
+
+  off_techo = yaw * w * 0.55
+
+  rw = w * 0.24
+  rh = h * 0.55
+  fill_rect(px - w * 0.92, py - rh, rw, rh, color: "#111827", alpha: a)
+  fill_rect(px + w * 0.92 - rw, py - rh, rw, rh, color: "#111827", alpha: a)
+
+  xs_b = [px - w * 0.82, px + w * 0.82, px + w * 0.72, px - w * 0.72]
+  ys_b = [py - h * 0.15, py - h * 0.15, py - h * 0.72, py - h * 0.72]
+  fill_poly(xs_b, ys_b, color: col, alpha: a)
+  stroke_poly(xs_b, ys_b, color: "#e2e8f0", width: max(1.0, 1.5 * escala), alpha: a * 0.8)
+
+  xs_t = [px - w * 0.52 + off_techo, px + w * 0.52 + off_techo, px + w * 0.40 + off_techo, px - w * 0.40 + off_techo]
+  ys_t = [py - h * 0.70, py - h * 0.70, py - h * 1.12, py - h * 1.12]
+  fill_poly(xs_t, ys_t, color: "#0f172a", alpha: a)
+  stroke_poly(xs_t, ys_t, color: "#94a3b8", width: max(1.0, 1.2 * escala), alpha: a * 0.8)
+
+  fill_rect(px - w * 0.68, py - h * 0.55, w * 0.28, max(2.0, h * 0.22), color: "#ff2a4b", alpha: a)
+  fill_rect(px + w * 0.40, py - h * 0.55, w * 0.28, max(2.0, h * 0.22), color: "#ff2a4b", alpha: a)
+
+  if es_jugador and turbo_timer > 0.0 {
+    fl = 0.8 + random() * 0.5
+    fill_circle(px - w * 0.35, py - h * 0.28, 7.0 * fl, color: "#22ffff")
+    fill_circle(px + w * 0.35, py - h * 0.28, 7.0 * fl, color: "#22ffff")
+  }
+}
+
+def dibujar_hud() {
+  text("PUNTOS " + puntos, x: 16, y: 14, size: 18, color: "#f8fafc")
+  text("VUELTA " + min(vuelta, vueltas_tot) + "/" + vueltas_tot, x: 16, y: 38, size: 15, color: "#38bdf8")
+  text("TIEMPO " + floor(tiempo_vta * 10) / 10 + "s", x: 16, y: 58, size: 13, color: "#94a3b8")
+
+  text("RÉCORD " + record, x: WIDTH - 16, y: 14, size: 14, color: "#cbd5e1", align: "right")
+  kmh = int(velocidad * 0.16)
+  text(kmh + " KM/H", x: WIDTH - 16, y: 34, size: 18, color: "#34d399", align: "right")
+
+  bw = 220.0
+  bx = (WIDTH - bw) * 0.5
+  by = HEIGHT - 30.0
+  fill_rect(bx, by, bw, 12, color: "#0f172a")
+  pct = clamp(carga_turbo / 1.2, 0.0, 1.0)
+  if turbo_timer > 0.0 { pct = 1.0 }
+  col_b = "#fbbf24"
+  if carga_turbo >= 0.45 { col_b = "#34d399" }
+  if carga_turbo >= 1.0 or turbo_timer > 0.0 { col_b = "#22d3ee" }
+  fill_rect(bx, by, bw * pct, 12, color: col_b)
+  stroke_rect(bx, by, bw, 12, color: "#64748b", width: 1)
+
+  etiqueta = "DERRAPE [ESPACIO/SHIFT]"
+  if turbo_timer > 0.0 {
+    etiqueta = "¡TURBO ACTIVO!"
+  } elif carga_turbo >= 0.45 {
+    etiqueta = "¡SUELTA PARA TURBO!"
+  }
+  text(etiqueta, x: WIDTH * 0.5, y: by - 18, size: 12, color: col_b, align: "center")
+}
+
+def draw() {
+  dibujar_carretera()
+
+  i = 0
+  while i < len(obstaculos) {
+    dibujar_obstaculo_3d(obstaculos[i])
+    i += 1
+  }
+
+  i = 1
+  while i < len(rivales) {
+    t = rivales[i]
+    j = i - 1
+    while j >= 0 and rivales[j].z < t.z {
+      rivales[j + 1] = rivales[j]
+      j -= 1
+    }
+    rivales[j + 1] = t
+    i += 1
+  }
+
+  i = 0
+  while i < len(rivales) {
+    rv = rivales[i]
+    if rv.z >= Z_CAR {
+      dibujar_coche_3d(rv.x, rv.z, rv.color, false)
+    }
+    i += 1
+  }
+
+  if not game_over {
+    dibujar_coche_3d(coche_x, Z_CAR, "#2563eb", true)
+  }
+
+  i = 0
+  while i < len(rivales) {
+    rv = rivales[i]
+    if rv.z < Z_CAR and rv.z > Z_CAM {
+      dibujar_coche_3d(rv.x, rv.z, rv.color, false)
+    }
+    i += 1
+  }
+
+  i = 0
+  while i < len(particulas) {
+    pt = particulas[i]
+    al = clamp(pt.vida / pt.max, 0.0, 1.0)
+    fill_circle(pt.x, pt.y, pt.r * (0.5 + al * 0.6), color: pt.color, alpha: al)
+    i += 1
+  }
+
+  dibujar_hud()
+
+  if game_over {
+    fill_rect(0, 0, WIDTH, HEIGHT, color: "#030712", alpha: 0.65)
+    text("CARRERA COMPLETADA", x: WIDTH * 0.5, y: HEIGHT * 0.5 - 56, size: 40, color: "#38bdf8", align: "center")
+    text("PUNTOS " + puntos, x: WIDTH * 0.5, y: HEIGHT * 0.5 - 4, size: 24, color: "#ffffff", align: "center")
+    if mejor_vta > 0.0 {
+      text("MEJOR VUELTA: " + floor(mejor_vta * 100) / 100 + "s", x: WIDTH * 0.5, y: HEIGHT * 0.5 + 30, size: 16, color: "#34d399", align: "center")
+    }
+    text("Pulsa ENTER para correr de nuevo", x: WIDTH * 0.5, y: HEIGHT * 0.5 + 64, size: 15, color: "#cbd5e1", align: "center")
+  }
+}
+
+def on_key_down(key) {
+  audio_init()
+  if key == "KeyM" { sonido_on = not sonido_on }
+}

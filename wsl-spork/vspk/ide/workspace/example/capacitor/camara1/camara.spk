@@ -1,0 +1,20 @@
+# @title "Mi App"
+# @color "#6200ee"
+# @windowW 390
+# @windowH 350
+
+import "gui"
+import "capacitor.camera"
+import "capacitor.haptics"
+
+app "Mi App" {
+  page Home "/" {
+    state {
+      foto = ""
+      status = "Pulsa el botón para tomar una foto"
+    }
+
+    h2 "Cámara" { style:"font-size:18" }
+    text status
+  }
+}

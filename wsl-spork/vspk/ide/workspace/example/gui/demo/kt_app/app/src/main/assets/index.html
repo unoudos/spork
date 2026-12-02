@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6200ee">
+<title>Demo Visual Spork</title>
+<!--HEAD-->
+<link rel="stylesheet" href="spork.min.css">
+<style>:root{--sz-primary:#6200ee;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<div class="sz-col"><h1 class="sz-h1">Visual Spork ⚡</h1><div class="sz-card" style="background:#ffffff;border-radius:16px;border:1px solid #e5e5ea"><h2 class="sz-h2">Contador</h2><span data-spork-text="count"></span><div class="sz-row"><button id="mas" class="sz-btn sz-btn-filled" data-spork-on="click:__h1($event)" style="background:#6200ee;border-radius:99px">＋</button><button id="menos" class="sz-btn sz-btn-filled" data-spork-on="click:__h2($event)">－</button><button id="reset" class="sz-btn sz-btn-filled" data-spork-on="click:__h3($event)" style="background:#999">Reset</button></div></div><div class="sz-card" style="background:#ffffff;border-radius:16px;border:1px solid #e5e5ea"><h2 class="sz-h2">Saludo</h2><label class="sz-field"><span class="sz-label">Tu nombre</span><input id="nom" data-spork-bind="nombre" class="sz-input"></label><div class="sz-contents" data-spork-if="(nombre !== &quot;&quot;)"><span data-spork-text="saludar(nombre)"></span></div></div></div>
+
+
+</div></div>
+<script src="spork.min.js"></script>
+<script>
+window.__state = {};
+Object.defineProperty(window, "count", { configurable: true, enumerable: true, get: () => __state["count"], set: v => { Spork.set("count", v); } });
+Object.defineProperty(window, "nombre", { configurable: true, enumerable: true, get: () => __state["nombre"], set: v => { Spork.set("nombre", v); } });
+function saludar(nombre) {
+  return (("Hola, " + nombre) + "!");
+}
+
+function __h1(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { count = (count + 1); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h2(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { count = (count - 1); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h3(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { count = 0; })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+
+Spork.init({ "count": (0) });
+Spork.init({ "nombre": ("") });
+
+
+
+
+
+</script>
+</body>
+</html>

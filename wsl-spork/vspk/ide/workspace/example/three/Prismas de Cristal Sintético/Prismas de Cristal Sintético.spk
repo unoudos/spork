@@ -1,0 +1,119 @@
+# @title "Prismas de Cristal Sintético"
+# @color "#ffffff"
+# @fullscreen true
+# @orientation "landscape"
+import "gui"
+import "three"
+
+bloques = []
+t = 0.0
+
+# Configuración de la cuadrícula hiperbólica
+FILAS = 12
+COLUMNAS = 12
+TOTAL_BLOQUES = FILAS * COLUMNAS
+DISTANCIA = 1.4
+
+def setup() {
+  # Fondo blanco puro para un look minimalista y de alta gama
+  renderer.setClearColor(0xffffff)
+  
+  # Cámara elevada observando la cuadrícula en un ángulo isométrico
+  camera.position.set(10, 12, 16)
+  camera.lookAt(0, -1.0, 0)
+
+  # Luz ambiental intensa para eliminar las sombras negras y dar un tono pastel
+  scene.add(AmbientLight(0xeeebf5, 0.8))
+
+  # Luz Direccional 1: Oro sutil desde la izquierda
+  luz_oro = DirectionalLight(0xffccaa, 2.5)
+  luz_oro.position.set(-10, 15, -5)
+  scene.add(luz_oro)
+
+  # Luz Direccional 2: Neón Esmeralda/Cian hiper-brillante desde la derecha
+  luz_neon = DirectionalLight(0x00ffcc, 3.0)
+  luz_neon.position.set(10, 18, 10)
+  scene.add(luz_neon)
+
+  # Luz de Contraste: Magenta desde abajo para teñir las bases de los prismas
+  luz_base = DirectionalLight(0xff00aa, 2.0)
+  luz_base.position.set(0, -10, 0)
+  scene.add(luz_base)
+
+  # Material de cristal ultra pulido y cerámico (Blanco base + reflejos cromáticos)
+  mat_cristal = MeshStandardMaterial({ 
+    color: 0xf8f9fa, 
+    roughness: 0.01, 
+    metalness: 0.1,      # Bajo metalizado para que actúe como vidrio/cerámica
+    wireframe: false 
+  })
+
+  # Generación de la matriz de prismas centrada en el origen
+  desfaseX = (COLUMNAS * DISTANCIA) / 2.0
+  desfaseZ = (FILAS * DISTANCIA) / 2.0
+
+  for z in range(FILAS) {
+    for x in range(COLUMNAS) {
+      
+      # Usamos cilindros de pocas caras (prismas hexagonales) y cajas estilizadas
+      geo = CylinderGeometry(0.4, 0.4, 3.0, 6)
+      if (x + z) % 2 == 0 {
+        geo = BoxGeometry(0.7, 3.0, 0.7)
+      }
+
+      prisma = Mesh(geo, mat_cristal)
+      
+      # Posicionamiento inicial plano en la rejilla
+      posX = x * DISTANCIA - desfaseX
+      posZ = z * DISTANCIA - desfaseZ
+      prisma.position.set(posX, 0, posZ)
+      
+      scene.add(prisma)
+      bloques.push(prisma)
+    }
+  }
+}
+
+def draw(delta) {
+  # Flujo del tiempo suave
+  t = t + delta * 1.8
+
+  index = 0
+  for z in range(FILAS) {
+    for x in range(COLUMNAS) {
+      prisma = bloques[index]
+
+      # 1. Algoritmo de Olas Cruzadas (Ondas concéntricas desde el centro)
+      distancia_centro = sqrt((x - COLUMNAS/2)*(x - COLUMNAS/2) + (z - FILAS/2)*(z - FILAS/2))
+      
+      # Modulación matemática de la onda fractal
+      onda = sin(t - distancia_centro * 0.6) * cos(t * 0.4 + x * 0.2)
+      
+      # 2. Deformación de Posición Dinámica (Efecto ecualizador óptico)
+      # El prisma sube, baja y se estira armónicamente
+      altura_calculada = onda * 1.8
+      prisma.position.y = altura_calculada
+      
+      # 3. Rotación matemática sutil dependiente de su altura
+      # Solo rotan sobre el eje Y cuando la ola los levanta
+      prisma.rotation.y = onda * 0.5
+      prisma.rotation.x = sin(t * 0.5) * 0.05 # Cabeceo milimétrico para romper la rigidez
+
+      # 4. Modulación de Escala Reactiva
+      # Hacemos que los prismas se vuelvan agujas delgadas o bloques robustos según la ola
+      escalaY = 1.0 + (onda * 0.4)
+      escalaX = 1.0 - (onda * 0.2)
+      prisma.scale.set(escalaX, escalaY, escalaX)
+
+      index = index + 1
+    }
+  }
+
+  # 5. Movimiento cinemático de dron de la cámara
+  # Planea en círculos muy lentos y flota verticalmente para apreciar los reflejos pastel
+  camera.position.x = 12.0 + sin(t * 0.15) * 4.0
+  camera.position.z = 14.0 + cos(t * 0.15) * 4.0
+  camera.position.y = 10.0 + sin(t * 0.3) * 2.0
+  
+  camera.lookAt(0, sin(t * 0.5) * 0.5, 0)
+}

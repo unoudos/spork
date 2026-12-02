@@ -1,0 +1,60 @@
+import web
+import "sqlite"
+
+db_path = script_dir() + "/tienda.db"
+if f_exists_q(db_path) { f_delete(db_path) }
+
+db = sqlite_open(db_path)
+print("BD abierta: " + db["path"])
+
+sqlite_exec(db, "DROP TABLE IF EXISTS productos")
+sqlite_exec(db, "CREATE TABLE productos (id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, precio REAL NOT NULL, stock INTEGER DEFAULT 0)")
+
+sql_insert = "INSERT OR IGNORE INTO productos (nombre, precio, stock) VALUES (?, ?, ?)"
+sqlite_run(db, sql_insert, ["Manzana",   0.50, 100])
+sqlite_run(db, sql_insert, ["Pan",       1.20,  50])
+sqlite_run(db, sql_insert, ["Leche",     0.90,  75])
+sqlite_run(db, sql_insert, ["Cafe",      3.50,  30])
+sqlite_run(db, sql_insert, ["Chocolate", 2.10,  60])
+print("Productos insertados")
+
+# Consultar todos
+todos = sqlite_query(db, "SELECT * FROM productos ORDER BY precio ASC")
+n = size(todos)
+print("\n=== Productos (" + str(n) + ") ===")
+for d in todos {
+    prod_id = d['id']
+    nombre = d['nombre']
+    precio = d['precio']
+    stock  = d['stock']
+    print("  [" + str(prod_id) + "] " + nombre + "  " + str(precio) + " EUR  (stock: " + str(stock) + ")")
+}
+
+# Filtrar caros
+caros = todos | filter -> { _['precio'] > 1.0 }
+nc = size(caros)
+print("\n=== Precio > 1 EUR (" + str(nc) + ") ===")
+for d in caros {
+    print("  " + d['nombre'] + " -> " + str(d['precio']) + " EUR")
+}
+
+# Actualizar
+sqlite_run(db, "UPDATE productos SET stock = stock - 10 WHERE nombre = ?", ["Cafe"])
+print("\nStock de Cafe actualizado")
+
+# Verificar
+cafe = sqlite_query_params(db, "SELECT * FROM productos WHERE nombre = ?", ["Cafe"])
+if size(cafe) > 0 {
+    print("  Cafe stock ahora: " + str(cafe[0]['stock']))
+}
+
+# Resumen
+stats = sqlite_query(db, "SELECT COUNT(*) as total, AVG(precio) as media, SUM(stock) as unidades FROM productos")
+s = stats[0]
+print("\n=== Resumen ===")
+print("  Total productos : " + str(s['total']))
+print("  Precio medio    : " + str(s['media']) + " EUR")
+print("  Unidades totales: " + str(s['unidades']))
+
+sqlite_close(db)
+print("\nListo")

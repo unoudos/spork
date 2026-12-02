@@ -1,0 +1,36 @@
+#@py
+print("Hola desde Spork con llaves!")
+print ""
+def saludar(nombre) {
+    print("Hola, #{nombre}!")
+}
+
+saludar("mundo")
+print ""
+if (5 > 3) {
+    print("cinco es mayor que tres")
+} else {
+    print("esto no pasará")
+}
+print ""
+
+print ""
+print (-2**4)
+print ""
+letras = ["a", "b", "c", "d"]
+print(letras)
+print ""print ""
+print(" ")
+coordenadas = (10, 20, 30)
+lat, lon, alt = coordenadas
+print(f"Latitud: {lat}")
+print(" ")
+x = 3
+y = 5
+print("Operadores Relacionales")
+print("x==y = #{x==y}") # False
+print(f"x!=y = {x != y}") # True
+print("x>y  = #{x>y}" ) # False
+print("x<y  = #{x<y)} ") # True
+print("x>=y = #{x>=y}") # False
+print("x<=y = #{x<=y}") # True

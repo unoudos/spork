@@ -1,0 +1,15 @@
+wasmc {
+  def calcular(n: int): float_array {
+    result = []
+    for i in range(n) {
+      push(result, float(i) * 1.5)
+    }
+    return result
+  }
+}
+
+js {
+  calcular(10000);                   // ejecutar primero
+  const datos = calcular.read();     // leer después — Float64Array zero-copy
+  console.log(datos[0], datos.length);
+}

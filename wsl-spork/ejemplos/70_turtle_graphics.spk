@@ -1,0 +1,54 @@
+import "turtle"
+
+# Configuración inicial (opcionales)
+turtle.speed(5)        # 1–10, o "fastest" para sin animación
+turtle.bgcolor("black")
+turtle.pencolor("cyan")
+turtle.pensize(2)
+
+# Movimiento
+turtle.forward(100)    # fd(100) — alias
+turtle.backward(50)    # bk(50)
+turtle.right(90)       # rt(90)
+turtle.left(45)        # lt(45)
+turtle.goto(0, 0)      # mover a coordenadas absolutas
+turtle.home()          # volver al origen, heading 0
+
+# Lápiz
+turtle.penup()         # pu() — levantar lápiz
+turtle.pendown()       # pd() — bajar lápiz
+turtle.pencolor("red")
+turtle.fillcolor("#ff0")
+turtle.pensize(3)
+
+# Figuras
+turtle.begin_fill()
+for i in range(6) {
+  turtle.forward(80)
+  turtle.right(60)
+}
+turtle.end_fill()
+
+# Estado y utilidades
+turtle.position()      # [x, y] actuales
+turtle.heading()       # ángulo actual (0 = derecha)
+turtle.distance(0, 0)  # distancia al punto dado
+turtle.reset()         # borrar todo, volver al origen
+turtle.clear()         # borrar trazos, mantener posición
+turtle.hideturtle()    # ht() — ocultar el cursor
+turtle.showturtle()    # st()
+turtle.stamp()         # dejar marca de la tortuga en el canvas
+
+# Texto
+turtle.write("Hola", { font: "16px sans-serif", align: "center" })
+
+# Eventos
+def on_click(x, y) {
+  turtle.goto(x, y)
+}
+turtle.onclick(on_click)
+
+def on_reset() {
+  turtle.reset()
+}
+turtle.on_reset(on_reset)

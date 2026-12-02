@@ -1,0 +1,14 @@
+def doble(x: int) {
+  return x * 2
+}
+
+def suma(*nums) {
+  return nums | reduce(->(a, b) { a + b })
+}
+
+def crear_usuario(nombre, **opts) {
+  return { nombre: nombre, admin: opts["admin"] }
+}
+
+print(suma(1, 2, 3, 4))          # → 10
+print(crear_usuario("Ana", **{ admin: true }))

@@ -1,0 +1,20 @@
+
+print "Comprobando entorno..."
+
+download("https://unpkg.com/brain.js@2.0.0-beta.2/dist/brain-browser.min.js", "brain.js")
+
+print "Entrenando red neuronal..."
+
+bun {
+    const brain = require('./brain.js');
+    const net = new brain.NeuralNetwork();
+
+    net.train([
+        { input: [0, 0], output: [0] },
+        { input: [1, 1], output: [1] }
+    ]);
+
+    const resultado = net.run([1, 1]);
+    console.log("IA resultado: " + resultado[0]);
+    
+}

@@ -1,0 +1,158 @@
+# @title "SporkZero Turbo Racer"
+import "zero"
+
+WIDTH = 480
+HEIGHT = 600
+TITLE = "SporkZero Turbo Racer"
+BG = (34, 139, 34) # Hierba en los bordes (Verde)
+
+# Parámetros de la carretera
+linea_carretera_x = 100
+ancho_carretera = 280
+linea_centro_y = 0.0
+velocidad_scroll = 300.0
+
+# Mi coche (Jugador)
+coche_x = 220.0
+coche_y = 480.0
+coche_w = 35
+coche_h = 60
+velocidad_jugador = 250.0
+
+# Tráfico (Coches rivales)
+rivales = []
+tiempo_rival = 0.0
+frecuencia_rivales = 1.5 # Un rival nuevo cada 1.5 segundos
+velocidad_rivales = 150.0
+
+# Control del juego
+puntuacion = 0
+juego_terminado = false
+
+def chocan(x1, y1, w1, h1, x2, y2, w2, h2) {
+  return x1 < x2+w2 and x1+w1 > x2 and y1 < y2+h2 and y1+h1 > y2
+}
+
+def reiniciar() {
+  coche_x = 220.0
+  coche_y = 480.0
+  rivales = []
+  tiempo_rival = 0.0
+  frecuencia_rivales = 1.5
+  velocidad_rivales = 150.0
+  puntuacion = 0
+  juego_terminado = false
+}
+
+def update(dt) {
+  if juego_terminado {
+    if keyboard.enter { reiniciar() }
+    return
+  }
+
+  # 1. Movimiento del jugador (Solo eje X, dentro de la carretera)
+  if keyboard.left and coche_x > linea_carretera_x {
+    coche_x -= velocidad_jugador * dt
+  }
+  if keyboard.right and coche_x < (linea_carretera_x + ancho_carretera - coche_w) {
+    coche_x += velocidad_jugador * dt
+  }
+
+  # 2. Efecto de movimiento de las líneas de la carretera
+  linea_centro_y += velocidad_scroll * dt
+  if linea_centro_y > 40 {
+    linea_centro_y = 0.0
+  }
+
+  # 3. Generación de coches rivales
+  tiempo_rival += dt
+  if tiempo_rival >= frecuencia_rivales {
+    tiempo_rival = 0.0
+    # Elegir carril aleatorio (Izquierdo o Derecho en píxeles)
+    carril_x = random(linea_carretera_x + 20, linea_carretera_x + ancho_carretera - 55)
+    # Color del rival aleatorio simulado por tipo (1=Rojo, 2=Amarillo, 3=Blanco)
+    tipo_color = random(1, 4) 
+    rivales.add({ x: carril_x, y: -70.0, w: 35, h: 60, tipo: tipo_color })
+  }
+
+  # 4. Mover rivales y detectar colisiones
+  for r in rivales {
+    r.y += (velocidad_rivales + (velocidad_scroll * 0.2)) * dt
+
+    # ¿Nos la hemos pegado?
+    if chocan(coche_x, coche_y, coche_w, coche_h, r.x, r.y, r.w, r.h) {
+      juego_terminado = true
+    }
+  }
+
+  # 5. Limpieza de coches superados y subida de puntuación
+  rivales_vivos = []
+  for r in rivales {
+    if r.y < HEIGHT {
+      rivales_vivos.add(r)
+    } else {
+      # Si pasa el límite de la pantalla, lo hemos esquivado con éxito
+      puntuacion += 10
+      
+      # Dificultad progresiva: sube el ritmo cada 100 puntos
+      if puntuacion % 100 == 0 {
+        velocidad_scroll += 25.0
+        frecuencia_rivales *= 0.95
+      }
+    }
+  }
+  rivales = rivales_vivos
+}
+
+def draw() {
+  if juego_terminado {
+    text("¡BRUTAL ACCIDENTE!", x: WIDTH / 2, y: 220, size: 32, color: "#ff3333", align: "center")
+    text("Puntuación: " + puntuacion, x: WIDTH / 2, y: 270, size: 20, color: "#fff", align: "center")
+    text("ENTER para volver a la pista", x: WIDTH / 2, y: 320, size: 14, color: "#aaa", align: "center")
+    return
+  }
+
+  # Dibujar el asfalto (Gris oscuro)
+  fill_rect(linea_carretera_x, 0, ancho_carretera, HEIGHT, color: "#444444")
+
+  # Dibujar líneas laterales de la carretera (Blancas continuas)
+  fill_rect(linea_carretera_x - 5, 0, 5, HEIGHT, color: "#ffffff")
+  fill_rect(linea_carretera_x + ancho_carretera, 0, 5, HEIGHT, color: "#ffffff")
+
+  # Dibujar líneas del centro (Discontinuas en movimiento)
+  for y_linea in range(0, 15) {
+    pos_y = (y_linea * 40) + linea_centro_y
+    fill_rect(linea_carretera_x + (ancho_carretera / 2) - 3, pos_y, 6, 20, color: "#ffffff")
+  }
+
+  # Dibujar Coches Rivales
+  for r in rivales {
+    col_rival = "#ff3333" # Por defecto rojo
+    if r.tipo == 2 { col_rival = "#f0c243" } # Amarillo
+    if r.tipo == 3 { col_rival = "#ffffff" } # Blanco
+
+    # Chasis principal
+    fill_rect(r.x, r.y, r.w, r.h, color: col_rival)
+    # Parabrisas y ruedas oscuras
+    fill_rect(r.x + 4, r.y + 15, r.w - 8, 10, color: "#222222")
+    fill_rect(r.x - 3, r.y + 8, 3, 12, color: "#111") # Rueda del izq
+    fill_rect(r.x + r.w, r.y + 8, 3, 12, color: "#111") # Rueda del der
+    fill_rect(r.x - 3, r.y + r.h - 20, 3, 12, color: "#111") # Rueda tras izq
+    fill_rect(r.x + r.w, r.y + r.h - 20, 3, 12, color: "#111") # Rueda tras der
+  }
+
+  # Dibujar el Coche del Jugador (Deportivo Azul)
+  fill_rect(coche_x, coche_y, coche_w, coche_h, color: "#0066ff")
+  # Alerón trasero
+  fill_rect(coche_x - 4, coche_y + coche_h - 6, coche_w + 8, 6, color: "#0044cc")
+  # Parabrisas delantero (Mirando hacia arriba)
+  fill_rect(coche_x + 4, coche_y + 12, coche_w - 8, 12, color: "#aaddff")
+  # Ruedas del jugador
+  fill_rect(coche_x - 3, coche_y + 10, 3, 12, color: "#111")
+  fill_rect(coche_x + coche_w, coche_y + 10, 3, 12, color: "#111")
+  fill_rect(coche_x - 3, coche_y + coche_h - 22, 3, 12, color: "#111")
+  fill_rect(coche_x + coche_w, coche_y + coche_h - 22, 3, 12, color: "#111")
+
+  # Marcador superior
+  text("DISTANCIA: " + puntuacion + " KM", x: 20, y: 20, size: 18, color: "#ffff00")
+}

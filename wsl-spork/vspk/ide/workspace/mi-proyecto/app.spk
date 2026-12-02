@@ -1,0 +1,7 @@
+import "gui"
+
+app "mi-proyecto" {
+  page Home "/" {
+    h1 "mi-proyecto"
+  }
+}

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#B3E5FC">
+<title>Pronóstico del Tiempo - Málaga</title>
+<link rel="icon" type="image/x-icon" href="assets/icon.ico">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#B3E5FC;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<h1 class="sz-h1">Visual Spork ⚡</h1><h1 class="sz-h1"><span data-spork-text="ciudad"></span></h1><div class="text-center flex flex-col items-center gap-2 p-4 font-sans text-black"><h2 class="sz-h2"><span data-spork-text="text"></span></h2><span data-spork-text="`Temperatura actual: ${temp}°C`"></span><span data-spork-text="`${pronostico}`"></span><span data-spork-text="`${max_temp}°C ${min_temp}°C`"></span><span data-spork-text="`💧 Humedad: ${humedad}%`"></span><span data-spork-text="`💨 Viento: ${viento} km/h - ${dviento}`"></span><div class="sz-row"><img class="sz-img" style="width:50px;height:50px" data-spork-attrs="{&quot;src&quot;:`${img_dia}`}"><img class="sz-img" style="width:50px;height:50px" data-spork-attrs="{&quot;src&quot;:`${img_hora}`}"><img class="sz-img" style="width:50px;height:50px" data-spork-attrs="{&quot;src&quot;:`${img_luna}`}"></div>
+
+
+</div></div>
+<script src="assets/spork.min.js"></script>
+<script>
+const __spkWeb = (() => {
+  const mem = new Map(), F = 'spk:file:';
+  const st = {
+    get: k => { try { return localStorage.getItem(k); } catch { return mem.has(k) ? mem.get(k) : null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch { mem.set(k, v); } },
+    del: k => { try { localStorage.removeItem(k); } catch { mem.delete(k); } },
+  };
+  const str = x => typeof x === 'string' ? x : (x !== null && typeof x === 'object'
+    ? (() => { try { return JSON.stringify(x, (_, v) => typeof v === 'bigint' ? String(v) : v); } catch { return String(x); } })() : String(x));
+  const out = () => document.getElementById('spork-console');
+  let active = null;                                   // campo de input() abierto: el texto nuevo se inserta antes
+  const show = s => { const e = out(); if (!e) return; const t = document.createTextNode(s);
+    active && active.parentNode === e ? e.insertBefore(t, active) : e.append(t); e.scrollTop = e.scrollHeight; };
+  let line = '';
+  const W = {
+    print: (...a) => { const v = a.map(x => typeof x === 'bigint' ? String(x) : x); if (line) { console.log(line + v.map(str).join(' ')); line = ''; } else console.log(...v); show(a.map(str).join(' ') + '\n'); },
+    write: s => { s = String(s); show(s); line += s; const i = line.lastIndexOf('\n'); if (i >= 0) { console.log(line.slice(0, i)); line = line.slice(i + 1); } },
+    err: s => { console.error(s); show(String(s) + '\n'); },
+    fail: e => { console.error(e); show(String((e && e.stack) || e) + '\n'); },
+    clear: () => { const e = out(); if (e) e.textContent = ''; line = ''; console.clear(); },
+    // input(): un campo de texto en la consola de la p\u00E1gina (o en una barra inferior si no hay consola); Enter lo env\u00EDa
+    input: p => new Promise(res => {
+      p = p == null ? '' : String(p);
+      const e = out(), inp = document.createElement('input'); let bar = null;
+      inp.type = 'text'; inp.autocomplete = 'off'; inp.spellcheck = false;
+      inp.style.cssText = 'background:transparent;border:0;outline:0;color:inherit;font:inherit;padding:0;margin:0;width:60%;caret-color:currentColor';
+      if (e) { show(p); e.append(inp); e.onclick = () => inp.focus(); e.scrollTop = e.scrollHeight; }
+      else { bar = document.createElement('label'); bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;padding:8px 12px;background:#111;color:#eee;font:14px ui-monospace,Consolas,monospace;z-index:99999';
+        bar.append(p + ' ', inp); document.body.append(bar); }
+      active = inp; inp.focus();
+      inp.addEventListener('keydown', ev => { if (ev.key !== 'Enter') return; ev.preventDefault();
+        const v = inp.value; active = null; inp.remove(); if (bar) bar.remove(); if (e) { e.onclick = null; show(v + '\n'); }
+        console.log(p + v); res(v); });
+    }),
+    exit: c => { throw new Error('exit(' + (c == null ? 0 : c) + ')'); },
+    nope: n => { throw new Error(n + '() no existe en el navegador'); },
+    fread: p => { const v = st.get(F + p); if (v === null) throw new Error('f_read: no existe ' + p); return v; },
+    fwrite: (p, v) => { st.set(F + p, str(v)); },
+    fappend: (p, v) => { st.set(F + p, (st.get(F + p) ?? '') + String(v)); },
+    fhas: p => st.get(F + p) !== null,
+    fdel: p => { st.del(F + p); },
+    save: (name, data) => { const b = data instanceof Blob ? data : new Blob([data]); const a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = String(name).split('/').pop(); document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
+    download: async (u, name) => { const r = await fetch(u); if (!r.ok) throw new Error('download ' + r.status + ': ' + u); W.save(name, await r.blob()); },
+    hash: async (alg, s) => Array.from(new Uint8Array(await crypto.subtle.digest(alg, new TextEncoder().encode(String(s))))).map(b => b.toString(16).padStart(2, '0')).join(''),
+    b64e: s => { let r = ''; new TextEncoder().encode(String(s)).forEach(x => { r += String.fromCharCode(x); }); return btoa(r); },
+    b64d: s => new TextDecoder().decode(Uint8Array.from(atob(String(s)), c => c.charCodeAt(0))),
+    // worker("x.htx"): Web Worker compilado a assets/x.worker.js. w.send(x) / w.on_message(fn) / w.close(). Lo que el worker imprime sale aqu\u00ED.
+    worker: p => {
+      if (/\.wasm$/i.test(String(p))) return W.wasm(p);
+      const url = /\.js$/i.test(String(p)) ? String(p) : 'assets/' + String(p).split(/[\\/]/).pop().replace(/\.(htx|htv|spk)$/i, '') + '.worker.js';
+      const w = new Worker(url), o = { _h: null, raw: w, send: x => { w.postMessage(x); return o; }, on_message: f => { o._h = f; return o; }, close: () => { w.terminate(); } };
+      w.onmessage = e => { const m = e.data;
+        if (!m || typeof m !== 'object' || !('t' in m)) { o._h && o._h(m); return; }
+        if (m.t === 'msg') { o._h && o._h(m.d); } else if (m.t === 'out') W.print(m.s); else if (m.t === 'w') W.write(m.s);
+        else if (m.t === 'err' || m.t === 'fail') W.err(m.s); else if (m.t === 'clear') W.clear(); };
+      w.onerror = e => { W.err('worker ' + url + ': ' + (e.message || 'no se pudo cargar')); };
+      return o;
+    },
+    // pool("x.htx", n): n workers del mismo archivo (n por defecto = n\u00FAcleos, m\u00E1x. 16). p.send(m) reparte por turnos, p.send_to(i, m) elige uno,
+    // p.broadcast(m) manda a todos, p.on_message(fn(r, i)) recibe de cualquiera (i = n\u00BA de worker), p.size, p.close().
+    pool: (p, n) => {
+      if (/\.wasm$/i.test(String(p))) throw new Error('pool(): solo para workers de Spork (.htx); para wasm usa worker("x.wasm")');
+      const k = Math.max(1, Math.min(16, Math.floor(Number(n) || navigator.hardwareConcurrency || 4)));
+      const ws = Array.from({ length: k }, () => W.worker(p));
+      let rr = 0;
+      const P = { size: k, workers: ws,
+        send: m => { ws[rr++ % k].send(m); return P; },
+        send_to: (i, m) => { if (!ws[i]) throw new Error('pool: no existe el worker ' + i + ' (hay ' + k + ')'); ws[i].send(m); return P; },
+        broadcast: m => { ws.forEach(w => w.send(m)); return P; },
+        on_message: f => { ws.forEach((w, i) => w.on_message(r => f(r, i))); return P; },
+        close: () => { ws.forEach(w => w.close()); } };
+      return P;
+    },
+    // worker("x.wasm"): un worker gen\u00E9rico (assets/spork.wasm.worker.js) carga x.wasm y x.wasm.json (los genera \u00ABspork compile wasmc\u00BB).
+    // await w.call("suma", 2, 3) llama a la funci\u00F3n exportada y devuelve una promesa; i64 \u2192 Number, str \u2192 string, float_array \u2192 Float64Array.
+    wasm: p => {
+      const base = new URL(String(p), location.href).href, w = new Worker('assets/spork.wasm.worker.js'), pend = new Map();
+      let seq = 0;
+      const ready = new Promise((ok, no) => { pend.set(0, { ok, no }); });
+      ready.catch(() => {});
+      w.onmessage = e => { const m = e.data, q = pend.get(m.id); if (!q) return; pend.delete(m.id); m.error ? q.no(new Error(m.error)) : q.ok(m.result); };
+      w.onerror = e => { const er = new Error('wasm ' + base + ': ' + (e.message || 'no se pudo cargar el worker')); pend.forEach(q => q.no(er)); pend.clear(); };
+      w.postMessage({ id: 0, init: { wasm: base, manifest: base + '.json' } });
+      return { __wasm: true, raw: w, ready: () => ready, close: () => { w.terminate(); },
+        call: (fn, ...args) => ready.then(() => new Promise((ok, no) => { const id = ++seq; pend.set(id, { ok, no }); w.postMessage({ id, fn: String(fn), args }); })) };
+    },
+    // call(f, args\u2026) del prelude: f(args\u2026); si f es un worker de wasm, f.call(fn, args\u2026)
+    call: (f, ...a) => (f && f.__wasm) ? f.call(...a) : f(...a),
+    send: () => W.nope('send'), onMessage: () => W.nope('on_message'),   // solo existen dentro de un #@worker
+  };
+  return W;
+})();
+window.__state = {};
+Object.defineProperty(window, "ciudad", { configurable: true, enumerable: true, get: () => __state["ciudad"], set: v => { Spork.set("ciudad", v); } });
+Object.defineProperty(window, "fecha", { configurable: true, enumerable: true, get: () => __state["fecha"], set: v => { Spork.set("fecha", v); } });
+Object.defineProperty(window, "temp", { configurable: true, enumerable: true, get: () => __state["temp"], set: v => { Spork.set("temp", v); } });
+Object.defineProperty(window, "pronostico", { configurable: true, enumerable: true, get: () => __state["pronostico"], set: v => { Spork.set("pronostico", v); } });
+Object.defineProperty(window, "max_temp", { configurable: true, enumerable: true, get: () => __state["max_temp"], set: v => { Spork.set("max_temp", v); } });
+Object.defineProperty(window, "min_temp", { configurable: true, enumerable: true, get: () => __state["min_temp"], set: v => { Spork.set("min_temp", v); } });
+Object.defineProperty(window, "humedad", { configurable: true, enumerable: true, get: () => __state["humedad"], set: v => { Spork.set("humedad", v); } });
+Object.defineProperty(window, "viento", { configurable: true, enumerable: true, get: () => __state["viento"], set: v => { Spork.set("viento", v); } });
+Object.defineProperty(window, "dviento", { configurable: true, enumerable: true, get: () => __state["dviento"], set: v => { Spork.set("dviento", v); } });
+Object.defineProperty(window, "img_dia", { configurable: true, enumerable: true, get: () => __state["img_dia"], set: v => { Spork.set("img_dia", v); } });
+Object.defineProperty(window, "img_hora", { configurable: true, enumerable: true, get: () => __state["img_hora"], set: v => { Spork.set("img_hora", v); } });
+Object.defineProperty(window, "img_luna", { configurable: true, enumerable: true, get: () => __state["img_luna"], set: v => { Spork.set("img_luna", v); } });
+
+
+
+
+Spork.init({ "ciudad": ("") });
+Spork.init({ "fecha": ("") });
+Spork.init({ "temp": ("") });
+Spork.init({ "pronostico": ("") });
+Spork.init({ "max_temp": ("") });
+Spork.init({ "min_temp": ("") });
+Spork.init({ "humedad": ("") });
+Spork.init({ "viento": ("") });
+Spork.init({ "dviento": ("") });
+Spork.init({ "img_dia": ("") });
+Spork.init({ "img_hora": ("") });
+Spork.init({ "img_luna": ("") });
+
+
+
+(async () => { try { (async () => { let xml, localidad, dia, hora; try { xml = (await (await (async (__u) => { if (window.SporkBridge) { const __b = String(window.SporkBridge.httpGet(__u)); if (__b.startsWith('__ERR__:')) throw new Error(__b.slice(8)); return __b; } const __r = await fetch(/^https?:/i.test(__u) ? (window.__spkProxy ? '/proxy?url=' + encodeURIComponent(__u) : window.__vspk ? 'spk://proxy/' + encodeURIComponent(__u) : __u) : __u); if (!__r.ok) throw new Error('http_get ' + __r.status); return __r.text(); })(String("https://xml.tutiempo.net/xml/3589.xml")))); localidad = (((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>[\\s\\S]*?<\\/' + __t + '>')); return __m ? __m[0] : ""; })(xml, "localidad")); dia = (((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>[\\s\\S]*?<\\/' + __t + '>')); return __m ? __m[0] : ""; })(xml, "dia")); hora = (((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>[\\s\\S]*?<\\/' + __t + '>')); return __m ? __m[0] : ""; })(xml, "hora")); ciudad = (((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + __t + '>')); return __m ? __m[1].trim() : "N/A"; })(localidad, "nombre")); fecha = (((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + __t + '>')); return __m ? __m[1].trim() : "N/A"; })(dia, "fecha_larga")); temp = (((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + __t + '>')); return __m ? __m[1].trim() : "N/A"; })(hora, "temperatura")); pronostico = (((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + __t + '>')); return __m ? __m[1].trim() : "N/A"; })(dia, "texto")); max_temp = (((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + __t + '>')); return __m ? __m[1].trim() : "N/A"; })(dia, "temp_maxima")); min_temp = (((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + __t + '>')); return __m ? __m[1].trim() : "N/A"; })(dia, "temp_minima")); humedad = (((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + __t + '>')); return __m ? __m[1].trim() : "N/A"; })(hora, "humedad")); viento = (((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + __t + '>')); return __m ? __m[1].trim() : "N/A"; })(hora, "viento")); dviento = (((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + __t + '>')); return __m ? __m[1].trim() : "N/A"; })(hora, "dir_viento")); img_dia = ((((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + __t + '>')); return __m ? __m[1].trim() : "N/A"; })(dia, "icono"))).replaceAll("http://", () => "https://"); img_hora = ((((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + __t + '>')); return __m ? __m[1].trim() : "N/A"; })(hora, "icono"))).replaceAll("http://", () => "https://"); img_luna = ((((__s, __t) => { const __m = String(__s).match(new RegExp('<' + __t + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + __t + '>')); return __m ? __m[1].trim() : "N/A"; })(dia, "ico_fase_luna"))).replaceAll("http://", () => "https://"); } catch (e) { __spkWeb.print("Error al cargar los datos del clima:", e); } })(); } catch (e) { console.error('[state_load]', e); } finally { Spork.refresh(); } })();
+
+</script>
+</body>
+</html>

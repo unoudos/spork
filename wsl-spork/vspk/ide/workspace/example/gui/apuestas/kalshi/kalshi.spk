@@ -1,0 +1,98 @@
+# @title "Kalshi Risk-Reward Scanner"
+# @color "#004D40"
+# @bgColor "#f0faf9"
+
+app "Kalshi Scanner" {
+  page Home "/" {
+    state {
+      cargando      = true
+      error         = ""
+      oportunidades = []
+      ultima_act    = ""
+    }
+
+    load_server {
+      try {
+        results = ""
+        bun {
+          // Paginar hasta 500 mercados o 5 páginas
+          let __allMarkets = [];
+          let __cursor = null;
+          for (let __page = 0; __page < 5; __page++) {
+            const __url = "https://external-api.kalshi.com/trade-api/v2/markets?status=open&limit=100"
+              + (__cursor ? "&cursor=" + encodeURIComponent(__cursor) : "");
+            const __res = await fetch(__url, {
+              headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0" }
+            });
+            if (!__res.ok) break;
+            const __data = JSON.parse(await __res.text());
+            const __batch = __data["markets"] ?? [];
+            __allMarkets = __allMarkets.concat(__batch);
+            __cursor = __data["cursor"] ?? null;
+            if (!__cursor || __batch.length === 0) break;
+          }
+          const __ops = [];
+          for (const m of __allMarkets) {
+            const yes_ask = parseFloat(m["yes_ask_dollars"]) * 100;
+            const no_ask  = parseFloat(m["no_ask_dollars"])  * 100;
+            // Filtro: al menos uno de los dos lados tiene precio válido
+            const yes_ok = !isNaN(yes_ask) && yes_ask > 1 && yes_ask < 99;
+            const no_ok  = !isNaN(no_ask)  && no_ask  > 1 && no_ask  < 99;
+            if (!yes_ok && !no_ok) continue;
+            const ya = yes_ok ? yes_ask : (100 - no_ask);
+            const na = no_ok  ? no_ask  : (100 - yes_ask);
+            const lado         = ya < na ? "SÍ" : "NO";
+            const precio       = ya < na ? ya : na;
+            const ganancia     = 100 - precio;
+            const ratio        = ganancia / precio;
+            const ineficiencia = 100 - (ya + na);
+            const score        = ratio * 10 + Math.abs(ineficiencia);
+            __ops.push({
+              ticker: m["ticker"], title: m["title"],
+              lado, precio: precio.toFixed(1), ganancia: ganancia.toFixed(1),
+              ratio: ratio.toFixed(2), ineficiencia: ineficiencia.toFixed(1),
+              score, vol: m["volume_fp"] ?? "0"
+            });
+          }
+          __ops.sort((a, b) => b.score - a.score);
+          console.log("Total mercados:", __allMarkets.length, "| Con precio:", __ops.length);
+          results = JSON.stringify(__ops.slice(0, 10));
+        }
+        oportunidades = from_json(results)
+        cargando      = false
+        ultima_act    = "Datos actualizados. (#{len(oportunidades)} oportunidades)"
+      } except e {
+        cargando = false
+        error    = "Error: #{e}"
+      }
+    }
+
+    h1 "📊 Kalshi Risk-Reward Scanner"
+    p "Top oportunidades por ratio ganancia/riesgo."
+
+    if cargando         { p "⏳ Cargando mercados desde Kalshi..." }
+    if error != ""      { p "⚠️ #{error}" }
+    if ultima_act != "" { p "✅ #{ultima_act}" }
+
+    for op in oportunidades {
+      surface {
+        h3 "#{op['ticker']} — #{op['title']}"
+        row {
+          surface { p "Comprar #{op['lado']}";         p "Precio: #{op['precio']}¢"  }
+          surface { p "Ganancia: +#{op['ganancia']}¢"; p "Ratio: #{op['ratio']}x"    }
+          surface { p "Inef: #{op['ineficiencia']}¢";  p "Volumen: #{op['vol']}"     }
+        }
+      }
+    }
+
+    button "🔄 Actualizar" {
+      onClick: {
+        cargando      = true
+        oportunidades = []
+        ultima_act    = ""
+        error         = ""
+        __runLoadServer_home()
+      }
+    }
+  }
+}

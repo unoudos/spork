@@ -1,0 +1,12 @@
+{
+"v":1,
+"hash":"638#5e96dbb1",
+"entries":[
+{"k":"form","at":4,"ind":"","v":{"title":"Dashboard","w":390,"h":432,"color":"#0f7524","state":"tipo = \"bar\"","layout":"flow"}},
+{"k":"ctl","at":14,"ind":"      ","v":{"id":"Heading11","t":"h1","x":0,"y":0,"w":220,"h":40,"p":{"text":"Dashboard de ventas"}}},
+{"k":"ctl","at":15,"ind":"      ","v":{"id":"Row1","t":"row","x":0,"y":0,"w":200,"h":56,"p":{"wrap":"1","self":"center"}}},
+{"k":"ctl","at":16,"ind":"        ","v":{"id":"Button1","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Barras","variant":"filled","onClick":"tipo = \"bar\"","arrow":1},"par":"Row1"}},
+{"k":"ctl","at":17,"ind":"        ","v":{"id":"Button2","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Línea","variant":"filled","onClick":"tipo = \"line\"","arrow":1},"par":"Row1"}},
+{"k":"ctl","at":18,"ind":"        ","v":{"id":"Button3","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Tarta","variant":"filled","onClick":"tipo = \"pie\"","arrow":1,"bg":"#d90808"},"par":"Row1"}},
+{"k":"ctl","at":20,"ind":"      ","v":{"id":"Bloque1","t":"chart","x":0,"y":0,"w":320,"h":220,"p":{"type":"=tipo","label":"Ventas 2024","xs":"[\"Ene\",\"Feb\",\"Mar\",\"Abr\"]","ys":"[120, 190, 150, 220]","title":"","xlabel":"","ylabel":"","width":"","self":"center"}}}
+]}

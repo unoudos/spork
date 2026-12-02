@@ -1,0 +1,7 @@
+#@py
+#Función que suma dos números
+def sumador(a,b){
+resultado = a + b
+return resultado
+}
+p sumador(15,45) #60

@@ -1,0 +1,66 @@
+import web
+
+<style>body{margin:0;background:#1e1e2e;color:#cdd6f4;font-family:'Courier New',monospace;padding:16px}
+       #out{white-space:pre-wrap;font-size:14px;line-height:1.5}</style>
+<div id="bar" style="display:none;gap:8px;align-items:flex-start;flex-wrap:wrap;margin-bottom:12px">
+  <input type="file" id="f" title="archivo de entrada">
+  <textarea id="t" rows="2" placeholder="…o escribe/pega texto aquí (va por la entrada estándar, con el argumento --)" style="flex:1;min-width:220px;background:#313244;color:inherit;border:1px solid #45475a;border-radius:6px;padding:6px;font:inherit"></textarea>
+  <button id="go" style="background:#89b4fa;color:#1e1e2e;border:0;border-radius:6px;padding:8px 16px;font:inherit;cursor:pointer">Ejecutar</button>
+</div>
+<pre id="out"></pre>
+<script type="module">
+// File aquí es el File del shim, no el del browser
+import { WASI, File as WasiFile, OpenFile, ConsoleStdout, PreopenDirectory }
+  from './assets/browser_wasi_shim.js';
+
+const out = document.getElementById('out');
+const fIn = document.getElementById('f');
+const tIn = document.getElementById('t');
+const go  = document.getElementById('go');
+const wasmName = "fruta.wasm";
+let wasmMod = null;
+
+// Ejecuta el programa: files = [[nombre, bytes]] montados en '.', extraArgs = argumentos, stdinBytes = entrada estándar
+async function run(files, extraArgs, stdinBytes) {
+  out.textContent = '';
+  const fds = [
+    new OpenFile(new WasiFile(stdinBytes ?? new Uint8Array())),
+    ConsoleStdout.lineBuffered(msg => { out.textContent += msg + '\n'; }),
+    ConsoleStdout.lineBuffered(msg => { out.textContent += msg + '\n'; }),
+    new PreopenDirectory('.', files.map(([n, b]) => [n, new WasiFile(b)])),
+  ];
+  const wasi = new WASI([wasmName, ...extraArgs], [], fds);
+  try {
+    if (!wasmMod) {
+      // en el .wsk el .wasm va en assets/; suelto, junto a la página
+      let r = await fetch('assets/' + wasmName).catch(() => null);
+      if (!r || !r.ok) r = await fetch(wasmName);
+      if (!r.ok) throw new Error('no se pudo cargar ' + wasmName + ' (' + r.status + ')');
+      wasmMod = await WebAssembly.compile(await r.arrayBuffer());
+    }
+    const inst = await WebAssembly.instantiate(wasmMod, { wasi_snapshot_preview1: wasi.wasiImport });
+    const code = wasi.start(inst);
+    if (code) out.textContent += '\n(salida con código ' + code + ')';
+  } catch (e) { out.textContent += '\n' + e; }
+}
+
+// Primera ejecución: con los argumentos que dé spkui (spkui app.htx archivo.txt); sin ellos, sin argumentos
+const spkuiArgs = window.__spkui_args ?? [];
+const files = [], args = [];
+for (let i = 1; i < spkuiArgs.length; i++) {
+  const arg = spkuiArgs[i];
+  let bytes = null;
+  try { if (typeof __spkui !== 'undefined') { const text = await __spkui.readFile(arg); if (text != null) bytes = new TextEncoder().encode(text); } } catch {}
+  if (!bytes) { try { const r = await fetch(arg); if (r.ok) bytes = new Uint8Array(await r.arrayBuffer()); } catch {} }
+  if (bytes) { const name = arg.replace(/.*[\/]/, ''); files.push([name, bytes]); args.push(name); } else args.push(arg);
+}
+await run(files, args);
+
+// Botón: archivo elegido → se pasa como argumento; si no, el texto → stdin (con --); si no, sin argumentos
+go.onclick = async () => {
+  const f = fIn.files[0];
+  if (f) await run([[f.name, new Uint8Array(await f.arrayBuffer())]], [f.name]);
+  else if (tIn.value) await run([], ['--'], new TextEncoder().encode(tIn.value));
+  else await run([], []);
+};
+</script>

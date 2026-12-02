@@ -1,0 +1,48 @@
+import "gui"
+
+js {
+  (async () => {
+    await new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'canvaskit.js';
+      s.onload = resolve;
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+    // CanvasKitInit carga canvaskit.wasm internamente via locateFile
+    window.ck = await CanvasKitInit({ locateFile: f => './' + f });
+    window.__spkWasmReady = true;
+    window.dispatchEvent(new Event('spork-wasm-ready'));
+  })();
+}
+
+on_wasm_ready {
+  const surface = ck.MakeCanvasSurface('spork_canvas')
+
+  const paint = new ck.Paint()
+  paint.setColor(ck.Color4f(0.2, 0.6, 1.0, 1.0))
+  paint.setStyle(ck.PaintStyle.Fill)
+  paint.setAntiAlias(true)
+
+  const w = 120, h = 70
+  let x = 10, y = 10
+  let dx = 2, dy = 2
+
+  function frame(canvas) {
+    if (x < 0 || x + w > 400) dx *= -1
+    if (y < 0 || y + h > 300) dy *= -1
+    x += dx
+    y += dy
+
+    canvas.clear(ck.WHITE)
+    const rr = ck.RRectXY(ck.LTRBRect(x, y, x+w, y+h), 20, 20)
+    canvas.drawRRect(rr, paint)
+    surface.requestAnimationFrame(frame)
+  }
+
+  surface.requestAnimationFrame(frame)
+}
+
+html {
+  <canvas id="spork_canvas" width="400" height="300"></canvas>
+}

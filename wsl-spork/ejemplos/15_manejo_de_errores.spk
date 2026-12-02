@@ -1,0 +1,8 @@
+try {
+  contenido = f_read("datos.txt")
+  print(contenido)
+} except e {
+  print("Error: #{e}")
+} finally {
+  print("Siempre se ejecuta")
+}

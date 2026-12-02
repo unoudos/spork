@@ -1,0 +1,33 @@
+{
+  "module": "lorenz.wasm",
+  "exports": [
+    {
+      "name": "calcular_xs",
+      "params": [
+        {
+          "name": "n",
+          "type": "i64"
+        },
+        {
+          "name": "dt",
+          "type": "f64"
+        }
+      ],
+      "returns": "float_array"
+    },
+    {
+      "name": "calcular_zs",
+      "params": [
+        {
+          "name": "n",
+          "type": "i64"
+        },
+        {
+          "name": "dt",
+          "type": "f64"
+        }
+      ],
+      "returns": "float_array"
+    }
+  ]
+}

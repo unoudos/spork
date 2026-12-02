@@ -1,0 +1,47 @@
+import "gui"
+# @title "Mis Tareas"
+# @color "#0f766e"
+# @windowW 400
+# @windowH 600
+
+app "Gestor de Tareas" {
+  page Home "/" {
+    state {
+      nueva_tarea = ""
+      tareas = ["Aprender Spork", "Escribir la app de vuelos"]
+    }
+
+    h1 "Mis Tareas 📝"
+    gap 16
+
+    card {
+      input { 
+        label: "Nueva tarea" 
+        bind: nueva_tarea 
+        placeholder: "Ej. Comprar pan"
+      }
+      
+      gap 12
+
+      button {
+        text: "Añadir tarea"
+        onClick: -> {
+          if nueva_tarea != "" {
+            tareas = tareas + [nueva_tarea]
+            nueva_tarea = ""
+          }
+        }
+      }
+    }
+
+    gap 24
+    h3 "Tareas pendientes (#{tareas.length})"
+    
+    for tarea in tareas {
+      card {
+        p tarea
+      }
+      gap 8
+    }
+  }
+}

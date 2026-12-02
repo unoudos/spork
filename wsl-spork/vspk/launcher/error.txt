@@ -1,0 +1,23 @@
+Sí, pero con un matiz: vspk-wm es el gestor de ventanas, y vspk es el escritorio (panel, lanzador, etc.) que corre encima. Son dos binarios distintos.
+
+Qué es vspk-wm: un WM X11 de verdad. Se registra con SUBSTRUCTURE_REDIRECT, envuelve cada ventana en un marco con barra de título (28px), soporta EWMH, 4 escritorios, multimonitor (RandR), snap y tiling por columnas, Alt+Tab y un socket IPC en /tmp/vspk-wm.sock. Al arrancar lanza desktop.whtv con vspk, así que el escritorio es HTML/WebView. Juntos forman un entorno de escritorio para Linux (tipo “SporkOS”).
+
+Lo que no es:
+
+No es Wayland, solo X11.
+No tiene compositor (sin transparencias ni sombras).
+Las decoraciones usan X11 básico (image_text8): sin UTF-8 ni antialiasing.
+El menú nativo (muda) que añadimos no tiene relación: es por ventana.
+
+Problemas que veo en el código:
+
+En Super+Shift+Up y Super+Shift+1..4, los brazos 111 if super_key y 10..13 if super_key van antes que los de && shift, así que nunca se ejecutan.
+drain_cmds solo corre entre eventos X, porque wait_for_event bloquea. Los comandos IPC esperan al siguiente evento (hay que despertar el bucle o usar polling).
+TASKBAR_H es constante (46): se leen los struts pero no se aplican.
+Los keycodes están fijos (dependen del teclado/layout). Mejor resolverlos con el keymap.
+UnmapNotify deja de gestionar la ventana, así que al minimizar o cambiar de escritorio puede perderla.
+No hay manejo de transient, fullscreen ni size hints, y el doble clic en la barra está solo comentado.
+
+Antes de usarlo de verdad, pruébalo en Xephyr (Xephyr :2 -screen 1280x720 y DISPLAY=:2 ./vspk-wm) para que un fallo no te deje sin sesión.
+
+¿Quieres que arregle los puntos 1–3 y 5?

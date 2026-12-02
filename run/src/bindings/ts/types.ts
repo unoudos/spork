@@ -13,5 +13,4 @@ export interface Backend {
   evalJs(js: string): number;
   close(): number;
   run(html: string, o?: RunOptions): number;
-  open(path: string, flags?: number): number;
 }

@@ -1,0 +1,25 @@
+[package]
+name    = "ej1"
+version = "0.1.0"
+edition = "2021"
+
+# WASI: ejecutable portátil — stdin/stdout/stderr/filesystem disponibles
+[[bin]]
+name = "ej1"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3     # velocidad (cálculo/bucles); "z" daba .wasm más pequeño pero ~2.5x más lento
+lto       = true
+codegen-units = 1
+panic     = "abort"
+strip     = true
+
+# Para compilar:
+#   cargo build --target wasm32-wasip1 --release
+# Para ejecutar (elige uno):
+#   wasmtime target/wasm32-wasip1/release/ej1.wasm
+#   wasmer   target/wasm32-wasip1/release/ej1.wasm
+#   node --experimental-wasi-unstable-api run.mjs

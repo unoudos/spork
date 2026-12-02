@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>Q5 Pelota con Sonido</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000000; }
+#app { position: fixed; inset: 0; overflow: hidden; }
+canvas { display: block; position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; }</style>
+<script src="https://cdn.jsdelivr.net/npm/q5@latest/q5.js"></script>
+  <script>
+  (function() {
+    if (typeof navigator !== 'undefined' && navigator.gpu) {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/q5@latest/q5-webgpu.js';
+      document.head.appendChild(s);
+    }
+    // __sketchInit protocol — usado por sketch{} en VSpork
+    window.__sketchInit = function(el, hooks) {
+      for (var k in hooks) window[k] = hooks[k];
+      new Q5(el);
+    };
+  })();
+  </script>
+<script>
+// ── p5.sound loader ──────────────────────────────────────────────────
+(function(){
+  // Intentar cargar p5.sound local primero, si falla usar CDN
+  function loadScript(src, onOk, onErr) {
+    var s = document.createElement('script');
+    s.src = src; s.async = false;
+    s.onload = onOk; s.onerror = onErr;
+    document.head.appendChild(s);
+  }
+  // p5.sound necesita el objeto p5 — crear un stub mínimo si no existe
+  if (typeof window.p5 === 'undefined') {
+    window.p5 = function() {};
+    window.p5.prototype = {};
+  }
+  loadScript('./libs/assets/js/p5.sound.min.js', function() {
+    console.log('[spork] p5.sound cargado localmente');
+    window.__p5soundReady = true;
+  }, function() {
+    loadScript(
+      'https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/addons/p5.sound.min.js',
+      function() { console.log('[spork] p5.sound cargado desde CDN'); window.__p5soundReady = true; },
+      function() { console.warn('[spork] p5.sound no disponible'); }
+    );
+  });
+})();
+
+// ── Spork Sound API ──────────────────────────────────────────────────
+// Estado global del AudioContext compatible con p5.sound
+var __soundCtx = null;
+var __sounds   = {};
+
+function __ensureAudio() {
+  if (!__soundCtx) {
+    __soundCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (__soundCtx.state === 'suspended') __soundCtx.resume();
+  return __soundCtx;
+}
+
+// Activar audio al primer gesto del usuario
+document.addEventListener('click',    function(){ __ensureAudio(); }, { once: false });
+document.addEventListener('keydown',  function(){ __ensureAudio(); }, { once: false });
+document.addEventListener('touchend', function(){ __ensureAudio(); }, { once: false });
+
+// ─────────────────────────────────────────────────────────────────────
+// sound_load(id, url) — carga un archivo de audio
+// ─────────────────────────────────────────────────────────────────────
+function sound_load(id, url) {
+  var snd = new Audio(url);
+  snd.preload = 'auto';
+  __sounds[id] = { el: snd, vol: 1.0, rate: 1.0, loop: false };
+  return id;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// sound_play(id)  — reproduce (desde el inicio)
+// ─────────────────────────────────────────────────────────────────────
+function sound_play(id) {
+  __ensureAudio();
+  var s = __sounds[id]; if (!s) return;
+  s.el.currentTime = 0;
+  s.el.volume  = s.vol;
+  s.el.playbackRate = s.rate;
+  s.el.loop    = s.loop;
+  s.el.play().catch(function(){});
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// sound_stop(id)  — para y rebobina
+// ─────────────────────────────────────────────────────────────────────
+function sound_stop(id) {
+  var s = __sounds[id]; if (!s) return;
+  s.el.pause();
+  s.el.currentTime = 0;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// sound_pause(id) / sound_resume(id)
+// ─────────────────────────────────────────────────────────────────────
+function sound_pause(id)  { var s=__sounds[id]; if(s) s.el.pause(); }
+function sound_resume(id) { __ensureAudio(); var s=__sounds[id]; if(s) s.el.play().catch(function(){}); }
+
+// ─────────────────────────────────────────────────────────────────────
+// sound_volume(id, vol)   — vol 0.0..1.0
+// sound_rate(id, rate)    — velocidad (1.0 = normal)
+// sound_loop(id, looping) — true/false
+// ─────────────────────────────────────────────────────────────────────
+function sound_volume(id, vol)     { var s=__sounds[id]; if(s){ s.vol=vol; s.el.volume=vol; } }
+function sound_rate(id, rate)      { var s=__sounds[id]; if(s){ s.rate=rate; s.el.playbackRate=rate; } }
+function sound_loop(id, looping)   { var s=__sounds[id]; if(s){ s.loop=looping; s.el.loop=looping; } }
+
+// ─────────────────────────────────────────────────────────────────────
+// sound_playing(id) → bool
+// sound_duration(id) → segundos (0 si no cargado)
+// sound_position(id) → segundos actuales
+// ─────────────────────────────────────────────────────────────────────
+function sound_playing(id)  { var s=__sounds[id]; return s ? !s.el.paused : false; }
+function sound_duration(id) { var s=__sounds[id]; return s ? (s.el.duration||0) : 0; }
+function sound_position(id) { var s=__sounds[id]; return s ? s.el.currentTime : 0; }
+
+// ─────────────────────────────────────────────────────────────────────
+// beep(freq, dur, type, vol)  — tono sintético sin archivo
+//   freq: Hz  |  dur: segundos  |  type: "sine"|"square"|"triangle"|"sawtooth"
+// ─────────────────────────────────────────────────────────────────────
+function beep(freq, dur, type, vol) {
+  var ctx = __ensureAudio();
+  var osc  = ctx.createOscillator();
+  var gain = ctx.createGain();
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.type = type || 'sine';
+  osc.frequency.value = freq || 440;
+  var v = (vol !== undefined) ? vol : 0.25;
+  gain.gain.setValueAtTime(v, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + (dur || 0.1));
+  osc.start(ctx.currentTime);
+  osc.stop(ctx.currentTime + (dur || 0.1) + 0.01);
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// mic_start() / mic_amplitude() — micrófono (requiere permiso)
+// ─────────────────────────────────────────────────────────────────────
+var __micStream = null, __micAnalyser = null, __micData = null;
+function mic_start() {
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
+    var ctx = __ensureAudio();
+    __micStream   = stream;
+    __micAnalyser = ctx.createAnalyser();
+    __micAnalyser.fftSize = 256;
+    __micData     = new Uint8Array(__micAnalyser.frequencyBinCount);
+    ctx.createMediaStreamSource(stream).connect(__micAnalyser);
+  }).catch(function(e){ console.warn('[spork] mic_start:', e); });
+}
+function mic_stop() {
+  if (__micStream) { __micStream.getTracks().forEach(function(t){ t.stop(); }); __micStream=null; }
+}
+function mic_amplitude() {
+  if (!__micAnalyser) return 0;
+  __micAnalyser.getByteTimeDomainData(__micData);
+  var sum = 0;
+  for (var i=0; i<__micData.length; i++) { var v=(__micData[i]-128)/128; sum+=v*v; }
+  return Math.sqrt(sum/__micData.length);
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  frameRate(60);
+  bx = width / 2;
+  by = height / 2;
+}
+
+function draw() {
+  let i, t;
+  background(10, 10, 25);
+  trail.push({ x: bx, y: by });
+  if (trail.length > 40) {
+    trail.splice(0, 1);
+  }
+  i = 0;
+  while (i < trail.length) {
+    t = i / trail.length;
+    fill(0, Math.trunc(Number(150 * t)), Math.trunc(Number(255 * t)), Math.trunc(Number(180 * t)));
+    noStroke();
+    circle(trail[i].x, trail[i].y, r * 1.4 * t);
+    i += 1;
+  }
+  bx += vx;
+  by += vy;
+  if (bx >= width - r) {
+    bx = width - r;
+    vx = -vx;
+    beep(523, 0.07, "square", 0.2);
+  }
+  if (bx <= r) {
+    bx = r;
+    vx = -vx;
+    beep(523, 0.07, "square", 0.2);
+  }
+  if (by >= height - r) {
+    by = height - r;
+    vy = -vy;
+    beep(392, 0.1, "triangle", 0.2);
+  }
+  if (by <= r) {
+    by = r;
+    vy = -vy;
+    beep(392, 0.1, "triangle", 0.2);
+  }
+  noStroke();
+  fill(0, 230, 200);
+  circle(bx, by, r * 2);
+  fill(255, 255, 255, 100);
+  circle(bx - r * 0.3, by - r * 0.35, r * 0.7);
+  fill(255, 255, 255, 160);
+  textSize(13);
+  textAlign(LEFT);
+  return text("Clic para activar sonido  |  FPS: " + Math.floor(frameRate()), 16, 22);
+}
+
+function mousePressed() {
+  vx = random(-7, 7);
+  vy = random(-7, 7);
+  if (Math.abs(vx) < 2) {
+    vx = 3;
+  }
+  if (Math.abs(vy) < 2) {
+    vy = 3;
+  }
+  return beep(880, 0.05, "sawtooth", 0.3);
+}
+
+function windowResized() {
+  return resizeCanvas(windowWidth, windowHeight);
+}
+
+var bx = 0.0;
+var by = 0.0;
+var vx = 4.5;
+var vy = 3.2;
+var r = 22;
+var trail = [];
+
+</script>
+<script>(function waitQ5(n){
+  if(typeof Q5!=='undefined'){
+    var _userSetup = window.setup;
+    window.setup = function(){
+      var el = document.documentElement;
+      Object.defineProperty(window, 'windowWidth',  {get:function(){return el.clientWidth||window.innerWidth;}, configurable:true});
+      Object.defineProperty(window, 'windowHeight', {get:function(){return el.clientHeight||window.innerHeight;}, configurable:true});
+      if(_userSetup) _userSetup();
+    };
+    new Q5('global');
+  } else if(n>0){setTimeout(function(){waitQ5(n-1);},50);}
+  else{console.warn('[spork] Q5 no cargó');}
+})(80);</script>
+</body>
+</html>

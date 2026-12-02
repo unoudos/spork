@@ -1,0 +1,20 @@
+#@py
+r = range(1, 11)
+print(length(r))
+print(first(r))
+print(last(r))
+
+pares = filter(r, ->(x) { x % 2 == 0 })
+print(pares)
+
+cuadrados = map(range(1, 6), ->(x) { x * x })
+print(cuadrados)
+print(sum(cuadrados))
+
+# EXPECT:
+# 10
+# 1
+# 10
+# [ 2, 4, 6, 8, 10 ]
+# [ 1, 4, 9, 16, 25 ]
+# 55

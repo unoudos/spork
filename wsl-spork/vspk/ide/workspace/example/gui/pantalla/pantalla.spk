@@ -1,0 +1,142 @@
+import "gui"
+# @title "Emulador Pantalla 16x16"
+# @color "#0f766e"
+
+app "Display16x16" {
+  page Inicio "/" {
+    state {
+      texto_estado = "Sistema listo. 16x16 Multipunto."
+    }
+
+    h1 "🖥️ Emulador Display LED 16x16"
+    p texto_estado
+
+    card {
+      html {
+        <div style="display:flex; flex-direction:column; align-items:center; background:#111; padding:20px; border-radius:12px; width:fit-content; margin: 0 auto;">
+          <canvas id="displayCanvas" width="256" height="256" 
+            style="width: 256px; height: 256px; image-rendering: pixelated; border: 4px solid #333; border-radius: 4px; background: #000;">
+          </canvas>
+        </div>
+      }
+
+      gap 16
+
+      # Inyectamos botones en HTML puro con onclick directo a las funciones globales de window
+      html {
+        <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+          <button onclick="if(window.clearDisplay) window.clearDisplay()" 
+                  style="padding:10px 20px; border-radius:99px; background:#0f766e; color:#fff; font-weight:600; border:none; cursor:pointer;">
+            Limpiar Pantalla
+          </button>
+          <button onclick="if(window.demoDraw) window.demoDraw()" 
+                  style="padding:10px 20px; border-radius:99px; background:#0f766e; color:#fff; font-weight:600; border:none; cursor:pointer;">
+            Dibujar Patrón / Texto
+          </button>
+        </div>
+      }
+    }
+
+    js {
+      function initEmulador() {
+        const canvas = document.getElementById('displayCanvas');
+        if (!canvas) {
+          setTimeout(initEmulador, 50);
+          return;
+        }
+        
+        const ctx = canvas.getContext('2d');
+        const SIZE = 16;
+        const SCALE = canvas.width / SIZE;
+
+        // Preservar la VRAM si ya existe para no borrarla al re-renderizar
+        if (!window.vram) {
+          window.vram = Array(SIZE).fill(0).map(() => Array(SIZE).fill('#000000'));
+        }
+
+        window.render = function() {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          for (let y = 0; y < SIZE; y++) {
+            for (let x = 0; x < SIZE; x++) {
+              ctx.fillStyle = window.vram[y][x];
+              ctx.fillRect(x * SCALE, y * SCALE, SCALE - 1, SCALE - 1);
+            }
+          }
+        };
+
+        window.clearDisplay = function() {
+          window.vram = Array(SIZE).fill(0).map(() => Array(SIZE).fill('#000000'));
+          window.render();
+        };
+
+        window.setPixel = function(x, y, color) {
+          if (x >= 0 && x < SIZE && y >= 0 && y < SIZE) {
+            window.vram[y][x] = color;
+          }
+        };
+
+        window.drawChar = function(char, startX, startY, color) {
+          const fonts = {
+            'S': [
+              [1,1,1],
+              [1,0,0],
+              [1,1,1],
+              [0,0,1],
+              [1,1,1]
+            ],
+            'P': [
+              [1,1,1],
+              [1,0,1],
+              [1,1,1],
+              [1,0,0],
+              [1,0,0]
+            ]
+          };
+          
+          let glyph = fonts[char];
+          if (!glyph) return;
+
+          for (let row = 0; row < glyph.length; row++) {
+            for (let col = 0; col < glyph[row].length; col++) {
+              if (glyph[row][col] === 1) {
+                window.setPixel(startX + col, startY + row, color);
+              }
+            }
+          }
+        };
+
+        window.demoDraw = function() {
+          window.clearDisplay();
+
+          // 1. Marco exterior
+          for(let i = 0; i < SIZE; i++) {
+            window.setPixel(i, 0, '#ff0055');
+            window.setPixel(i, SIZE - 1, '#ff0055');
+            window.setPixel(0, i, '#ff0055');
+            window.setPixel(SIZE - 1, i, '#ff0055');
+          }
+
+          // 2. Diagonal
+          for(let i = 1; i < SIZE - 1; i++) {
+            window.setPixel(i, i, '#00ffcc');
+          }
+
+          // 3. Texto
+          window.drawChar('S', 3, 6, '#ffff00');
+          window.drawChar('P', 8, 6, '#ffff00');
+
+          window.render();
+        };
+
+        // Renderizado inicial al cargar
+        window.render();
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initEmulador);
+      } else {
+        initEmulador();
+      }
+    }
+  }
+}

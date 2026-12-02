@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>ajedrez</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>html,body{margin:0;height:100%;background:#f6f8fa}#spork-console{position:fixed;inset:0;box-sizing:border-box;margin:0;padding:12px 16px;overflow:auto;background:#111;color:#e6e6e6;font:14px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}#spork-console:empty{display:none}html:has(canvas),html:has(canvas) body{background:#f6f8fa}#app:has(canvas) #spork-console{top:auto;max-height:30vh;border-top:1px solid #333}html.sz-hc,html.sz-hc body{background:#f6f8fa}#app.sz-hc #spork-console{top:auto;max-height:30vh;border-top:1px solid #333}</style>
+<script>window.__spkWasmReady=(async function(){if(location.protocol==='file:')throw new Error('abre la página por http, no con doble clic: el navegador bloquea cargar ajedrez.wasm desde file://');var m=await import('./assets/ajedrez.wasm.js');var ex=await m.default({module_or_path:'./assets/ajedrez.wasm'});window.granos_en_escaque=m.granos_en_escaque;window.spk_alloc=m.spk_alloc;window.spk_free=m.spk_free;window.__spkWasm={mem:ex.memory,exports:ex,u8:function(p,l){return new Uint8Array(ex.memory.buffer,p,l)},f64:function(p,l){return new Float64Array(ex.memory.buffer,p,l)},i32:function(p,l){return new Int32Array(ex.memory.buffer,p,l)}};})();</script>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<pre id="spork-console" class="sz-console"></pre>
+<script>(function(){var a=document.getElementById("app"),h=document.documentElement;function f(){var c=!!a.querySelector("canvas");a.classList.toggle("sz-hc",c);h.classList.toggle("sz-hc",c)}f();new MutationObserver(f).observe(a,{childList:true,subtree:true})})()</script>
+
+</div></div>
+<script>
+const __spkWeb = (() => {
+  const mem = new Map(), F = 'spk:file:';
+  const st = {
+    get: k => { try { return localStorage.getItem(k); } catch { return mem.has(k) ? mem.get(k) : null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch { mem.set(k, v); } },
+    del: k => { try { localStorage.removeItem(k); } catch { mem.delete(k); } },
+  };
+  const str = x => typeof x === 'string' ? x : (x !== null && typeof x === 'object'
+    ? (() => { try { return JSON.stringify(x, (_, v) => typeof v === 'bigint' ? String(v) : v); } catch { return String(x); } })() : String(x));
+  const out = () => document.getElementById('spork-console');
+  let active = null;                                   // campo de input() abierto: el texto nuevo se inserta antes
+  const show = s => { const e = out(); if (!e) return; const t = document.createTextNode(s);
+    active && active.parentNode === e ? e.insertBefore(t, active) : e.append(t); e.scrollTop = e.scrollHeight; };
+  let line = '';
+  const W = {
+    print: (...a) => { const v = a.map(x => typeof x === 'bigint' ? String(x) : x); if (line) { console.log(line + v.map(str).join(' ')); line = ''; } else console.log(...v); show(a.map(str).join(' ') + '\n'); },
+    write: s => { s = String(s); show(s); line += s; const i = line.lastIndexOf('\n'); if (i >= 0) { console.log(line.slice(0, i)); line = line.slice(i + 1); } },
+    err: s => { console.error(s); show(String(s) + '\n'); },
+    fail: e => { console.error(e); show(String((e && e.stack) || e) + '\n'); },
+    clear: () => { const e = out(); if (e) e.textContent = ''; line = ''; console.clear(); },
+    // input(): un campo de texto en la consola de la p\u00E1gina (o en una barra inferior si no hay consola); Enter lo env\u00EDa
+    input: p => new Promise(res => {
+      p = p == null ? '' : String(p);
+      const e = out(), inp = document.createElement('input'); let bar = null;
+      inp.type = 'text'; inp.autocomplete = 'off'; inp.spellcheck = false;
+      inp.style.cssText = 'background:transparent;border:0;outline:0;color:inherit;font:inherit;padding:0;margin:0;width:60%;caret-color:currentColor';
+      if (e) { show(p); e.append(inp); e.onclick = () => inp.focus(); e.scrollTop = e.scrollHeight; }
+      else { bar = document.createElement('label'); bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;padding:8px 12px;background:#111;color:#eee;font:14px ui-monospace,Consolas,monospace;z-index:99999';
+        bar.append(p + ' ', inp); document.body.append(bar); }
+      active = inp; inp.focus();
+      inp.addEventListener('keydown', ev => { if (ev.key !== 'Enter') return; ev.preventDefault();
+        const v = inp.value; active = null; inp.remove(); if (bar) bar.remove(); if (e) { e.onclick = null; show(v + '\n'); }
+        console.log(p + v); res(v); });
+    }),
+    exit: c => { throw new Error('exit(' + (c == null ? 0 : c) + ')'); },
+    nope: n => { throw new Error(n + '() no existe en el navegador'); },
+    fread: p => { const v = st.get(F + p); if (v === null) throw new Error('f_read: no existe ' + p); return v; },
+    fwrite: (p, v) => { st.set(F + p, str(v)); },
+    fappend: (p, v) => { st.set(F + p, (st.get(F + p) ?? '') + String(v)); },
+    fhas: p => st.get(F + p) !== null,
+    fdel: p => { st.del(F + p); },
+    save: (name, data) => { const b = data instanceof Blob ? data : new Blob([data]); const a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = String(name).split('/').pop(); document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
+    download: async (u, name) => { const r = await fetch(u); if (!r.ok) throw new Error('download ' + r.status + ': ' + u); W.save(name, await r.blob()); },
+    hash: async (alg, s) => Array.from(new Uint8Array(await crypto.subtle.digest(alg, new TextEncoder().encode(String(s))))).map(b => b.toString(16).padStart(2, '0')).join(''),
+    b64e: s => { let r = ''; new TextEncoder().encode(String(s)).forEach(x => { r += String.fromCharCode(x); }); return btoa(r); },
+    b64d: s => new TextDecoder().decode(Uint8Array.from(atob(String(s)), c => c.charCodeAt(0))),
+    // worker("x.htx"): Web Worker compilado a assets/x.worker.js. w.send(x) / w.on_message(fn) / w.close(). Lo que el worker imprime sale aqu\u00ED.
+    worker: p => {
+      if (/\.wasm$/i.test(String(p))) return W.wasm(p);
+      const url = /\.js$/i.test(String(p)) ? String(p) : 'assets/' + String(p).split(/[\\/]/).pop().replace(/\.(htx|htv|spk)$/i, '') + '.worker.js';
+      const w = new Worker(url), o = { _h: null, raw: w, send: x => { w.postMessage(x); return o; }, on_message: f => { o._h = f; return o; }, close: () => { w.terminate(); } };
+      w.onmessage = e => { const m = e.data;
+        if (!m || typeof m !== 'object' || !('t' in m)) { o._h && o._h(m); return; }
+        if (m.t === 'msg') { o._h && o._h(m.d); } else if (m.t === 'out') W.print(m.s); else if (m.t === 'w') W.write(m.s);
+        else if (m.t === 'err' || m.t === 'fail') W.err(m.s); else if (m.t === 'clear') W.clear(); };
+      w.onerror = e => { W.err('worker ' + url + ': ' + (e.message || 'no se pudo cargar')); };
+      return o;
+    },
+    // pool("x.htx", n): n workers del mismo archivo (n por defecto = n\u00FAcleos, m\u00E1x. 16). p.send(m) reparte por turnos, p.send_to(i, m) elige uno,
+    // p.broadcast(m) manda a todos, p.on_message(fn(r, i)) recibe de cualquiera (i = n\u00BA de worker), p.size, p.close().
+    pool: (p, n) => {
+      if (/\.wasm$/i.test(String(p))) throw new Error('pool(): solo para workers de Spork (.htx); para wasm usa worker("x.wasm")');
+      const k = Math.max(1, Math.min(16, Math.floor(Number(n) || navigator.hardwareConcurrency || 4)));
+      const ws = Array.from({ length: k }, () => W.worker(p));
+      let rr = 0;
+      const P = { size: k, workers: ws,
+        send: m => { ws[rr++ % k].send(m); return P; },
+        send_to: (i, m) => { if (!ws[i]) throw new Error('pool: no existe el worker ' + i + ' (hay ' + k + ')'); ws[i].send(m); return P; },
+        broadcast: m => { ws.forEach(w => w.send(m)); return P; },
+        on_message: f => { ws.forEach((w, i) => w.on_message(r => f(r, i))); return P; },
+        close: () => { ws.forEach(w => w.close()); } };
+      return P;
+    },
+    // worker("x.wasm"): un worker gen\u00E9rico (assets/spork.wasm.worker.js) carga x.wasm y x.wasm.json (los genera \u00ABspork compile wasmc\u00BB).
+    // await w.call("suma", 2, 3) llama a la funci\u00F3n exportada y devuelve una promesa; i64 \u2192 Number, str \u2192 string, float_array \u2192 Float64Array.
+    wasm: p => {
+      const base = new URL(String(p), location.href).href, w = new Worker('assets/spork.wasm.worker.js'), pend = new Map();
+      let seq = 0;
+      const ready = new Promise((ok, no) => { pend.set(0, { ok, no }); });
+      ready.catch(() => {});
+      w.onmessage = e => { const m = e.data, q = pend.get(m.id); if (!q) return; pend.delete(m.id); m.error ? q.no(new Error(m.error)) : q.ok(m.result); };
+      w.onerror = e => { const er = new Error('wasm ' + base + ': ' + (e.message || 'no se pudo cargar el worker')); pend.forEach(q => q.no(er)); pend.clear(); };
+      w.postMessage({ id: 0, init: { wasm: base, manifest: base + '.json' } });
+      return { __wasm: true, raw: w, ready: () => ready, close: () => { w.terminate(); },
+        call: (fn, ...args) => ready.then(() => new Promise((ok, no) => { const id = ++seq; pend.set(id, { ok, no }); w.postMessage({ id, fn: String(fn), args }); })) };
+    },
+    // call(f, args\u2026) del prelude: f(args\u2026); si f es un worker de wasm, f.call(fn, args\u2026)
+    call: (f, ...a) => (f && f.__wasm) ? f.call(...a) : f(...a),
+    send: () => W.nope('send'), onMessage: () => W.nope('on_message'),   // solo existen dentro de un #@worker
+  };
+  return W;
+})();
+window.__state = {};
+
+var g, escaque;
+(async () => {
+await window.__spkWasmReady;
+  for (escaque = 1; escaque <= 65; escaque++) {
+    g = granos_en_escaque(escaque);
+    __spkWeb.print(`En el escaque ${escaque} hay ${g}`);
+  }
+})().catch(__spkWeb.fail);
+
+
+
+
+
+window.__spkWasmReady.then(function(){
+
+window.__spkWasmIsReady=true;window.dispatchEvent(new Event('spork-wasm-ready'));
+}).catch(function(e){console.error('wasm:',e);var d=document.createElement('pre');d.style.color='#c00';d.textContent='Error cargando wasm: '+e;document.body.prepend(d);});
+
+
+
+</script>
+</body>
+</html>

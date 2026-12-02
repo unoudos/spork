@@ -1,0 +1,26 @@
+#@py
+# 37_target_blocks.spk — @if target bloques condicionales
+
+x = 10
+
+@if target == "bun" {
+  x = 42
+}
+
+@if target == "browser" {
+  x = 99
+}
+
+print(x)
+
+# Función solo en bun
+@if target == "bun" {
+  def plataforma() {
+    return "bun"
+  }
+  print(plataforma())
+}
+
+# EXPECT:
+# 42
+# bun

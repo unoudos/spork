@@ -1,0 +1,441 @@
+# pixi.spk — SporkZero runtime sobre PixiJS v8
+# Uso: import "pixi" en tu .spk — compatible con la API Canvas2D de SporkZero.
+#
+# El usuario escribe exactamente igual que con import "zero":
+#   WIDTH = 800   HEIGHT = 600   BG = "#000010"
+#   def setup() { ... }
+#   def update(dt) { ... }
+#   def draw() { fill_rect(...) fill_circle(...) text(...) }
+#
+# Diferencias respecto a Canvas2D:
+#   - Pixi gestiona el loop y el canvas — no hay _SZ.start()
+#   - Actor() devuelve un PIXI.Container con las mismas props (x, y, w, h, color)
+#   - Los primitivos de draw() se emiten a un PIXI.Graphics por frame
+#   - Spritesheet() carga via PIXI.Assets — devuelve un objeto compatible
+
+html {
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>SporkZero / Pixi</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box }
+html, body { width:100%; height:100%; overflow:hidden; background:#000; touch-action:none }
+canvas { display:block }
+</style>
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@8/dist/pixi.min.js"></script>
+<script>
+(async function() {
+
+// ── Config (se sobreescribe desde el .spk) ──────────────────────────────────
+let _W = typeof WIDTH  !== 'undefined' ? WIDTH  : 800;
+let _H = typeof HEIGHT !== 'undefined' ? HEIGHT : 600;
+let _BG = typeof BG !== 'undefined' ? BG : '#000000';
+
+// ── Parsear color Spork → número hex PIXI ──────────────────────────────────
+function _col(c, alpha) {
+  if (c === undefined || c === null) return { color: 0xffffff, alpha: alpha ?? 1 };
+  if (typeof c === 'number') return { color: c, alpha: alpha ?? 1 };
+  if (typeof c === 'string') {
+    const s = c.trim();
+    if (s.startsWith('#')) return { color: parseInt(s.slice(1), 16), alpha: alpha ?? 1 };
+    // "rgb(r, g, b)" o "(r, g, b)"
+    const m = s.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+    if (m) {
+      const n = (parseInt(m[1])<<16)|(parseInt(m[2])<<8)|parseInt(m[3]);
+      return { color: n, alpha: alpha ?? 1 };
+    }
+    // nombre CSS básico
+    const CSS = { white:0xffffff, black:0x000000, red:0xff0000, green:0x00ff00,
+                  blue:0x0000ff, yellow:0xffff00, cyan:0x00ffff, magenta:0xff00ff,
+                  orange:0xff8800, gray:0x888888, grey:0x888888, pink:0xff69b4 };
+    if (CSS[s.toLowerCase()]) return { color: CSS[s.toLowerCase()], alpha: alpha ?? 1 };
+  }
+  if (Array.isArray(c) && c.length >= 3) {
+    const n = (c[0]<<16)|(c[1]<<8)|c[2];
+    return { color: n, alpha: c[3] !== undefined ? c[3]/255 : (alpha ?? 1) };
+  }
+  return { color: 0xffffff, alpha: alpha ?? 1 };
+}
+
+// ── App Pixi ────────────────────────────────────────────────────────────────
+const _app = new PIXI.Application();
+await _app.init({
+  width:           _W,
+  height:          _H,
+  backgroundColor: _col(_BG).color,
+  antialias:       true,
+  autoDensity:     true,
+  resolution:      Math.min(window.devicePixelRatio || 1, 2),
+});
+document.body.appendChild(_app.canvas);
+
+// Escalar canvas al viewport manteniendo aspect ratio
+function _resize() {
+  const scaleX = window.innerWidth  / _W;
+  const scaleY = window.innerHeight / _H;
+  const scale  = Math.min(scaleX, scaleY);
+  _app.canvas.style.width  = (_W * scale) + 'px';
+  _app.canvas.style.height = (_H * scale) + 'px';
+  _app.canvas.style.position = 'absolute';
+  _app.canvas.style.left = ((window.innerWidth  - _W * scale) / 2) + 'px';
+  _app.canvas.style.top  = ((window.innerHeight - _H * scale) / 2) + 'px';
+}
+window.addEventListener('resize', _resize);
+_resize();
+
+// ── Layers ──────────────────────────────────────────────────────────────────
+const _layerWorld  = new PIXI.Container();  // afectado por camera()
+const _layerUI     = new PIXI.Container();  // HUD — siempre en pantalla
+const _gfx         = new PIXI.Graphics();   // primitivos del draw() actual
+_app.stage.addChild(_layerWorld);
+_app.stage.addChild(_gfx);
+_app.stage.addChild(_layerUI);
+
+// ── Clock / dt ──────────────────────────────────────────────────────────────
+const clock = { time: 0, dt: 0, fps: 0 };
+let _lastTime = performance.now();
+
+// ── Keyboard ────────────────────────────────────────────────────────────────
+const keyboard = {
+  left: false, right: false, up: false, down: false,
+  space: false, enter: false, escape: false, shift: false, ctrl: false,
+  a:false, b:false, c:false, d:false, e:false, f:false, g:false, h:false,
+  i:false, j:false, k:false, l:false, m:false, n:false, o:false, p:false,
+  q:false, r:false, s:false, t:false, u:false, v:false, w:false, x:false,
+  y:false, z:false,
+  _pressed: {}, _released: {},
+};
+const keys = keyboard;
+
+const _KEY_MAP = {
+  ArrowLeft:'left', ArrowRight:'right', ArrowUp:'up', ArrowDown:'down',
+  ' ':'space', Enter:'enter', Escape:'escape', Shift:'shift', Control:'ctrl',
+};
+function _keyName(e) {
+  return _KEY_MAP[e.key] || (e.key.length === 1 ? e.key.toLowerCase() : null);
+}
+window.addEventListener('keydown', e => {
+  const k = _keyName(e);
+  if (k && !keyboard[k]) { keyboard[k] = true; keyboard._pressed[k] = true; }
+});
+window.addEventListener('keyup', e => {
+  const k = _keyName(e);
+  if (k) { keyboard[k] = false; keyboard._released[k] = true; }
+});
+
+// ── Mouse ────────────────────────────────────────────────────────────────────
+const mouse = {
+  x: 0, y: 0,
+  left: false, left_pressed: false, left_released: false,
+  right: false, right_pressed: false, right_released: false,
+};
+function _mousePos(e) {
+  const r = _app.canvas.getBoundingClientRect();
+  const scaleX = _W / r.width;
+  const scaleY = _H / r.height;
+  return { x: (e.clientX - r.left) * scaleX, y: (e.clientY - r.top) * scaleY };
+}
+_app.canvas.addEventListener('mousemove', e => { const p = _mousePos(e); mouse.x = p.x; mouse.y = p.y; });
+_app.canvas.addEventListener('mousedown', e => {
+  const p = _mousePos(e); mouse.x = p.x; mouse.y = p.y;
+  if (e.button === 0) { mouse.left  = true; mouse.left_pressed  = true; }
+  if (e.button === 2) { mouse.right = true; mouse.right_pressed = true; }
+});
+_app.canvas.addEventListener('mouseup', e => {
+  if (e.button === 0) { mouse.left  = false; mouse.left_released  = true; }
+  if (e.button === 2) { mouse.right = false; mouse.right_released = true; }
+});
+_app.canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// ── Audio shim ──────────────────────────────────────────────────────────────
+window._spkAudioInit = window._spkAudioInit || function() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  return AC ? new AC() : null;
+};
+
+// ── Primitivos de dibujo ────────────────────────────────────────────────────
+// Todos escriben en _gfx que se limpia al inicio de cada draw()
+
+function fill_rect(x, y, w, h, o) {
+  o = o || {};
+  const c = _col(o.color || o.fill, o.alpha);
+  _gfx.rect(x, y, w, h).fill({ color: c.color, alpha: c.alpha });
+}
+
+function stroke_rect(x, y, w, h, o) {
+  o = o || {};
+  const c = _col(o.color || o.stroke, o.alpha);
+  const lw = o.width || o.lineWidth || 1;
+  _gfx.rect(x, y, w, h).stroke({ color: c.color, alpha: c.alpha, width: lw });
+}
+
+function fill_circle(x, y, r, o) {
+  o = o || {};
+  const c = _col(o.color || o.fill, o.alpha);
+  _gfx.circle(x, y, r).fill({ color: c.color, alpha: c.alpha });
+}
+
+function stroke_circle(x, y, r, o) {
+  o = o || {};
+  const c = _col(o.color || o.stroke, o.alpha);
+  const lw = o.width || o.lineWidth || 1;
+  _gfx.circle(x, y, r).stroke({ color: c.color, alpha: c.alpha, width: lw });
+}
+
+function fill_ellipse(x, y, rx, ry, o) {
+  o = o || {};
+  const c = _col(o.color || o.fill, o.alpha);
+  _gfx.ellipse(x, y, rx, ry).fill({ color: c.color, alpha: c.alpha });
+}
+
+function stroke_ellipse(x, y, rx, ry, o) {
+  o = o || {};
+  const c = _col(o.color || o.stroke, o.alpha);
+  const lw = o.width || o.lineWidth || 1;
+  _gfx.ellipse(x, y, rx, ry).stroke({ color: c.color, alpha: c.alpha, width: lw });
+}
+
+function fill_poly(xs, ys, o) {
+  o = o || {};
+  const c = _col(o.color || o.fill, o.alpha);
+  const pts = [];
+  for (let i = 0; i < xs.length; i++) pts.push(xs[i], ys[i]);
+  _gfx.poly(pts).fill({ color: c.color, alpha: c.alpha });
+}
+
+function stroke_poly(xs, ys, o) {
+  o = o || {};
+  const c = _col(o.color || o.stroke, o.alpha);
+  const lw = o.width || o.lineWidth || 1;
+  const pts = [];
+  for (let i = 0; i < xs.length; i++) pts.push(xs[i], ys[i]);
+  _gfx.poly(pts).stroke({ color: c.color, alpha: c.alpha, width: lw });
+}
+
+function draw_line(x1, y1, x2, y2, o) {
+  o = o || {};
+  const c = _col(o.color || o.stroke, o.alpha);
+  const lw = o.width || o.lineWidth || 1;
+  _gfx.moveTo(x1, y1).lineTo(x2, y2).stroke({ color: c.color, alpha: c.alpha, width: lw });
+}
+
+// ── Texto ────────────────────────────────────────────────────────────────────
+// Pixi usa PIXI.Text (retained). Para compatibilidad con draw() imperativo
+// mantenemos un pool de Text nodes reutilizables por frame.
+const _textPool   = [];
+const _textActive = [];
+
+function text(s, o) {
+  o = o || {};
+  const x    = o.x    !== undefined ? o.x    : 0;
+  const y    = o.y    !== undefined ? o.y    : 0;
+  const size = o.size || o.fontSize || 16;
+  const c    = _col(o.color || o.fill || '#ffffff');
+  const anchor = o.anchor || o.align || 'left';
+
+  let t = _textPool.pop();
+  if (!t) {
+    t = new PIXI.Text({ text: '', style: {} });
+    _app.stage.addChild(t);
+  }
+  t.text   = String(s);
+  t.style  = {
+    fontSize:   size,
+    fill:       '#' + c.color.toString(16).padStart(6, '0'),
+    fontFamily: o.font || 'monospace',
+    fontWeight: o.bold   ? 'bold'   : 'normal',
+    fontStyle:  o.italic ? 'italic' : 'normal',
+  };
+  t.x       = x;
+  t.y       = y;
+  t.alpha   = o.alpha ?? 1;
+  t.visible = true;
+  if (anchor === 'center') { t.anchor.set(0.5, 0); }
+  else if (anchor === 'right') { t.anchor.set(1, 0); }
+  else { t.anchor.set(0, 0); }
+  _textActive.push(t);
+}
+
+function _recycleText() {
+  for (const t of _textActive) { t.visible = false; _textPool.push(t); }
+  _textActive.length = 0;
+}
+
+// ── Actor ────────────────────────────────────────────────────────────────────
+// Devuelve un objeto plano compatible con el código Spork existente.
+// La propiedad _pixi es el Container en el stage para sprites/texto.
+const _actors = new Set();
+
+function Actor(o) {
+  o = o || {};
+  const a = {
+    x:       o.x      || 0,
+    y:       o.y      || 0,
+    w:       o.w      || 32,
+    h:       o.h      || 32,
+    vx:      o.vx     || 0,
+    vy:      o.vy     || 0,
+    color:   o.color  || '#ffffff',
+    visible: true,
+    _pixi:   null,
+    _sprite: null,
+  };
+  if (o.image) {
+    // Con sprite
+    const sprite = PIXI.Sprite.from(o.image);
+    sprite.width  = a.w;
+    sprite.height = a.h;
+    sprite.x = a.x;
+    sprite.y = a.y;
+    _layerWorld.addChild(sprite);
+    a._sprite = sprite;
+  }
+  _actors.add(a);
+  return a;
+}
+
+// Spritesheet — carga via PIXI.Assets y devuelve objeto compatible
+async function Spritesheet(o) {
+  o = o || {};
+  const texture = await PIXI.Assets.load(o.src || o.image || o.url);
+  return { texture, src: o.src, _loaded: true };
+}
+
+// spawn / kill
+function spawn(a, o) {
+  _actors.add(a);
+  if (a._sprite) _layerWorld.addChild(a._sprite);
+  return a;
+}
+
+function kill(a) {
+  _actors.delete(a);
+  if (a._sprite) _layerWorld.removeChild(a._sprite);
+}
+
+// watch_collide — registra un callback cuando dos actores colisionan
+const _colliders = [];
+function watch_collide(a, b, fn) {
+  _colliders.push({ a, b, fn });
+}
+function chocan(a, b) {
+  return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+}
+function _checkColliders() {
+  for (const c of _colliders) {
+    if (c.a.visible !== false && c.b.visible !== false && chocan(c.a, c.b)) {
+      c.fn && c.fn(c.a, c.b);
+    }
+  }
+}
+
+// ── Camera ───────────────────────────────────────────────────────────────────
+let _camX = 0, _camY = 0;
+function camera(dx, dy, fn) {
+  _camX = dx; _camY = dy;
+  _layerWorld.x = -dx;
+  _layerWorld.y = -dy;
+  if (fn) fn();
+  _layerWorld.x = 0;
+  _layerWorld.y = 0;
+}
+
+// ── Eventos ───────────────────────────────────────────────────────────────────
+const _evHandlers = {};
+function on(ev, fn) {
+  if (!_evHandlers[ev]) _evHandlers[ev] = [];
+  _evHandlers[ev].push(fn);
+}
+function _emit(ev, ...args) {
+  (_evHandlers[ev] || []).forEach(fn => fn(...args));
+}
+
+// ── Math globals ─────────────────────────────────────────────────────────────
+const PI   = Math.PI;
+const sin  = Math.sin;
+const cos  = Math.cos;
+const tan  = Math.tan;
+const sqrt = Math.sqrt;
+const abs  = Math.abs;
+const floor = Math.floor;
+const ceil  = Math.ceil;
+const round = Math.round;
+const pow   = Math.pow;
+const atan2 = Math.atan2;
+const min   = Math.min;
+const max   = Math.max;
+function int(n)        { return Math.trunc(n); }
+function float(n)      { return parseFloat(n); }
+function random(mn, mx) {
+  if (mn === undefined) return Math.random();
+  return Math.random() * (mx - mn) + mn;
+}
+
+// ── Loop principal ────────────────────────────────────────────────────────────
+_app.ticker.maxFPS = typeof TARGET_FPS !== 'undefined' ? TARGET_FPS : 60;
+
+_app.ticker.add(() => {
+  const now = performance.now();
+  const dt  = Math.min((now - _lastTime) / 1000, 0.05);
+  _lastTime = now;
+  clock.dt  = dt;
+  clock.time += dt;
+  clock.fps  = _app.ticker.FPS;
+
+  // Update
+  if (typeof update === 'function') update(dt);
+
+  // Colisiones
+  _checkColliders();
+
+  // Sincronizar sprites de actores
+  for (const a of _actors) {
+    if (a._sprite) {
+      a._sprite.x       = a.x;
+      a._sprite.y       = a.y;
+      a._sprite.width   = a.w;
+      a._sprite.height  = a.h;
+      a._sprite.visible = a.visible !== false;
+    }
+  }
+
+  // Draw — limpiar gfx y reciclar textos, luego llamar al usuario
+  _gfx.clear();
+  _recycleText();
+  if (typeof draw === 'function') draw();
+
+  // Camera: sincronizar _layerWorld si se usó camera()
+  _layerWorld.x = -_camX;
+  _layerWorld.y = -_camY;
+
+  // Resetear flags por frame
+  keyboard._pressed = {};
+  keyboard._released = {};
+  mouse.left_pressed  = false;
+  mouse.left_released = false;
+  mouse.right_pressed = false;
+  mouse.right_released = false;
+  _camX = 0;
+  _camY = 0;
+
+  _emit('draw');
+});
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+// setup() se llama UNA vez cuando el documento carga
+if (typeof setup === 'function') setup();
+
+})(); // fin IIFE async
+</script>
+
+<!-- Tu código .spk compilado va aquí -->
+__SPORK_USER_CODE__
+
+</body>
+</html>
+}

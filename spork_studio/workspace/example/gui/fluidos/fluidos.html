@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6200ee">
+<title>SPH Fluid Simulation</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6200ee;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<div class="sz-col"><style>
+  body { margin:0; background:#08090c; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100vh; font-family:monospace; color:#7ad4ff; }
+  #info { padding:8px 16px; font-size:13px; opacity:0.7; }
+  canvas { border-radius:8px; box-shadow:0 0 40px rgba(0,120,255,0.3); cursor:crosshair; display:block; }
+</style>
+<canvas id="c" width="800" height="600"></canvas>
+<div id="info">partículas: <span id="np">0</span> · arrastra para interactuar · clic para añadir</div><script>
+            const canvas = document.getElementById('c');
+            const ctx = canvas.getContext('2d');
+            const np  = document.getElementById('np');
+      
+            // Init dam-break
+            init_simulation();
+      
+            // Mouse/Touch handlers
+            function getPos(e) {
+              const r = canvas.getBoundingClientRect();
+              const src = e.touches ? e.touches[0] : e;
+              return { x: src.clientX - r.left, y: src.clientY - r.top };
+            }
+      
+            canvas.addEventListener('mousemove', e => {
+              const p = getPos(e);
+              set_mouse(p.x, p.y, e.buttons > 0);
+            });
+            canvas.addEventListener('mousedown', e => {
+              const p = getPos(e);
+              set_mouse(p.x, p.y, true);
+              splash(p.x, p.y);
+            });
+            canvas.addEventListener('mouseup',   e => set_mouse(0, 0, false));
+            canvas.addEventListener('mouseleave', e => set_mouse(0, 0, false));
+      
+            canvas.addEventListener('touchstart', e => {
+              e.preventDefault();
+              const p = getPos(e);
+              set_mouse(p.x, p.y, true);
+              splash(p.x, p.y);
+            }, { passive: false });
+            canvas.addEventListener('touchmove', e => {
+              e.preventDefault();
+              const p = getPos(e);
+              set_mouse(p.x, p.y, true);
+            }, { passive: false });
+            canvas.addEventListener('touchend', e => set_mouse(0, 0, false));
+      
+            // Loop: 4 pasos de física por frame para mayor fluidez
+            let frame = 0;
+            function loop() {
+              for (let i = 0; i < 4; i++) step();
+              render(ctx);
+              if (frame % 10 === 0) np.textContent = particle_count();
+              frame++;
+              requestAnimationFrame(loop);
+            }
+            requestAnimationFrame(loop);
+          </script></div>
+
+
+</div></div>
+<script>
+window.__state = {};
+
+
+
+
+
+
+
+
+
+
+
+</script>
+</body>
+</html>

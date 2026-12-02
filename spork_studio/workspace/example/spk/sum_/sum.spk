@@ -1,0 +1,6 @@
+#@py
+##@crate "ethnum" "*"
+def suma_test(n) {
+    return n + 1n
+}
+print(suma_test(bigint(1099999999999999900000000000000000000000000000000000000000999999999990)))

@@ -1,0 +1,16 @@
+# Crear con paréntesis
+punto = (10, 20)
+color = (255, 128, 0)
+
+# El uso más útil: destructuring
+x, y = (10, 20)
+r, g, b = (255, 128, 0)
+print("x=#{x} y=#{y}")
+
+# Devolver múltiples valores desde una función
+def min_max(arr) {
+  return (min_a(arr), max_a(arr))
+}
+
+minimo, maximo = min_max([3, 1, 4, 1, 5, 9])
+print("Min: #{minimo}, Max: #{maximo}")   # Min: 1, Max: 9

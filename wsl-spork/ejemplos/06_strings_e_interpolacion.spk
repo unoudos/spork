@@ -1,0 +1,20 @@
+saludo = "Hola, #{nombre}. Tienes #{edad} años."
+print(saludo)
+
+# Dos sintaxis equivalentes para interpolación:
+puts("Precio: #{precio}€")   # con #{}
+print(f"Precio: {precio}€")   # con f"" y {}  ← igual que Python
+
+# Dentro de #{} o {} va cualquier expresión
+puts("El doble es #{edad * 2}")
+print(f"El doble es {edad * 2}")   # equivalente
+print("Lista: #{join([1,2,3], ", ")}")
+
+# Con end= también funcionan 
+for i in range(5) { print(f"{i} ", end="") }  # equivalente
+print("")   # → 0 1 2 3 4
+
+# Multilinea
+texto = "línea uno
+línea dos
+línea tres"

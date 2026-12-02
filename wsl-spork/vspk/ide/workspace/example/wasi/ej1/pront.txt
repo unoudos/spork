@@ -1,0 +1,43 @@
+escribe el código en typescript no incluyas explicaciones introductorias ni conclusiones no
+añadas comentarios obvios en el código usa una estructura compacta y legible 
+Tu tarea es escribir el código COMPLETO y funcional para: [copiarlo y probarlo].
+
+REGLAS OBLIGATORIAS:
+1. Escribe TODO el código necesario, sin omitir partes ni usar comentarios como "// ... resto del código" o "a partir de aquí...".
+2. No expliques paso a paso mientras escribes el código; solo proporciona el código completo y funcional.
+3. Si el código es largo, igualmente debes escribirlo entero, sin truncar ni resumir.
+4. Incluye todos los imports, configuraciones, funciones, clases y archivos necesarios para que funcione al copiar y pegar.
+5. Si hay múltiples archivos, indícalos claramente con comentarios tipo: // === ARCHIVO: nombre_archivo.ext ===
+6. Al final, solo añade una breve sección de "Uso" con ejemplos concretos de cómo ejecutarlo.
+
+FORMATO DE SALIDA:
+- Primero: el código completo en bloques Markdown.
+- Después: una sección "Uso" con ejemplos.
+- No añadas introducciones largas ni conclusiones.
+- Que puedas pegar y usar
+
+https://unoudos.github.io/python-a-nim/
+
+https://www.youtube.com/watch?v=igvP806798U&list=RDigvP806798U&start_radio=1
+
+https://www.youtube.com/watch?v=8YzunYUBQsg
+
+https://www.youtube.com/watch?v=ZVcU9m488e4&list=RDGMEMQ1dJ7wXfLlqCjwV0xfSNbAVMZVcU9m488e4&start_radio=1
+
+https://www.youtube.com/watch?v=dQw4w9WgXcQ
+
+https://www.youtube.com/watch?v=E8gmARGvPlI&list=RDE8gmARGvPlI&start_radio=1
+
+
+seguir con forth.ts para micros muy ambicioso por la potencia que se puede lograr
+
+crear un ide para tinyspork con programación pinchando por usb y poder compartir el proyecto ver si hay posibilidad de combinar con forth seria grande
+
+meter sporkc dentro de vspk 
+
+
+
+
+
+
+

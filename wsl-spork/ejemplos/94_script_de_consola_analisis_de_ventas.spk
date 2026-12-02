@@ -1,0 +1,13 @@
+filas = read_csv("ventas.csv")
+
+total    = filas | sum_by -> { float(_.importe) }
+promedio = filas | average_by -> { float(_.importe) }
+top3     = filas | sort_by -> { float(_.importe) } | reverse_a | take(3)
+
+print("Total de ventas: #{round(total)}€")
+print("Promedio: #{round(promedio)}€")
+print("")
+print("Top 3:")
+for f in top3 {
+  print("  #{f["producto"]}: #{f["importe"]}€")
+}

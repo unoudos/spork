@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Asteroids</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<!--HEAD-->
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none}</style>
+</head>
+<body tabindex="-1" autofocus>
+<script>
+(function(){var _dpr=Math.min(window.devicePixelRatio||1,/Mobi|Android/i.test(navigator.userAgent)?1:2);Object.defineProperty(window,'devicePixelRatio',{get:function(){return _dpr;},configurable:true});
+var _o=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(t==='2d')o=Object.assign({alpha:false,desynchronized:true},o||{});return _o.call(this,t,o);};
+function g(){try{window.focus();document.body.focus();var c=document.querySelector('canvas');if(c){c.setAttribute('tabindex','-1');c.focus();}}catch(e){}}
+g();[50,150,300,600].forEach(function(ms){setTimeout(g,ms);});window.addEventListener('load',g);document.addEventListener('mousedown',g);document.addEventListener('click',g);})();
+</script>
+<script>
+(function(){var box=null,seen={};function show(m){if(seen[m]||Object.keys(seen).length>4)return;seen[m]=1;
+if(!box){box=document.createElement('pre');box.title='clic para cerrar';box.style.cssText='position:fixed;left:0;right:0;top:0;max-height:45%;overflow:auto;margin:0;padding:8px 12px;z-index:99999;background:rgba(120,0,0,.93);color:#fff;font:13px/1.4 Consolas,monospace;white-space:pre-wrap;cursor:pointer';box.onclick=function(){box.remove();box=null;seen={};};document.body.appendChild(box);}
+box.textContent+=(box.textContent?'\n':'')+'⚠ '+m;}
+window.addEventListener('error',function(e){show((e.message||'error')+(e.lineno?'  (línea JS '+e.lineno+')':''));});
+window.addEventListener('unhandledrejection',function(e){show('promesa rechazada: '+((e.reason&&e.reason.message)||e.reason));});})();
+</script>
+<script src="assets/SporkZero.runtime.js"></script>
+<script>
+const _SZ = new SporkZero({ w:800, h:600, bg:"#000010", title:"Asteroids", fps:60 });
+
+var PI = Math.PI;
+function random(a, b) { return a === undefined ? Math.random() : Math.random() * (b - a) + a; }
+function sin(n){return Math.sin(n)} function cos(n){return Math.cos(n)} function tan(n){return Math.tan(n)} function sqrt(n){return Math.sqrt(n)} function abs(n){return Math.abs(n)} function floor(n){return Math.floor(n)} function ceil(n){return Math.ceil(n)} function round(n){return Math.round(n)} function pow(a,b){return Math.pow(a,b)} function atan2(y,x){return Math.atan2(y,x)} function min(a,b){return Math.min(a,b)} function max(a,b){return Math.max(a,b)} function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+for (const [k, f] of [['add', function(x) { this.push(x); return this; }], ['remove', function(x) { const i = this.indexOf(x); if (i >= 0) this.splice(i, 1); return this; }]]) if (!Array.prototype[k]) Object.defineProperty(Array.prototype, k, { value: f, writable: true, configurable: true });
+function Actor(o) { return _SZ.Actor(o); } function Spritesheet(o) { return _SZ.Spritesheet(o); } const text = (s, o) => _SZ.text(s, o);
+const fill_rect = (x,y,w,h,o) => _SZ.fill_rect(x,y,w,h,o), fill_circle = (x,y,r,o) => _SZ.fill_circle(x,y,r,o), stroke_circle = (x,y,r,o) => _SZ.stroke_circle(x,y,r,o);
+const fill_poly = (xs,ys,o) => _SZ.fill_poly(xs,ys,o), stroke_poly = (xs,ys,o) => _SZ.stroke_poly(xs,ys,o), stroke_rect = (x,y,w,h,o) => _SZ.stroke_rect(x,y,w,h,o);
+const draw_line = (x1,y1,x2,y2,o) => _SZ.draw_line(x1,y1,x2,y2,o), fill_ellipse = (x,y,rx,ry,o) => _SZ.fill_ellipse(x,y,rx,ry,o), stroke_ellipse = (x,y,rx,ry,o) => _SZ.stroke_ellipse(x,y,rx,ry,o);
+const spawn = (a,o) => _SZ.spawn(a,o), kill = a => _SZ.kill(a), watch_collide = (a,b) => _SZ.watch_collide(a,b), on = (ev,fn) => _SZ.on(ev,fn), camera = (dx,dy,fn) => _SZ.camera(dx,dy,fn);
+function chocan(a,b) { return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y; }
+const keyboard = _SZ.keyboard, _zkeys = _SZ.keys, clock = _SZ.clock;
+window._spkAudioInit = window._spkAudioInit || function() { var AC = window.AudioContext || window.webkitAudioContext; return AC ? new AC() : null; };
+if (!_SZ.mouse) _SZ.mouse = { x:0, y:0, left:false, left_pressed:false, left_released:false, right:false, right_pressed:false, right_released:false };
+const mouse = _SZ.mouse;
+function transform() { var a = [].slice.call(arguments), fn = a.pop(); return _SZ.transform(a[0], a[1], a[2], a[3], fn); }
+const push_transform = (x,y,a,s) => _SZ.push_transform(x,y,a,s), pop_transform = () => _SZ.pop_transform(), draw_image = (img,x,y,o) => _SZ.draw_image(img,x,y,o);
+var _zaud = null, _zmute = false;
+function _zctx() { if (!_zaud) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; _zaud = new AC(); } if (_zaud.state === 'suspended') _zaud.resume(); return _zaud; }
+['keydown','mousedown','touchstart'].forEach(function(ev) { window.addEventListener(ev, function() { _zctx(); }, { passive: true }); });
+function sound_mute(m) { _zmute = m === undefined ? !_zmute : !!m; return _zmute; }
+function beep(freq, dur, type, vol, slide) {
+  var c = _zctx(); if (!c || _zmute) return;
+  freq = freq || 440; dur = dur || 0.1; vol = vol === undefined ? 0.2 : vol;
+  var t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+  o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol, f0, f1) {
+  var c = _zctx(); if (!c || _zmute) return;
+  dur = dur || 0.2; vol = vol === undefined ? 0.3 : vol; f0 = f0 || 1200; f1 = f1 || 60;
+  var n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+  for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  var t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+}
+function wrap(v, maxv) {
+  if (v < 0) {
+    return v + maxv;
+  }
+  if (v >= maxv) {
+    return v - maxv;
+  }
+  return v;
+}
+
+function dist2(ax, ay, bx, by) {
+  let dx, dy;
+  dx = ax - bx;
+  dy = ay - by;
+  return dx * dx + dy * dy;
+}
+
+function rand_rango(a, b) {
+  return a + random() * (b - a);
+}
+
+function angulo_random_seguro(nx, ny, margen) {
+  let ang, dx, dy, px, py;
+  ang = random() * 6.2832;
+  dx = Math.cos(ang);
+  dy = Math.sin(ang);
+  px = nx + Math.cos(ang) * margen;
+  py = ny + Math.sin(ang) * margen;
+  if (dist2(px, py, nave_x, nave_y) < margen * margen) {
+    ang = ang + 3.14159;
+  }
+  return ang;
+}
+
+function crear_asteroide(x, y, radio, vel_base) {
+  let ang, vel, rot, puntos_forma, i, a, r;
+  ang = random() * 6.2832;
+  vel = rand_rango(vel_base * 0.6, vel_base * 1.4);
+  rot = rand_rango(-1.8, 1.8);
+  puntos_forma = [];
+  i = 0;
+  while (i < 8) {
+    a = i * 0.7854;
+    r = radio * rand_rango(0.72, 1.28);
+    puntos_forma = ((puntos_forma)).concat([{ a: a, r: r }]);
+    i += 1;
+  }
+  return { x: x, y: y, vx: (Math.cos(ang) * vel), vy: (Math.sin(ang) * vel), radio: radio, rot: 0.0, rot_vel: rot, forma: puntos_forma, vivo: true };
+}
+
+function init_nivel() {
+  let num, i, lado, ax, ay;
+  asteroides = [];
+  balas = [];
+  particulas = [];
+  num = 3 + nivel;
+  i = 0;
+  while (i < num) {
+    lado = Math.floor(random() * 4);
+    ax = 0.0;
+    ay = 0.0;
+    if (lado === 0) {
+      ax = rand_rango(0, WIDTH);
+      ay = 0.0;
+    } else if (lado === 1) {
+      ax = WIDTH;
+      ay = rand_rango(0, HEIGHT);
+    } else if (lado === 2) {
+      ax = rand_rango(0, WIDTH);
+      ay = HEIGHT;
+    } else {
+      ax = 0.0;
+      ay = rand_rango(0, HEIGHT);
+    }
+    if (dist2(ax, ay, nave_x, nave_y) < 150 * 150) {
+      ax = wrap(ax + WIDTH / 2, WIDTH);
+      ay = wrap(ay + HEIGHT / 2, HEIGHT);
+    }
+    asteroides = ((asteroides)).concat([crear_asteroide(ax, ay, AST_GRANDE, 55.0 + nivel * 8)]);
+    i += 1;
+  }
+}
+
+function explotar(x, y, num_part, vel_max, color) {
+  let i, ang, vel;
+  i = 0;
+  while (i < num_part) {
+    ang = random() * 6.2832;
+    vel = rand_rango(20.0, vel_max);
+    particulas = ((particulas)).concat([{ x: x, y: y, vx: (Math.cos(ang) * vel), vy: (Math.sin(ang) * vel), vida: rand_rango(0.3, 0.9), max_vida: 0.9, color: color, r: rand_rango(1.5, 3.5) }]);
+    i += 1;
+  }
+}
+
+function respawn_nave() {
+  nave_x = 400.0;
+  nave_y = 300.0;
+  nave_vx = 0.0;
+  nave_vy = 0.0;
+  nave_ang = 0.0;
+  muerto = false;
+  invul_timer = INVUL_TIME;
+}
+
+function update(dt) {
+  let i, nuevas, p, spd, balas_vivas, b, a, nuevas_balas, nuevos_asts, hits_balas, bi, golpeo, ai, asts_finales, esta, hi;
+  parpadeo += dt * 6.0;
+  if (game_over) {
+    if (keyboard.space || keyboard.enter) {
+      vidas = 3;
+      puntos = 0;
+      nivel = 1;
+      muerto = false;
+      invul_timer = INVUL_TIME;
+      shoot_timer = 0.0;
+      nave_x = 400.0;
+      nave_y = 300.0;
+      nave_vx = 0.0;
+      nave_vy = 0.0;
+      nave_ang = 0.0;
+      game_over = false;
+      init_nivel();
+    }
+    return;
+  }
+  if (muerto) {
+    respawn_timer -= dt;
+    if (respawn_timer <= 0) {
+      if (vidas > 0) {
+        respawn_nave();
+      } else {
+        game_over = true;
+      }
+    }
+    i = 0;
+    nuevas = [];
+    while (i < (typeof particulas === 'string' || Array.isArray(particulas) ? particulas.length : particulas == null ? 0 : typeof particulas === 'object' ? Object.keys(particulas).length : String(particulas).length)) {
+      p = particulas[i];
+      p.x = (p.x + p.vx * dt);
+      p.y = (p.y + p.vy * dt);
+      p.vida = (p.vida - dt);
+      p.x = wrap(p.x, WIDTH);
+      p.y = wrap(p.y, HEIGHT);
+      if (p.vida > 0) {
+        nuevas = ((nuevas)).concat([p]);
+      }
+      i += 1;
+    }
+    particulas = nuevas;
+    return;
+  }
+  if (invul_timer > 0) {
+    invul_timer -= dt;
+  }
+  if (keyboard.left) {
+    nave_ang -= ROT_VEL * dt;
+  }
+  if (keyboard.right) {
+    nave_ang += ROT_VEL * dt;
+  }
+  if (keyboard.up) {
+    nave_vx += Math.cos(nave_ang) * THRUST * dt;
+    nave_vy += Math.sin(nave_ang) * THRUST * dt;
+  }
+  nave_vx *= Math.pow(FRICTION, dt * 60);
+  nave_vy *= Math.pow(FRICTION, dt * 60);
+  spd = Math.sqrt(nave_vx * nave_vx + nave_vy * nave_vy);
+  if (spd > 380.0) {
+    nave_vx = nave_vx / spd * 380.0;
+    nave_vy = nave_vy / spd * 380.0;
+  }
+  nave_x = wrap(nave_x + nave_vx * dt, WIDTH);
+  nave_y = wrap(nave_y + nave_vy * dt, HEIGHT);
+  shoot_timer -= dt;
+  if ((keyboard.space || keyboard.up) && shoot_timer <= 0 && (typeof balas === 'string' || Array.isArray(balas) ? balas.length : balas == null ? 0 : typeof balas === 'object' ? Object.keys(balas).length : String(balas).length) < MAX_BULLETS) {
+    shoot_timer = SHOOT_COOLDOWN;
+    balas = ((balas)).concat([{ x: (nave_x + Math.cos(nave_ang) * 14), y: (nave_y + Math.sin(nave_ang) * 14), vx: (nave_vx + Math.cos(nave_ang) * BULLET_VEL), vy: (nave_vy + Math.sin(nave_ang) * BULLET_VEL), vida: BULLET_LIFE }]);
+  }
+  i = 0;
+  balas_vivas = [];
+  while (i < (typeof balas === 'string' || Array.isArray(balas) ? balas.length : balas == null ? 0 : typeof balas === 'object' ? Object.keys(balas).length : String(balas).length)) {
+    b = balas[i];
+    b.x = wrap(b.x + b.vx * dt, WIDTH);
+    b.y = wrap(b.y + b.vy * dt, HEIGHT);
+    b.vida = (b.vida - dt);
+    if (b.vida > 0) {
+      balas_vivas = ((balas_vivas)).concat([b]);
+    }
+    i += 1;
+  }
+  balas = balas_vivas;
+  i = 0;
+  while (i < (typeof asteroides === 'string' || Array.isArray(asteroides) ? asteroides.length : asteroides == null ? 0 : typeof asteroides === 'object' ? Object.keys(asteroides).length : String(asteroides).length)) {
+    a = asteroides[i];
+    a.x = wrap(a.x + a.vx * dt, WIDTH);
+    a.y = wrap(a.y + a.vy * dt, HEIGHT);
+    a.rot = (a.rot + a.rot_vel * dt);
+    i += 1;
+  }
+  i = 0;
+  nuevas = [];
+  while (i < (typeof particulas === 'string' || Array.isArray(particulas) ? particulas.length : particulas == null ? 0 : typeof particulas === 'object' ? Object.keys(particulas).length : String(particulas).length)) {
+    p = particulas[i];
+    p.x = wrap(p.x + p.vx * dt, WIDTH);
+    p.y = wrap(p.y + p.vy * dt, HEIGHT);
+    p.vida = (p.vida - dt);
+    if (p.vida > 0) {
+      nuevas = ((nuevas)).concat([p]);
+    }
+    i += 1;
+  }
+  particulas = nuevas;
+  nuevas_balas = [];
+  nuevos_asts = [];
+  hits_balas = [];
+  bi = 0;
+  while (bi < (typeof balas === 'string' || Array.isArray(balas) ? balas.length : balas == null ? 0 : typeof balas === 'object' ? Object.keys(balas).length : String(balas).length)) {
+    golpeo = false;
+    ai = 0;
+    while (ai < (typeof asteroides === 'string' || Array.isArray(asteroides) ? asteroides.length : asteroides == null ? 0 : typeof asteroides === 'object' ? Object.keys(asteroides).length : String(asteroides).length)) {
+      a = asteroides[ai];
+      if (dist2(balas[bi].x, balas[bi].y, a.x, a.y) < a.radio * a.radio) {
+        golpeo = true;
+        explotar(a.x, a.y, 8, 120.0, "#ff8800");
+        if (a.radio >= AST_GRANDE) {
+          puntos = puntos + 20;
+          nuevos_asts = ((nuevos_asts)).concat([crear_asteroide(a.x, a.y, AST_MEDIO, 80.0 + nivel * 6)]);
+          nuevos_asts = ((nuevos_asts)).concat([crear_asteroide(a.x, a.y, AST_MEDIO, 80.0 + nivel * 6)]);
+        } else if (a.radio >= AST_MEDIO) {
+          puntos = puntos + 50;
+          nuevos_asts = ((nuevos_asts)).concat([crear_asteroide(a.x, a.y, AST_PEQUENO, 110.0 + nivel * 8)]);
+          nuevos_asts = ((nuevos_asts)).concat([crear_asteroide(a.x, a.y, AST_PEQUENO, 110.0 + nivel * 8)]);
+        } else {
+          puntos = puntos + 100;
+        }
+        hits_balas = ((hits_balas)).concat([ai]);
+      }
+      ai += 1;
+    }
+    if (!golpeo) {
+      nuevas_balas = ((nuevas_balas)).concat([balas[bi]]);
+    }
+    bi += 1;
+  }
+  balas = nuevas_balas;
+  ai = 0;
+  asts_finales = [];
+  while (ai < (typeof asteroides === 'string' || Array.isArray(asteroides) ? asteroides.length : asteroides == null ? 0 : typeof asteroides === 'object' ? Object.keys(asteroides).length : String(asteroides).length)) {
+    esta = false;
+    hi = 0;
+    while (hi < (typeof hits_balas === 'string' || Array.isArray(hits_balas) ? hits_balas.length : hits_balas == null ? 0 : typeof hits_balas === 'object' ? Object.keys(hits_balas).length : String(hits_balas).length)) {
+      if (hits_balas[hi] === ai) {
+        esta = true;
+      }
+      hi += 1;
+    }
+    if (!esta) {
+      asts_finales = ((asts_finales)).concat([asteroides[ai]]);
+    }
+    ai += 1;
+  }
+  asteroides = asts_finales + nuevos_asts;
+  if ((typeof asteroides === 'string' || Array.isArray(asteroides) ? asteroides.length : asteroides == null ? 0 : typeof asteroides === 'object' ? Object.keys(asteroides).length : String(asteroides).length) === 0) {
+    nivel += 1;
+    explotar(nave_x, nave_y, 20, 80.0, "#00ffff");
+    init_nivel();
+  }
+  if (invul_timer <= 0) {
+    ai = 0;
+    while (ai < (typeof asteroides === 'string' || Array.isArray(asteroides) ? asteroides.length : asteroides == null ? 0 : typeof asteroides === 'object' ? Object.keys(asteroides).length : String(asteroides).length)) {
+      a = asteroides[ai];
+      if (dist2(nave_x, nave_y, a.x, a.y) < (a.radio + 11) * (a.radio + 11)) {
+        muerto = true;
+        respawn_timer = RESPAWN_TIME;
+        vidas -= 1;
+        explotar(nave_x, nave_y, 18, 200.0, "#ffffff");
+        explotar(nave_x, nave_y, 10, 100.0, "#ff4400");
+      }
+      ai += 1;
+    }
+  }
+}
+
+function dibujar_nave() {
+  let px, py, lx, ly, rx, ry, cx, cy, fx1, fy1, fx2, fy2, fx3, fy3;
+  if (invul_timer > 0 && Math.floor(parpadeo) % 2 === 0) {
+    return;
+  }
+  px = nave_x + Math.cos(nave_ang) * 14;
+  py = nave_y + Math.sin(nave_ang) * 14;
+  lx = nave_x + Math.cos(nave_ang + 2.45) * 11;
+  ly = nave_y + Math.sin(nave_ang + 2.45) * 11;
+  rx = nave_x + Math.cos(nave_ang - 2.45) * 11;
+  ry = nave_y + Math.sin(nave_ang - 2.45) * 11;
+  cx = nave_x + Math.cos(nave_ang + 3.14159) * 5;
+  cy = nave_y + Math.sin(nave_ang + 3.14159) * 5;
+  fill_poly([px, lx, cx, rx], [py, ly, cy, ry], { color: "#00ddff" });
+  if (keyboard.up) {
+    fx1 = cx + Math.cos(nave_ang + 3.14159) * rand_rango(6, 16);
+    fy1 = cy + Math.sin(nave_ang + 3.14159) * rand_rango(6, 16);
+    fx2 = nave_x + Math.cos(nave_ang + 2.8) * 6;
+    fy2 = nave_y + Math.sin(nave_ang + 2.8) * 6;
+    fx3 = nave_x + Math.cos(nave_ang - 2.8) * 6;
+    fy3 = nave_y + Math.sin(nave_ang - 2.8) * 6;
+    fill_poly([fx2, fx1, fx3], [fy2, fy1, fy3], { color: "#ff6600" });
+  }
+}
+
+function dibujar_asteroide(a) {
+  let xs, ys, i, p, ang;
+  if (!en_pantalla(a.x, a.y, a.radio + 10)) {
+    return;
+  }
+  xs = [];
+  ys = [];
+  i = 0;
+  while (i < (typeof a.forma === 'string' || Array.isArray(a.forma) ? a.forma.length : a.forma == null ? 0 : typeof a.forma === 'object' ? Object.keys(a.forma).length : String(a.forma).length)) {
+    p = a.forma[i];
+    ang = p.a + a.rot;
+    xs = ((xs)).concat([(a.x + Math.cos(ang) * p.r)]);
+    ys = ((ys)).concat([(a.y + Math.sin(ang) * p.r)]);
+    i += 1;
+  }
+  return stroke_poly(xs, ys, { color: "#aaddff", width: 1.5 });
+}
+
+function en_pantalla(x, y, margen) {
+  return x + margen > 0 && x - margen < WIDTH && y + margen > 0 && y - margen < HEIGHT;
+}
+
+function draw() {
+  let i, vx, vy, p, alp, b;
+  text("PUNTOS: " + puntos, { x: 10, y: 10, size: 16, color: "#00ffff" });
+  text("NIVEL: " + nivel, { x: 10, y: 32, size: 14, color: "#aaaaff" });
+  i = 0;
+  while (i < vidas) {
+    vx = WIDTH - 30 - i * 26;
+    vy = 18;
+    fill_poly([vx, (vx - 8), (vx + 8)], [(vy - 10), (vy + 6), (vy + 6)], { color: "#00ddff" });
+    i += 1;
+  }
+  i = 0;
+  while (i < (typeof particulas === 'string' || Array.isArray(particulas) ? particulas.length : particulas == null ? 0 : typeof particulas === 'object' ? Object.keys(particulas).length : String(particulas).length)) {
+    p = particulas[i];
+    alp = p.vida / p.max_vida;
+    fill_circle(p.x, p.y, p.r * alp + 0.5, { color: p.color, alpha: alp });
+    i += 1;
+  }
+  i = 0;
+  while (i < (typeof asteroides === 'string' || Array.isArray(asteroides) ? asteroides.length : asteroides == null ? 0 : typeof asteroides === 'object' ? Object.keys(asteroides).length : String(asteroides).length)) {
+    dibujar_asteroide(asteroides[i]);
+    i += 1;
+  }
+  i = 0;
+  while (i < (typeof balas === 'string' || Array.isArray(balas) ? balas.length : balas == null ? 0 : typeof balas === 'object' ? Object.keys(balas).length : String(balas).length)) {
+    b = balas[i];
+    fill_circle(b.x, b.y, 2.5, { color: "#ffff44" });
+    i += 1;
+  }
+  if (!muerto) {
+    dibujar_nave();
+  }
+  if (game_over) {
+    text("GAME OVER", { x: (WIDTH / 2), y: (HEIGHT / 2 - 30), size: 42, color: "#ff2200", align: "center" });
+    text("PUNTOS: " + puntos, { x: (WIDTH / 2), y: (HEIGHT / 2 + 20), size: 22, color: "#ffffff", align: "center" });
+    text("ESPACIO para reiniciar", { x: (WIDTH / 2), y: (HEIGHT / 2 + 56), size: 16, color: "#aaaaaa", align: "center" });
+  }
+}
+
+function on_key_down(key) {
+  if (key === "KeyZ" && (!muerto) && (!game_over)) {
+    if (shoot_timer <= 0 && (typeof balas === 'string' || Array.isArray(balas) ? balas.length : balas == null ? 0 : typeof balas === 'object' ? Object.keys(balas).length : String(balas).length) < MAX_BULLETS) {
+      shoot_timer = SHOOT_COOLDOWN;
+      balas = ((balas)).concat([{ x: (nave_x + Math.cos(nave_ang) * 14), y: (nave_y + Math.sin(nave_ang) * 14), vx: (nave_vx + Math.cos(nave_ang) * BULLET_VEL), vy: (nave_vy + Math.sin(nave_ang) * BULLET_VEL), vida: BULLET_LIFE }]);
+    }
+  }
+}
+
+var WIDTH = 800;
+var HEIGHT = 600;
+const TARGET_FPS = 60;
+const TITLE = "Asteroids";
+const BG = "#000010";
+var ROT_VEL = 3.5;
+var THRUST = 220.0;
+var FRICTION = 0.985;
+var BULLET_VEL = 520.0;
+var BULLET_LIFE = 1.1;
+var MAX_BULLETS = 6;
+var SHOOT_COOLDOWN = 0.18;
+var INVUL_TIME = 2.5;
+var RESPAWN_TIME = 1.8;
+var AST_GRANDE = 42;
+var AST_MEDIO = 24;
+var AST_PEQUENO = 13;
+var nave_x = 400.0;
+var nave_y = 300.0;
+var nave_vx = 0.0;
+var nave_vy = 0.0;
+var nave_ang = 0.0;
+var vidas = 3;
+var puntos = 0;
+var nivel = 1;
+var muerto = false;
+var respawn_timer = 0.0;
+var invul_timer = 0.0;
+var shoot_timer = 0.0;
+var parpadeo = 0.0;
+var game_over = false;
+var balas = [];
+var asteroides = [];
+var particulas = [];
+init_nivel();
+
+_SZ.on("update", update);
+_SZ.on("draw", draw);
+_SZ.on("key_down", on_key_down);
+_SZ.start();
+</script>
+</body>
+</html>

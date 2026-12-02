@@ -1,0 +1,114 @@
+# @title "App con Sidebar"
+# @color "#6200ee"
+# @windowW 900
+# @windowH 600
+
+import "gui"
+
+# ── Cómo está armada esta plantilla ──────────────────────────────────
+# - Cada página repite el mismo bloque de "topbar" (botón ☰ + título) y
+#   el mismo menú de navegación — se repite en CADA página porque el
+#   state{} es por página (al navegar con __sporkGo, la página nueva
+#   arranca con su propio state, así que "menuOpen" no puede compartirse
+#   entre páginas sin repetir el bloque).
+# - El botón ☰ alterna menuOpen; el menú se muestra/oculta con `if`.
+# - Cada botón del menú llama a go("/ruta") para navegar.
+# - Al cambiar de página el menú se cierra solo (menuOpen vuelve a false
+#   por default) — es el comportamiento típico de un menú mobile.
+
+app "Mi App" {
+
+  page Inicio "/" {
+    state {
+      menuOpen = false
+    }
+
+    row {
+      button "☰" {
+        onClick: { menuOpen = !menuOpen }
+      }
+      h1 "🏠 Inicio"
+    }
+
+    if menuOpen {
+      card {
+        button "🏠 Inicio" {
+          onClick: { go("/") }
+        }
+        button "👤 Perfil" {
+          onClick: { go("/perfil") }
+        }
+        button "⚙️ Ajustes" {
+          onClick: { go("/ajustes") }
+        }
+      }
+    }
+
+    card {
+      text "Contenido de Inicio"
+    }
+  }
+
+  page Perfil "/perfil" {
+    state {
+      menuOpen = false
+    }
+
+    row {
+      button "☰" {
+        onClick: { menuOpen = !menuOpen }
+      }
+      h1 "👤 Perfil"
+    }
+
+    if menuOpen {
+      card {
+        button "🏠 Inicio" {
+          onClick: { go("/") }
+        }
+        button "👤 Perfil" {
+          onClick: { go("/perfil") }
+        }
+        button "⚙️ Ajustes" {
+          onClick: { go("/ajustes") }
+        }
+      }
+    }
+
+    card {
+      text "Contenido de Perfil"
+    }
+  }
+
+  page Ajustes "/ajustes" {
+    state {
+      menuOpen = false
+    }
+
+    row {
+      button "☰" {
+        onClick: { menuOpen = !menuOpen }
+      }
+      h1 "⚙️ Ajustes"
+    }
+
+    if menuOpen {
+      card {
+        button "🏠 Inicio" {
+          onClick: { go("/") }
+        }
+        button "👤 Perfil" {
+          onClick: { go("/perfil") }
+        }
+        button "⚙️ Ajustes" {
+          onClick: { go("/ajustes") }
+        }
+      }
+    }
+
+    card {
+      text "Contenido de Ajustes"
+    }
+  }
+
+}

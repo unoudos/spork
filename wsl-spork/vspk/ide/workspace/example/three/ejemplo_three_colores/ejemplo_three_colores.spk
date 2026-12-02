@@ -1,0 +1,57 @@
+# @title "Esferas de colores"
+# @color "#ffffff"
+# @fullscreen true
+# @orientation "any"
+import "gui"
+import "three"
+
+esferas = []
+t = 0.0
+
+def setup() {
+  renderer.setClearColor(0xf0f4ff)
+  camera.position.set(0, 2, 12)
+  camera.lookAt(0, 0, 0)
+
+  scene.add(AmbientLight(0xffffff, 1.2))
+
+  luz1 = DirectionalLight(0xff6eb4, 1.5)
+  luz1.position.set(-5, 5, 5)
+  scene.add(luz1)
+
+  luz2 = DirectionalLight(0x6eb4ff, 1.5)
+  luz2.position.set(5, 3, -3)
+  scene.add(luz2)
+
+  colores = [0xe74c3c, 0xe67e22, 0xf1c40f, 0x2ecc71, 0x3498db, 0x9b59b6]
+  i = 0
+  while i < 6 {
+    geo = SphereGeometry(0.7, 32, 32)
+    mat = MeshStandardMaterial({ color: colores[i], roughness: 0.3, metalness: 0.1 })
+    esfera = Mesh(geo, mat)
+    angulo = i * PI / 3
+    esfera.position.set(cos(angulo) * 3.5, 0, sin(angulo) * 3.5)
+    scene.add(esfera)
+    esferas.push(esfera)
+    i += 1
+  }
+
+  suelo = Mesh(CylinderGeometry(4.5, 4.5, 0.1, 64), MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }))
+  suelo.position.y = -0.8
+  scene.add(suelo)
+}
+
+def draw(delta) {
+  t = t + delta
+  i = 0
+  while i < 6 {
+    angulo = i * PI / 3 + t * 0.4
+    esferas[i].position.x = cos(angulo) * 3.5
+    esferas[i].position.z = sin(angulo) * 3.5
+    esferas[i].position.y = sin(t * 1.5 + i) * 0.5
+    esferas[i].rotation.y = esferas[i].rotation.y + delta * 0.8
+    i += 1
+  }
+  camera.position.x = sin(t * 0.15) * 2
+  camera.lookAt(0, 0, 0)
+}

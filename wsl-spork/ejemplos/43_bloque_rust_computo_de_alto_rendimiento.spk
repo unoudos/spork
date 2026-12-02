@@ -1,0 +1,24 @@
+# Helecho de Barnsley — 1 millón de puntos con Rust
+n = 1000000
+
+rust {
+    let n = spk_get_num(&spk_in, "n") as usize;
+    let mut x = 0.0f64; let mut y = 0.0f64;
+    let mut seed: u64 = 12345;
+    let mut pts: Vec<f64> = Vec::with_capacity(n * 2);
+    for _ in 0..n {
+        seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
+        let r = (seed as f64) / (u64::MAX as f64);
+        let (nx, ny);
+        if r < 0.01 { nx=0.0; ny=0.16*y; }
+        else if r < 0.86 { nx=0.85*x+0.04*y; ny=-0.04*x+0.85*y+1.6; }
+        else if r < 0.93 { nx=0.2*x-0.26*y; ny=0.23*x+0.22*y+1.6; }
+        else { nx=-0.15*x+0.28*y; ny=0.26*x+0.24*y+0.44; }
+        x=nx; y=ny;
+        pts.push(x); pts.push(y);
+    }
+    // Modo binario: bytes f64 crudos en vez de JSON — ~40x más rápido
+    spk_out.set_array_num_bin("puntos", &pts);
+}
+
+print("Calculados: #{size(puntos)} valores")  # puntos vuelve a Spork

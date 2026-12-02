@@ -1,0 +1,592 @@
+# @title "Órbita Defensa"
+import "zero"
+
+# Juego arcade de defensa orbital sobre Canvas 2D: protege el núcleo central,
+# gira alrededor de la órbita, dispara ráfagas y libera ondas de descarga.
+#
+#   Izquierda / Derecha (A / D) ... girar alrededor del núcleo
+#   Arriba / Abajo (W / S) ........ ajustar radio orbital (cerca / lejos)
+#   ESPACIO / Z / X ............... disparar ráfaga radial
+#   SHIFT / E / ENTER ............. onda de descarga (al llegar al 100% de carga)
+#   M ............................. silenciar
+
+WIDTH      = 800
+HEIGHT     = 600
+TARGET_FPS = 60
+TITLE      = "Órbita Defensa"
+BG         = "#050816"
+
+val CX         = 400.0
+val CY         = 300.0
+val RADIO_MIN  = 78.0
+val RADIO_MAX  = 165.0
+val RADIO_NUCLEO = 30.0
+
+# ── Estado mutable ────────────────────────────────────────────────────────────
+var angulo_nave   = 0.0
+var vel_angular   = 0.0
+var radio_nave    = 118.0
+var pulso_nucleo  = 0.0
+
+var vida_nucleo   = 100.0
+var carga_onda    = 35.0
+var onda_radio    = 0.0
+var onda_alfa     = 0.0
+
+var puntos        = 0
+var record        = 0
+var oleada        = 1
+var cooldown      = 0.0
+var spawn_cd      = 1.1
+var reloj         = 0.0
+var shake         = 0.0
+var game_over     = false
+
+var intrusos     = []
+var orbes         = []
+var disparos      = []
+var particulas    = []
+var estrellas     = []
+
+# ── Utilidades ────────────────────────────────────────────────────────────────
+def clamp(v, a, b) {
+  if v < a { return a }
+  if v > b { return b }
+  return v
+}
+
+def norm_angulo(a) {
+  var res = a
+  while res > 3.14159265 { res -= 6.2831853 }
+  while res < -3.14159265 { res += 6.2831853 }
+  return res
+}
+
+def dist_angular(a, b) {
+  return abs(norm_angulo(a - b))
+}
+
+# ── Audio sintético (Web Audio API) ───────────────────────────────────────────
+var audio_ctx = null
+var sonido_on = true
+
+def audio_init() {
+  if audio_ctx != null { return }
+  audio_ctx = window._spkAudioInit()
+}
+
+def tono(tipo, f0, f1, dur, vol) {
+  if audio_ctx == null or not sonido_on { return }
+  val t = audio_ctx.currentTime
+  val osc = audio_ctx.createOscillator()
+  osc.type = tipo
+  osc.frequency.setValueAtTime(f0, t)
+  osc.frequency.exponentialRampToValueAtTime(max(f1, 25.0), t + dur)
+  val gn = audio_ctx.createGain()
+  gn.gain.setValueAtTime(vol, t)
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur)
+  osc.connect(gn)
+  gn.connect(audio_ctx.destination)
+  osc.start(t)
+  osc.stop(t + dur + 0.02)
+}
+
+def ruido(dur, f0, f1, vol) {
+  if audio_ctx == null or not sonido_on { return }
+  val t = audio_ctx.currentTime
+  val bsz = int(audio_ctx.sampleRate * dur)
+  val buf = audio_ctx.createBuffer(1, bsz, audio_ctx.sampleRate)
+  val dat = buf.getChannelData(0)
+  var i = 0
+  while i < bsz {
+    dat[i] = (random() * 2.0 - 1.0) * (1.0 - i / bsz)
+    i += 1
+  }
+  val src = audio_ctx.createBufferSource()
+  src.buffer = buf
+  val flt = audio_ctx.createBiquadFilter()
+  flt.type = "lowpass"
+  flt.frequency.setValueAtTime(f0, t)
+  flt.frequency.exponentialRampToValueAtTime(max(f1, 40.0), t + dur)
+  val gn = audio_ctx.createGain()
+  gn.gain.setValueAtTime(vol, t)
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur)
+  src.connect(flt)
+  flt.connect(gn)
+  gn.connect(audio_ctx.destination)
+  src.start(t)
+}
+
+def snd_disparo()  { tono("triangle", 880, 320, 0.07, 0.08) }
+def snd_absorber() { tono("sine", 460, 980, 0.12, 0.10) }
+def snd_boom()     { ruido(0.24, 1100, 75, 0.35) }
+def snd_golpe()    {
+  ruido(0.32, 650, 50, 0.55)
+  tono("sawtooth", 140, 42, 0.25, 0.20)
+}
+def snd_onda()     {
+  tono("sine", 140, 920, 0.25, 0.16)
+  ruido(0.45, 1600, 120, 0.40)
+}
+
+# ── Creación de entidades ─────────────────────────────────────────────────────
+def crear_estrellas() {
+  estrellas = []
+  var i = 0
+  while i < 80 {
+    estrellas.push({
+      x: random() * WIDTH,
+      y: random() * HEIGHT,
+      r: 0.8 + random() * 1.6,
+      a: 0.25 + random() * 0.55
+    })
+    i += 1
+  }
+}
+
+def emitir_chispas(x, y, n, col) {
+  var i = 0
+  while i < n {
+    val ang = random() * 6.2831853
+    val spd = 45.0 + random() * 210.0
+    particulas.push({
+      x: x,
+      y: y,
+      vx: cos(ang) * spd,
+      vy: sin(ang) * spd,
+      vida: 0.25 + random() * 0.35,
+      max: 0.60,
+      r: 1.8 + random() * 2.6,
+      color: col
+    })
+    i += 1
+  }
+}
+
+def spawnear_entidad() {
+  val ang = random() * 6.2831853
+  val dist_ini = 460.0
+  val x = CX + cos(ang) * dist_ini
+  val y = CY + sin(ang) * dist_ini
+
+  if random() < 0.28 {
+    # Orbe de energía: al tocarlo con la nave/escudo carga la onda y da puntos
+    orbes.push({
+      x: x,
+      y: y,
+      vx: -cos(ang) * (115.0 + oleada * 6.0),
+      vy: -sin(ang) * (115.0 + oleada * 6.0),
+      r: 10.0
+    })
+  } else {
+    # Intruso que avanza hacia el núcleo central
+    val pesado = random() < min(0.45, 0.12 + oleada * 0.04)
+    var hp = 1
+    var spd = 125.0 + oleada * 9.0 + random() * 35.0
+    var r = 13.0
+    var pts = 100
+    if pesado {
+      hp = 3
+      spd = 82.0 + oleada * 6.0
+      r = 19.0
+      pts = 250
+    }
+    intrusos.push({
+      x: x,
+      y: y,
+      vx: -cos(ang) * spd,
+      vy: -sin(ang) * spd,
+      r: r,
+      hp: hp,
+      pts: pts,
+      pesado: pesado
+    })
+  }
+}
+
+def activar_onda() {
+  if carga_onda < 100.0 { return }
+  carga_onda = 0.0
+  onda_radio = RADIO_NUCLEO
+  onda_alfa = 1.0
+  shake = 12.0
+  snd_onda()
+
+  # Destruye todos los intrusos y convierte orbes en puntos
+  var i = 0
+  while i < len(intrusos) {
+    val it = intrusos[i]
+    puntos += it.pts
+    emitir_chispas(it.x, it.y, 16, "#38bdf8")
+    i += 1
+  }
+  intrusos = []
+
+  var j = 0
+  while j < len(orbes) {
+    val ob = orbes[j]
+    puntos += 120
+    emitir_chispas(ob.x, ob.y, 10, "#34d399")
+    j += 1
+  }
+  orbes = []
+}
+
+def reiniciar() {
+  angulo_nave  = 0.0
+  vel_angular  = 0.0
+  radio_nave   = 118.0
+  vida_nucleo  = 100.0
+  carga_onda   = 35.0
+  onda_radio   = 0.0
+  onda_alfa    = 0.0
+  puntos       = 0
+  oleada       = 1
+  cooldown     = 0.0
+  spawn_cd     = 0.6
+  shake        = 0.0
+  game_over    = false
+  intrusos     = []
+  orbes        = []
+  disparos     = []
+  particulas   = []
+  crear_estrellas()
+}
+
+reiniciar()
+
+# ── Bucle principal ───────────────────────────────────────────────────────────
+def update(dt) {
+  reloj += dt
+  pulso_nucleo = 0.5 + 0.5 * sin(reloj * 5.0)
+  if shake > 0.0 { shake = max(0.0, shake - 35.0 * dt) }
+
+  # Expansión visual de la onda de descarga
+  if onda_alfa > 0.0 {
+    onda_radio += 920.0 * dt
+    onda_alfa = max(0.0, onda_alfa - 1.9 * dt)
+  }
+
+  # Partículas
+  var np = []
+  var i = 0
+  while i < len(particulas) {
+    val pt = particulas[i]
+    pt.x += pt.vx * dt
+    pt.y += pt.vy * dt
+    pt.vida -= dt
+    if pt.vida > 0.0 { np.push(pt) }
+    i += 1
+  }
+  particulas = np
+
+  if game_over {
+    if keyboard.enter or keyboard.space { reiniciar() }
+    return
+  }
+
+  if cooldown > 0.0 { cooldown -= dt }
+
+  # Giro orbital y radio de la nave
+  var dir_g = 0.0
+  if keyboard.left  or keyboard.KeyA { dir_g -= 1.0 }
+  if keyboard.right or keyboard.KeyD { dir_g += 1.0 }
+
+  vel_angular += (dir_g * 3.8 - vel_angular) * clamp(11.0 * dt, 0.0, 1.0)
+  angulo_nave = norm_angulo(angulo_nave + vel_angular * dt)
+
+  var dir_r = 0.0
+  if keyboard.up   or keyboard.KeyW { dir_r += 1.0 }
+  if keyboard.down or keyboard.KeyS { dir_r -= 1.0 }
+  radio_nave = clamp(radio_nave + dir_r * 210.0 * dt, RADIO_MIN, RADIO_MAX)
+
+  val nx = CX + cos(angulo_nave) * radio_nave
+  val ny = CY + sin(angulo_nave) * radio_nave
+
+  # Disparo hacia fuera de la órbita (y leve apertura doble)
+  if (keyboard.space or keyboard.KeyZ or keyboard.KeyX) and cooldown <= 0.0 {
+    cooldown = 0.15
+    snd_disparo()
+    val spd_b = 580.0
+    disparos.push({
+      x: nx + cos(angulo_nave) * 14.0,
+      y: ny + sin(angulo_nave) * 14.0,
+      vx: cos(angulo_nave) * spd_b,
+      vy: sin(angulo_nave) * spd_b,
+      vida: 1.1
+    })
+  }
+
+  # Onda de descarga al 100%
+  if (keyboard.ShiftLeft or keyboard.ShiftRight or keyboard.KeyE or keyboard.enter) and carga_onda >= 100.0 {
+    activar_onda()
+  }
+
+  # Aparición de enemigos y orbes
+  spawn_cd -= dt
+  if spawn_cd <= 0.0 {
+    spawnear_entidad()
+    spawn_cd = max(0.35, 1.15 - oleada * 0.07) * (0.65 + random() * 0.7)
+  }
+
+  # Actualizar disparos
+  var nd = []
+  i = 0
+  while i < len(disparos) {
+    val b = disparos[i]
+    b.x += b.vx * dt
+    b.y += b.vy * dt
+    b.vida -= dt
+    if b.vida > 0.0 and b.x > -30.0 and b.x < WIDTH + 30.0 and b.y > -30.0 and b.y < HEIGHT + 30.0 {
+      nd.push(b)
+    }
+    i += 1
+  }
+  disparos = nd
+
+  # Actualizar orbes de energía
+  var no = []
+  i = 0
+  while i < len(orbes) {
+    val ob = orbes[i]
+    ob.x += ob.vx * dt
+    ob.y += ob.vy * dt
+    val dx_n = ob.x - CX
+    val dy_n = ob.y - CY
+    val d_n = sqrt(dx_n * dx_n + dy_n * dy_n)
+
+    val dx_p = ob.x - nx
+    val dy_p = ob.y - ny
+    val d_p = sqrt(dx_p * dx_p + dy_p * dy_p)
+
+    if d_p < ob.r + 24.0 {
+      carga_onda = min(100.0, carga_onda + 25.0)
+      puntos += 150
+      snd_absorber()
+      emitir_chispas(ob.x, ob.y, 12, "#34d399")
+    } elif d_n < RADIO_NUCLEO + ob.r {
+      vida_nucleo = min(100.0, vida_nucleo + 6.0)
+      snd_absorber()
+      emitir_chispas(ob.x, ob.y, 8, "#38bdf8")
+    } else {
+      no.push(ob)
+    }
+    i += 1
+  }
+  orbes = no
+
+  # Actualizar intrusos
+  var ni = []
+  i = 0
+  while i < len(intrusos) {
+    val it = intrusos[i]
+    it.x += it.vx * dt
+    it.y += it.vy * dt
+    var vivo = true
+
+    # Colisión con disparos del jugador
+    var j = 0
+    while j < len(disparos) and vivo {
+      val b = disparos[j]
+      val dx = b.x - it.x
+      val dy = b.y - it.y
+      if dx * dx + dy * dy < (it.r + 7.0) * (it.r + 7.0) {
+        disparos[j].vida = -1.0
+        it.hp -= 1
+        emitir_chispas(b.x, b.y, 5, "#fde047")
+        if it.hp <= 0 {
+          vivo = false
+          puntos += it.pts
+          carga_onda = min(100.0, carga_onda + 10.0)
+          oleada = 1 + int(floor(puntos / 1800))
+          snd_boom()
+          emitir_chispas(it.x, it.y, 18, "#fb7185")
+        }
+      }
+      j += 1
+    }
+
+    # Interceptar intruso con la nave/escudo orbital
+    if vivo {
+      val dx_p = it.x - nx
+      val dy_p = it.y - ny
+      if dx_p * dx_p + dy_p * dy_p < (it.r + 24.0) * (it.r + 24.0) {
+        vivo = false
+        puntos += it.pts
+        carga_onda = min(100.0, carga_onda + 16.0)
+        snd_boom()
+        emitir_chispas(it.x, it.y, 16, "#38bdf8")
+      }
+    }
+
+    # Impacto contra el núcleo central
+    if vivo {
+      val dx_n = it.x - CX
+      val dy_n = it.y - CY
+      if dx_n * dx_n + dy_n * dy_n < (RADIO_NUCLEO + it.r - 4.0) * (RADIO_NUCLEO + it.r - 4.0) {
+        vivo = false
+        var danio = 14.0
+        if it.pesado { danio = 26.0 }
+        vida_nucleo = max(0.0, vida_nucleo - danio)
+        shake = 11.0
+        snd_golpe()
+        emitir_chispas(it.x, it.y, 22, "#ff3355")
+        if vida_nucleo <= 0.0 {
+          game_over = true
+          if puntos > record { record = puntos }
+        }
+      }
+    }
+
+    if vivo { ni.push(it) }
+    i += 1
+  }
+  intrusos = ni
+}
+
+# ── Renderizado ───────────────────────────────────────────────────────────────
+def draw() {
+  var sx = 0.0
+  var sy = 0.0
+  if shake > 0.0 {
+    sx = (random() * 2.0 - 1.0) * shake
+    sy = (random() * 2.0 - 1.0) * shake
+  }
+
+  fill_rect(0, 0, WIDTH, HEIGHT, color: BG)
+
+  # Estrellas de fondo
+  var i = 0
+  while i < len(estrellas) {
+    val st = estrellas[i]
+    fill_circle(st.x + sx * 0.2, st.y + sy * 0.2, st.r, color: "#cbd5e1", alpha: st.a)
+    i += 1
+  }
+
+  val cx = CX + sx
+  val cy = CY + sy
+
+  # Guías orbitales
+  stroke_circle(cx, cy, RADIO_MIN, color: "#1e293b", width: 1.0, alpha: 0.7)
+  stroke_circle(cx, cy, radio_nave, color: "#0ea5e9", width: 1.4, alpha: 0.45)
+  stroke_circle(cx, cy, RADIO_MAX, color: "#1e293b", width: 1.0, alpha: 0.7)
+
+  # Onda de descarga expansiva
+  if onda_alfa > 0.0 {
+    stroke_circle(cx, cy, onda_radio, color: "#22d3ee", width: 4.0, alpha: onda_alfa)
+  }
+
+  # Núcleo central
+  fill_circle(cx, cy, RADIO_NUCLEO + pulso_nucleo * 6.0, color: "#0284c7", alpha: 0.35)
+  fill_circle(cx, cy, RADIO_NUCLEO, color: "#0369a1")
+  stroke_circle(cx, cy, RADIO_NUCLEO, color: "#7dd3fc", width: 2.0)
+  fill_circle(cx, cy, RADIO_NUCLEO * (0.45 + pulso_nucleo * 0.15), color: "#e0f2fe")
+
+  # Orbes de energía
+  i = 0
+  while i < len(orbes) {
+    val ob = orbes[i]
+    fill_circle(ob.x + sx, ob.y + sy, ob.r + 4.0, color: "#10b981", alpha: 0.28)
+    fill_circle(ob.x + sx, ob.y + sy, ob.r, color: "#34d399")
+    stroke_circle(ob.x + sx, ob.y + sy, ob.r, color: "#ffffff", width: 1.2)
+    i += 1
+  }
+
+  # Intrusos
+  i = 0
+  while i < len(intrusos) {
+    val it = intrusos[i]
+    val ix = it.x + sx
+    val iy = it.y + sy
+    var col = "#f43f5e"
+    var borde = "#fda4af"
+    if it.pesado {
+      col = "#c026d3"
+      borde = "#f5d0fe"
+    }
+    fill_circle(ix, iy, it.r, color: col)
+    stroke_circle(ix, iy, it.r, color: borde, width: 1.8)
+    fill_circle(ix, iy, it.r * 0.35, color: "#fef08a")
+    i += 1
+  }
+
+  # Disparos
+  i = 0
+  while i < len(disparos) {
+    val b = disparos[i]
+    fill_circle(b.x + sx, b.y + sy, 4.5, color: "#fde047")
+    i += 1
+  }
+
+  # Nave y arco de escudo orbital
+  if not game_over {
+    val nx = cx + cos(angulo_nave) * radio_nave
+    val ny = cy + sin(angulo_nave) * radio_nave
+    val perp_x = -sin(angulo_nave)
+    val perp_y = cos(angulo_nave)
+    val fwd_x = cos(angulo_nave)
+    val fwd_y = sin(angulo_nave)
+
+    # Barra de escudo tangencial alrededor de la nave
+    val s1x = nx + perp_x * 24.0 - fwd_x * 6.0
+    val s1y = ny + perp_y * 24.0 - fwd_y * 6.0
+    val s2x = nx - perp_x * 24.0 - fwd_x * 6.0
+    val s2y = ny - perp_y * 24.0 - fwd_y * 6.0
+    draw_line(s1x, s1y, s2x, s2y, color: "#38bdf8", width: 4.0)
+
+    # Triángulo de la nave apuntando hacia fuera
+    val p1x = nx + fwd_x * 15.0
+    val p1y = ny + fwd_y * 15.0
+    val p2x = nx - fwd_x * 11.0 + perp_x * 12.0
+    val p2y = ny - fwd_y * 11.0 + perp_y * 12.0
+    val p3x = nx - fwd_x * 11.0 - perp_x * 12.0
+    val p3y = ny - fwd_y * 11.0 - perp_y * 12.0
+    fill_poly([p1x, p2x, p3x], [p1y, p2y, p3y], color: "#f8fafc")
+    stroke_poly([p1x, p2x, p3x], [p1y, p2y, p3y], color: "#38bdf8", width: 1.5)
+  }
+
+  # Partículas
+  i = 0
+  while i < len(particulas) {
+    val pt = particulas[i]
+    val al = clamp(pt.vida / pt.max, 0.0, 1.0)
+    fill_circle(pt.x + sx, pt.y + sy, pt.r * (0.4 + al * 0.6), color: pt.color, alpha: al)
+    i += 1
+  }
+
+  # HUD
+  text("PUNTOS " + puntos, x: 16, y: 14, size: 18, color: "#f8fafc")
+  text("OLEADA " + oleada, x: 16, y: 38, size: 14, color: "#38bdf8")
+  text("RÉCORD " + record, x: WIDTH - 16, y: 14, size: 14, color: "#cbd5e1", align: "right")
+
+  # Vida del núcleo
+  fill_rect(16, HEIGHT - 28, 170, 12, color: "#0f172a")
+  var col_v = "#34d399"
+  if vida_nucleo < 55.0 { col_v = "#fbbf24" }
+  if vida_nucleo < 28.0 { col_v = "#f43f5e" }
+  fill_rect(16, HEIGHT - 28, 170.0 * clamp(vida_nucleo / 100.0, 0.0, 1.0), 12, color: col_v)
+  stroke_rect(16, HEIGHT - 28, 170, 12, color: "#64748b", width: 1)
+  text("NÚCLEO", x: 16, y: HEIGHT - 46, size: 12, color: "#94a3b8")
+
+  # Carga de onda expansiva
+  fill_rect(WIDTH - 186, HEIGHT - 28, 170, 12, color: "#0f172a")
+  var col_o = "#0284c7"
+  if carga_onda >= 100.0 { col_o = "#22d3ee" }
+  fill_rect(WIDTH - 186, HEIGHT - 28, 170.0 * clamp(carga_onda / 100.0, 0.0, 1.0), 12, color: col_o)
+  stroke_rect(WIDTH - 186, HEIGHT - 28, 170, 12, color: "#64748b", width: 1)
+  var txt_o = "ONDA PEM"
+  if carga_onda >= 100.0 { txt_o = "ONDA LISTA [SHIFT/E]" }
+  text(txt_o, x: WIDTH - 16, y: HEIGHT - 46, size: 12, color: col_o, align: "right")
+
+  if game_over {
+    fill_rect(0, 0, WIDTH, HEIGHT, color: "#020617", alpha: 0.68)
+    text("NÚCLEO COLAPSADO", x: WIDTH * 0.5, y: HEIGHT * 0.5 - 52, size: 40, color: "#f43f5e", align: "center")
+    text("PUNTOS " + puntos, x: WIDTH * 0.5, y: HEIGHT * 0.5 + 4, size: 24, color: "#ffffff", align: "center")
+    text("ENTER o ESPACIO para reintentar", x: WIDTH * 0.5, y: HEIGHT * 0.5 + 46, size: 15, color: "#94a3b8", align: "center")
+  }
+}
+
+def on_key_down(key) {
+  audio_init()
+  if key == "KeyM" { sonido_on = not sonido_on }
+}

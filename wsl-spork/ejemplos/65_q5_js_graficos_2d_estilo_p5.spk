@@ -1,0 +1,12 @@
+import "web"
+import "q5"
+
+def setup() {
+  createCanvas(400, 400)
+  background(30)
+}
+
+def draw() {
+  fill(255, 100, 0)
+  circle(mouseX, mouseY, 40)
+}

@@ -1,0 +1,69 @@
+<!doctype html>
+<!--spork-bootstrap-->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compilando…</title>
+<style>
+body{margin:0;padding:16px;background:#111;color:#ddd;font:14px/1.4 monospace}
+pre{white-space:pre-wrap;word-break:break-word}.err{color:#ff7b72}.warn{color:#d29922}
+</style></head>
+<body><pre id="log">Compilando con Spork…</pre>
+<script src="/__ts-strip.js"></script>
+<script src="/__sporkc.core.js"></script>
+<script>
+(function () {
+  var ENTRY = "__ENTRY__";
+  var log = document.getElementById('log');
+  function show(cls, lines) {
+    lines.forEach(function (l) { var s = document.createElement('div'); s.className = cls; s.textContent = l; log.appendChild(s); });
+  }
+  function xhr(op, root, path, binary) {
+    var x = new XMLHttpRequest();
+    x.open('GET', '/__fs/' + root + '/' + path.split('/').map(encodeURIComponent).join('/') + '?op=' + op, false);
+    if (binary) x.overrideMimeType('text/plain; charset=x-user-defined');
+    x.send();
+    return x;
+  }
+  function split(p) {
+    p = String(p).replace(/\/+/g, '/');
+    var m = /^\/(app|spork)(\/(.*))?$/.exec(p);
+    return m ? { root: m[1], path: m[3] || '' } : null;
+  }
+  var host = {
+    cwd: '/app', libDirs: ['/spork'],
+    exists: function (p) { var s = split(p); if (!s) return false; return xhr('stat', s.root, s.path).status === 200; },
+    transform: function (code, loader) {
+      if (loader === 'js') return String(code);
+      if (!self.__sucrase) throw new Error('ts-strip.js no está cargado: no se puede transpilar TypeScript');
+      return self.__sucrase.transform(String(code), { transforms: ['typescript'], disableESTransforms: true }).code;
+    },
+    readText: function (p) { var s = split(p); if (!s) return null; var x = xhr('read', s.root, s.path); return x.status === 200 ? x.responseText : null; },
+    readBytes: function (p) {
+      var s = split(p); if (!s) return null; var x = xhr('read', s.root, s.path, true);
+      if (x.status !== 200) return null;
+      var t = x.responseText, u = new Uint8Array(t.length);
+      for (var i = 0; i < t.length; i++) u[i] = t.charCodeAt(i) & 255;
+      return u;
+    },
+    stderr: function (s) { show('warn', [s.replace(/\n$/, '')]); }
+  };
+  function b64(u) { var s = ''; for (var i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+  (async function () {
+    try {
+      var comp = SporkCore.createCompiler(host);
+      var r = comp.compileVisual('/app/' + ENTRY, { serverless: true });   // load_server{} se ejecuta aquí, en el WebView
+      if (!r.ok) { document.title = 'Error'; show('err', ['No se pudo compilar ' + ENTRY + ':'].concat(r.errors)); return; }
+      var assets = {};
+      Object.keys(r.assets || {}).forEach(function (k) {
+        var v = r.assets[k];
+        assets[k] = typeof v === 'string' ? { t: v } : { b: b64(v instanceof Uint8Array ? v : new Uint8Array(v)) };
+      });
+      var x = new XMLHttpRequest();
+      x.open('POST', '/__compiled', false);
+      x.setRequestHeader('Content-Type', 'application/json; charset=utf-8');
+      x.send(JSON.stringify({ html: r.html, assets: assets }));
+      if (x.status !== 200) throw new Error('el servidor rechazó el HTML compilado');
+      location.replace('/');
+    } catch (e) { document.title = 'Error'; show('err', [String(e && e.stack || e)]); }
+  })();
+})();
+</script></body></html>

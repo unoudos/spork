@@ -1,0 +1,60 @@
+# @title "Media y Gráficos"
+# @color "#6200ee"
+
+import "web"
+
+app "Demo" {
+  page Inicio "/" {
+
+    h1("📊 Gráficos")
+
+    chart {
+      type: "line"
+      label: "Ventas"
+      xs: ["Ene","Feb","Mar","Abr","May","Jun"]
+      ys: [120,190,150,220,170,260]
+      title: "Ventas 2024"
+      xlabel: "Mes"
+      ylabel: "€"
+    }
+
+    chart {
+      type: "pie"
+      label: "Cuota"
+      xs: ["A","B","C"]
+      ys: [30,50,20]
+      title: "Cuota de mercado"
+    }
+
+    h2("🖼️ Imagen")
+    html{
+      <figure style="margin:0 0 16px 0">
+        <img src="https://picsum.photos/seed/spork1/600/300"
+             alt="Foto de ejemplo"
+             style="width:100%;border-radius:12px;cursor:zoom-in"
+             onclick="window.open('https://picsum.photos/seed/spork1/600/300','_blank','width=900,height=600')">
+        <figcaption style="text-align:center;color:#666;margin-top:8px;font-size:0.9rem">Clic para ampliar</figcaption>
+      </figure>
+    }
+
+    h2("🎬 Vídeo")
+    html{
+      <video controls width="100%" style="border-radius:12px;margin-bottom:16px"
+             poster="https://picsum.photos/seed/spork2/600/300">
+        <source src="https://www.w3schools.com/html/mov_bbb.mp4" type="video/mp4">
+        <source src="https://www.w3schools.com/html/mov_bbb.webm" type="video/webm">
+        <p>Tu navegador no soporta vídeo HTML5. <a href="https://www.w3schools.com/html/mov_bbb.mp4">Descarga el vídeo</a>.</p>
+      </video>
+    }
+
+    h2("🎵 Audio")
+    html{
+      <audio controls style="width:100%;margin-bottom:16px">
+        <source src="https://www.w3schools.com/html/horse.mp3" type="audio/mp3">
+        <source src="https://www.w3schools.com/html/horse.ogg" type="audio/ogg">
+        <p>Tu navegador no soporta audio HTML5. <a href="https://www.w3schools.com/html/horse.mp3">Descarga el audio</a>.</p>
+      </audio>
+    }
+
+  }
+}

@@ -1,0 +1,19 @@
+#@py
+print("hola")
+print(-2**4)
+print((2**4))
+print(-9 ** 0.5)
+print((-9) ** 0.5)
+for i in range(5) { write("#{i}") }
+print("")
+for i in range(5) { write("#{i} ") }
+print("")
+for i in range(5) { print(i) }
+for i in range(5) { print("#{i}", end="") }
+print()
+for i in range(50) { print(f"{i}", end=" ") }
+print("")
+for i in 1..5  { print(i) } 
+#print("")
+for i in 1..5  { print("#{i}", end=" ") } 
+#crash_now() para generar el temporal con el error

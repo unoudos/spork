@@ -1,0 +1,64 @@
+import "turtle"
+
+kotlin {
+    // @plugin GetIssPos
+
+    @PluginMethod
+    fun getIssPos(call: PluginCall) {
+        Thread {
+            try {
+                val url = java.net.URL("https://api.wheretheiss.at/v1/satellites/25544")
+                val conn = url.openConnection() as java.net.HttpURLConnection
+                conn.requestMethod = "GET"
+                conn.connectTimeout = 8000
+                conn.readTimeout = 8000
+                conn.setRequestProperty("User-Agent", "SporkApp/1.0")
+                val body = conn.inputStream.bufferedReader().readText()
+                val json = org.json.JSONObject(body)
+                val lat = json.getDouble("latitude").toString()
+                val lon = json.getDouble("longitude").toString()
+                val result = JSObject()
+                result.put("value", "$lat,$lon")
+                call.resolve(result)
+            } catch (e: Exception) {
+                call.reject(e.message ?: "error")
+            }
+        }.start()
+    }
+}
+
+screensize(720, 360)
+bgpic("world.png")
+
+info = label("Cargando ISS...", 0, -150, {"color": "#ff0000", "fontSize": "18px"})
+
+iss = Turtle()
+iss.shape("iss.gif")
+iss.penup()
+iss.goto(0, 0)
+iss.showturtle()
+
+async def get_iss_pos() {
+    result = await GetIssPos.getIssPos()
+    return result["value"]
+}
+
+async def update_loop() {
+    while True {
+        try {
+            pos = await get_iss_pos()
+            parts = pos.split(",")
+            lat = float(parts[0])
+            lon = float(parts[1])
+            info.setText("Lat: " + str(lat) + "  Lon: " + str(lon))
+            iss.goto(lon * 2.0, lat * 2.0)
+            sleep(5)
+        } except(e) {
+            info.setText("ERR: " + str(e))
+            sleep(3)
+        }
+    }
+}
+
+await update_loop()
+mainloop()

@@ -1,0 +1,348 @@
+# @title "SPH Fluid Simulation"
+# @windowW 800
+# @windowH 600
+
+@crate "wasm-bindgen" "0.2"
+@crate "js-sys" "0.3"
+
+wasm {
+  rust {
+    use wasm_bindgen::prelude::*;
+
+    const W: f32 = 800.0;
+    const H: f32 = 600.0;
+    const MAX_PARTICLES: usize = 4000;
+
+    // ── SPH constants ─────────────────────────────────────────────────────────
+    const H_RADIUS:      f32 = 18.0;
+    const H2:            f32 = H_RADIUS * H_RADIUS;
+    const MASS:          f32 = 1.0;
+    const REST_DENS:     f32 = 280.0;
+    const GAS_CONST:     f32 = 1800.0;
+    const VISC:          f32 = 180.0;
+    const GRAVITY:       f32 = -90.0;
+    const DT:            f32 = 0.0008;
+    const BOUND_DAMPING: f32 = -0.5;
+
+    // ── Grid espacial para O(n·k) en lugar de O(n²) ──────────────────────────
+    // Divide el espacio en celdas del tamaño del radio de suavizado.
+    // Cada partícula solo busca vecinos en las 9 celdas contiguas.
+    const CELL: f32  = H_RADIUS;
+    const COLS: usize = (W / CELL) as usize + 1;  // ~45
+    const ROWS: usize = (H / CELL) as usize + 1;  // ~34
+    const GRID_SIZE: usize = COLS * ROWS;
+    const MAX_PER_CELL: usize = 24;
+
+    static mut PX:    [f32; MAX_PARTICLES] = [0.0; MAX_PARTICLES];
+    static mut PY:    [f32; MAX_PARTICLES] = [0.0; MAX_PARTICLES];
+    static mut VX:    [f32; MAX_PARTICLES] = [0.0; MAX_PARTICLES];
+    static mut VY:    [f32; MAX_PARTICLES] = [0.0; MAX_PARTICLES];
+    static mut FX:    [f32; MAX_PARTICLES] = [0.0; MAX_PARTICLES];
+    static mut FY:    [f32; MAX_PARTICLES] = [0.0; MAX_PARTICLES];
+    static mut RHO:   [f32; MAX_PARTICLES] = [0.0; MAX_PARTICLES];
+    static mut PRES:  [f32; MAX_PARTICLES] = [0.0; MAX_PARTICLES];
+    static mut N:     usize = 0;
+
+    // Grid: índices de partículas por celda
+    static mut GRID:  [[u16; MAX_PER_CELL]; GRID_SIZE] = [[0u16; MAX_PER_CELL]; GRID_SIZE];
+    static mut GCNT:  [u8; GRID_SIZE] = [0u8; GRID_SIZE];
+
+    static mut MOUSE_X:    f32  = -9999.0;
+    static mut MOUSE_Y:    f32  = -9999.0;
+    static mut MOUSE_DOWN: bool = false;
+
+    // Buffer para exponer posiciones/velocidades a JS (renderizado en canvas 2D)
+    static mut POS_BUF: [f32; MAX_PARTICLES * 2] = [0.0; MAX_PARTICLES * 2];
+    static mut SPD_BUF: [f32; MAX_PARTICLES]     = [0.0; MAX_PARTICLES];
+
+    // ── Kernels SPH ───────────────────────────────────────────────────────────
+    #[inline(always)]
+    fn poly6(r2: f32) -> f32 {
+        if r2 >= H2 { return 0.0; }
+        let x = H2 - r2;
+        4.921875e-8 * x * x * x  // 315/(64π·H⁹) precalculado para H=18
+    }
+
+    #[inline(always)]
+    fn spiky_grad(rx: f32, ry: f32, r: f32) -> (f32, f32) {
+        if r >= H_RADIUS || r < 1e-5 { return (0.0, 0.0); }
+        let f = -45.0 / (std::f32::consts::PI * H_RADIUS.powi(6)) * (H_RADIUS - r).powi(2) / r;
+        (f * rx, f * ry)
+    }
+
+    #[inline(always)]
+    fn visc_lap(r: f32) -> f32 {
+        if r >= H_RADIUS { return 0.0; }
+        45.0 / (std::f32::consts::PI * H_RADIUS.powi(6)) * (H_RADIUS - r)
+    }
+
+    // ── Reconstruir grid espacial ─────────────────────────────────────────────
+    fn rebuild_grid() {
+        unsafe {
+            for i in 0..GRID_SIZE { GCNT[i] = 0; }
+            for i in 0..N {
+                let cx = (PX[i] / CELL) as usize;
+                let cy = (PY[i] / CELL) as usize;
+                let cx = cx.min(COLS - 1);
+                let cy = cy.min(ROWS - 1);
+                let cell = cy * COLS + cx;
+                let cnt = GCNT[cell] as usize;
+                if cnt < MAX_PER_CELL {
+                    GRID[cell][cnt] = i as u16;
+                    GCNT[cell] = (cnt + 1) as u8;
+                }
+            }
+        }
+    }
+
+    // ── Vecinos de partícula i via grid ───────────────────────────────────────
+    // Llama a callback(j) por cada vecino j dentro del radio
+    #[inline(always)]
+    fn for_neighbors(i: usize, mut f: impl FnMut(usize)) {
+        unsafe {
+            let cx = (PX[i] / CELL) as i32;
+            let cy = (PY[i] / CELL) as i32;
+            for dy in -1i32..=1 {
+                for dx in -1i32..=1 {
+                    let nx = cx + dx; let ny = cy + dy;
+                    if nx < 0 || ny < 0 || nx >= COLS as i32 || ny >= ROWS as i32 { continue; }
+                    let cell = (ny as usize) * COLS + nx as usize;
+                    for k in 0..GCNT[cell] as usize {
+                        f(GRID[cell][k] as usize);
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Init dam-break ────────────────────────────────────────────────────────
+    #[wasm_bindgen]
+    pub fn init_simulation() {
+        unsafe {
+            N = 0;
+            let spacing = H_RADIUS * 0.95;
+            let mut y = H_RADIUS * 2.0;
+            'outer: while y < H * 0.65 {
+                let mut x = H_RADIUS * 2.0;
+                while x < W * 0.42 {
+                    if N >= MAX_PARTICLES { break 'outer; }
+                    PX[N] = x + (N as f32 * 0.01).sin() * 0.3;
+                    PY[N] = y;
+                    VX[N] = 0.0; VY[N] = 0.0;
+                    N += 1;
+                    x += spacing;
+                }
+                y += spacing;
+            }
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn set_mouse(x: f32, y: f32, down: bool) {
+        unsafe { MOUSE_X = x; MOUSE_Y = y; MOUSE_DOWN = down; }
+    }
+
+    #[wasm_bindgen]
+    pub fn splash(x: f32, y: f32) {
+        unsafe {
+            let r = H_RADIUS * 2.5;
+            let step = H_RADIUS * 0.9;
+            let mut dy = -r;
+            while dy <= r {
+                let mut dx = -r;
+                while dx <= r {
+                    if dx*dx + dy*dy <= r*r && N < MAX_PARTICLES {
+                        PX[N] = x + dx; PY[N] = y + dy;
+                        VX[N] = 0.0; VY[N] = -150.0;
+                        N += 1;
+                    }
+                    dx += step;
+                }
+                dy += step;
+            }
+        }
+    }
+
+    // ── Paso de simulación con grid espacial ──────────────────────────────────
+    #[wasm_bindgen]
+    pub fn step() {
+        unsafe {
+            let n = N;
+            rebuild_grid();
+
+            // 1. Densidad y presión
+            for i in 0..n {
+                RHO[i] = 0.0;
+                for_neighbors(i, |j| {
+                    let dx = PX[j] - PX[i];
+                    let dy = PY[j] - PY[i];
+                    RHO[i] += MASS * poly6(dx*dx + dy*dy);
+                });
+                PRES[i] = GAS_CONST * (RHO[i] - REST_DENS);
+            }
+
+            // 2. Fuerzas
+            for i in 0..n {
+                let mut fpx = 0.0f32; let mut fpy = 0.0f32;
+                let mut fvx = 0.0f32; let mut fvy = 0.0f32;
+                let ri = if RHO[i] > 0.0 { RHO[i] } else { 1.0 };
+
+                for_neighbors(i, |j| {
+                    if i == j { return; }
+                    let dx = PX[j] - PX[i];
+                    let dy = PY[j] - PY[i];
+                    let r2 = dx*dx + dy*dy;
+                    if r2 >= H2 || r2 < 1e-6 { return; }
+                    let r = r2.sqrt();
+                    let rj = if RHO[j] > 0.0 { RHO[j] } else { 1.0 };
+                    let (gx, gy) = spiky_grad(dx, dy, r);
+                    let pf = -MASS * (PRES[i] + PRES[j]) / (2.0 * rj);
+                    fpx += pf * gx; fpy += pf * gy;
+                    let vf = VISC * MASS / rj * visc_lap(r);
+                    fvx += vf * (VX[j] - VX[i]);
+                    fvy += vf * (VY[j] - VY[i]);
+                });
+
+                // Fuerza del ratón
+                if MOUSE_DOWN {
+                    let mdx = MOUSE_X - PX[i]; let mdy = MOUSE_Y - PY[i];
+                    let mr2 = mdx*mdx + mdy*mdy;
+                    if mr2 < (H_RADIUS * 10.0).powi(2) && mr2 > 1.0 {
+                        let mr = mr2.sqrt();
+                        let mf = 120000.0 / mr2;
+                        fpx += mf * mdx / mr; fpy += mf * mdy / mr;
+                    }
+                }
+
+                FX[i] = fpx + fvx;
+                FY[i] = fpy + fvy + GRAVITY * ri;
+            }
+
+            // 3. Integración + bordes
+            for i in 0..n {
+                let ri = if RHO[i] > 0.0 { RHO[i] } else { 1.0 };
+                VX[i] += DT * FX[i] / ri;
+                VY[i] += DT * FY[i] / ri;
+                PX[i] += DT * VX[i];
+                PY[i] += DT * VY[i];
+                let r = H_RADIUS;
+                if PX[i] < r { PX[i] = r; VX[i] *= BOUND_DAMPING; }
+                if PX[i] > W - r { PX[i] = W - r; VX[i] *= BOUND_DAMPING; }
+                if PY[i] < r { PY[i] = r; VY[i] *= BOUND_DAMPING; }
+                if PY[i] > H - r { PY[i] = H - r; VY[i] *= BOUND_DAMPING; }
+            }
+
+            // 4. Actualizar buffers para JS
+            for i in 0..n {
+                POS_BUF[i*2]   = PX[i];
+                POS_BUF[i*2+1] = PY[i];
+                SPD_BUF[i] = (VX[i]*VX[i] + VY[i]*VY[i]).sqrt();
+            }
+        }
+    }
+
+    // ── Getters de buffers (zero-copy via __spkWasm.__mem) ───────────────────
+    #[wasm_bindgen] pub fn particle_count() -> i32 { unsafe { N as i32 } }
+    #[wasm_bindgen] pub fn pos_ptr() -> i32 { unsafe { POS_BUF.as_ptr() as i32 } }
+    #[wasm_bindgen] pub fn spd_ptr() -> i32 { unsafe { SPD_BUF.as_ptr() as i32 } }
+  }
+}
+
+app "SPH Fluidos" {
+  page Home "/" {
+    html {
+      <style>
+        body { margin:0; background:#07080d; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100vh; font-family:monospace; color:#7ad4ff; }
+        #info { padding:6px 14px; font-size:12px; opacity:0.6; user-select:none; }
+        canvas { border-radius:8px; box-shadow:0 0 50px rgba(0,100,255,0.25); cursor:crosshair; display:block; touch-action:none; }
+      </style>
+      <canvas id="c" width="800" height="600"></canvas>
+      <div id="info">⬤ <span id="np">0</span> partículas · arrastra para interactuar · clic para añadir</div>
+    }
+    on_wasm_ready {
+      const canvas = document.getElementById('c');
+      const ctx    = canvas.getContext('2d');
+      const info   = document.getElementById('np');
+
+      init_simulation();
+
+      // Acceso zero-copy a los buffers Rust via memoria WASM
+      function getBuffers() {
+        const mem    = window.__spkWasm.__mem.buffer;
+        const n      = particle_count();
+        const posOff = pos_ptr();
+        const spdOff = spd_ptr();
+        return {
+          pos: new Float32Array(mem, posOff, n * 2),
+          spd: new Float32Array(mem, spdOff, n),
+          n,
+        };
+      }
+
+      // ── Render con canvas 2D (GPU) — mucho más rápido que putImageData ──────
+      function render() {
+        const { pos, spd, n } = getBuffers();
+        ctx.fillStyle = 'rgba(7,8,13,0.35)';
+        ctx.fillRect(0, 0, 800, 600);
+
+        const MAX_SPEED = 350;
+        for (let i = 0; i < n; i++) {
+          const x = pos[i*2];
+          const y = pos[i*2+1];
+          const t = Math.min(spd[i] / MAX_SPEED, 1.0);
+
+          // Azul profundo → cyan → blanco según velocidad
+          const r = Math.round(t * t * 220);
+          const g = Math.round(120 + t * 135);
+          const b = 255;
+          const a = 0.75 + t * 0.25;
+
+          // Glow para partículas rápidas
+          if (t > 0.5) {
+            ctx.beginPath();
+            ctx.arc(x, y, 7, 0, 6.2832);
+            ctx.fillStyle = `rgba(${r},${g},255,0.08)`;
+            ctx.fill();
+          }
+
+          ctx.beginPath();
+          ctx.arc(x, y, 3.5, 0, 6.2832);
+          ctx.fillStyle = `rgba(${r},${g},${b},${a.toFixed(2)})`;
+          ctx.fill();
+        }
+      }
+
+      function getPos(e) {
+        const r = canvas.getBoundingClientRect();
+        const s = e.touches ? e.touches[0] : e;
+        return { x: (s.clientX - r.left) * (800 / r.width), y: (s.clientY - r.top) * (600 / r.height) };
+      }
+
+      canvas.addEventListener('mousemove', e => {
+        const p = getPos(e); set_mouse(p.x, p.y, e.buttons > 0);
+      });
+      canvas.addEventListener('mousedown', e => {
+        const p = getPos(e); set_mouse(p.x, p.y, true); splash(p.x, p.y);
+      });
+      canvas.addEventListener('mouseup',    () => set_mouse(0, 0, false));
+      canvas.addEventListener('mouseleave', () => set_mouse(0, 0, false));
+      canvas.addEventListener('touchstart', e => {
+        e.preventDefault(); const p = getPos(e); set_mouse(p.x, p.y, true); splash(p.x, p.y);
+      }, { passive: false });
+      canvas.addEventListener('touchmove', e => {
+        e.preventDefault(); const p = getPos(e); set_mouse(p.x, p.y, true);
+      }, { passive: false });
+      canvas.addEventListener('touchend', () => set_mouse(0, 0, false));
+
+      let frame = 0;
+      function loop() {
+        // 3 pasos físicos por frame — balance entre fluidez visual y estabilidad
+        step(); step(); step();
+        render();
+        if (frame++ % 20 === 0) info.textContent = particle_count();
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    }
+  }
+}

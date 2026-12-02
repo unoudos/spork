@@ -1,0 +1,40 @@
+#@py
+# 19_closures.spk — Closures y funciones anidadas
+
+# Closure captura variable del scope externo
+def make_counter() {
+  count = 0
+  return ->() {
+    count += 1
+    return count
+  }
+}
+
+c = make_counter()
+print(c())
+print(c())
+print(c())
+
+# Función que devuelve función
+def multiplier(factor) {
+  return ->(x) { x * factor }
+}
+
+triple = multiplier(3)
+print(triple(4))
+print(triple(7))
+
+# Higher-order
+def apply(f, x) {
+  return f(x)
+}
+
+print(apply(->(n) { n * n }, 5))
+
+# EXPECT:
+# 1
+# 2
+# 3
+# 12
+# 21
+# 25

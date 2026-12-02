@@ -1,0 +1,31 @@
+#@rs-spk
+# TYPED: true
+# Ponemos unos contadores a cero
+let mut sc = 0.0
+let mut nc = 0.0
+
+# Concursaremos 1.000.000 veces
+for i in range(1000000) {
+    # Premio detrás de una puerta (0, 1 o 2)
+    premio = rand(3)
+    
+    # Jugador escoge su puerta
+    elec = rand(3)
+    
+    # Si coincide elección con premio, no cambiar gana
+    if premio == elec {
+        nc = nc + 1
+    } else {
+        # Cambiar gana cuando elección inicial fue incorrecta
+        sc = sc + 1
+    }
+}
+
+let mut total: f64 = sc + nc
+
+# Porcentaje de aciertos
+let mut asc = (100 * sc) / total
+let mut anc = (100 * nc) / total
+
+print ("La probabilidad de ganar cambiando es aprox. un #{asc} %, y sin cambiar #{anc} %.")
+print(f"La probabilidad de ganar cambiando es aprox. un {round(asc)} %, y sin cambiar {round(anc)} %.")

@@ -1,0 +1,95 @@
+# @title "Efecto Onda Cuántica"
+# @color "#0a0a12"
+# @fullscreen true
+# @orientation "any"
+import "gui"
+import "three"
+
+particulas = []
+t = 0.0
+
+# Definimos dimensiones de la cuadrícula
+FILAS = 12
+COLUMNAS = 12
+DISTANCIA = 1.2
+
+def setup() {
+  # Fondo oscuro para que resalten los colores brillantes
+  renderer.setClearColor(0x0a0a12)
+  
+  # Posicionamos la cámara en diagonal y un poco elevada
+  camera.position.set(10, 8, 14)
+  camera.lookAt(0, 0, 0)
+
+  # Luz ambiental suave
+  scene.add(AmbientLight(0x22223b, 1.0))
+
+  # Luz direccional cian desde la izquierda
+  luzCian = DirectionalLight(0x00f2fe, 2.0)
+  luzCian.position.set(-8, 10, 5)
+  scene.add(luzCian)
+
+  # Luz direccional magenta desde la derecha para crear contraste dinámico
+  luzMagenta = DirectionalLight(0x4facfe, 2.0)
+  luzMagenta.position.set(8, 5, -5)
+  scene.add(luzMagenta)
+
+  # Paleta de colores neón / cuánticos
+  colores = [0x00f2fe, 0x4facfe, 0x0000ff, 0x7f00ff, 0xff007f]
+
+  # Creamos una cuadrícula de cubos usando el bucle 'for' de Spork
+  for x in range(FILAS) {
+    for z in range(COLUMNAS) {
+      # Geometría de caja estilizada (pequeña y alargada hacia arriba)
+      geo = BoxGeometry(0.4, 1.5, 0.4)
+      
+      # Material brillante y reflectante
+      colorAleatorio = colores[(x + z) % 5]
+      mat = MeshStandardMaterial({ color: colorAleatorio, roughness: 0.1, metalness: 0.8 })
+      
+      cubo = Mesh(geo, mat)
+      
+      # Centramos la cuadrícula respecto al origen (0,0,0)
+      posX = (x - FILAS / 2) * DISTANCIA
+      posZ = (z - COLUMNAS / 2) * DISTANCIA
+      cubo.position.set(posX, 0, posZ)
+      
+      scene.add(cubo)
+      particulas.push(cubo)
+    }
+  }
+}
+
+def draw(delta) {
+  t = t + delta * 2.5 # Control de velocidad de la animación
+  
+  indice = 0
+  for x in range(FILAS) {
+    for z in range(COLUMNAS) {
+      cubo = particulas[indice]
+      
+      # Calculamos la distancia desde el centro para hacer una onda concéntrica (efecto gota de agua)
+      distanciaCentro = sqrt(cubo.position.x * cubo.position.x + cubo.position.z * cubo.position.z)
+      
+      # Fórmula matemática potente: combina el tiempo con la distancia al centro
+      # Esto genera ondas ondulantes perfectas que suben y bajan
+      desplazamientoY = sin(distanciaCentro * 0.8 - t) * 1.5
+      cubo.position.y = desplazamientoY
+      
+      # Efecto extra: alteramos la escala vertical dinámicamente según la altura
+      # Hace que los cubos se estiren cuando suben, dando sensación de fluidez/energía
+      escalaY = 1.0 + abs(desplazamientoY) * 0.8
+      cubo.scale.set(1.0, escalaY, 1.0)
+      
+      # Una rotación sutil e individual para captar mejor los reflejos de las luces
+      cubo.rotation.y = cubo.rotation.y + delta * 0.5
+      
+      indice = indice + 1
+    }
+  }
+  
+  # Movimiento orbital lento de la cámara alrededor del escenario
+  camera.position.x = cos(t * 0.05) * 16
+  camera.position.z = sin(t * 0.05) * 16
+  camera.lookAt(0, 0, 0)
+}

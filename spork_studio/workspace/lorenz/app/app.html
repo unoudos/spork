@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>Lorenz</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6750A4;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+<script>window.__spkWasmReady=(function(){if(location.protocol==='file:')return Promise.reject(new Error('abre la página por http, no con doble clic: el navegador bloquea cargar lorenz.wasm desde file://'));return fetch('./assets/lorenz.wasm').then(function(r){if(!r.ok)throw new Error('no se pudo cargar ./assets/lorenz.wasm ('+r.status+')');return r.arrayBuffer();}).then(function(b){return WebAssembly.instantiate(b);}).then(function(r){var ex=r.instance.exports;function put(a){var f=a instanceof Float64Array?a:Float64Array.from(a);var p=ex.__alloc_f64(f.length);new Float64Array(ex.memory.buffer,p,f.length).set(f);return p}window.calcular_xs=function(n,dt){try{ex.calcular_xs(BigInt(n),dt);return new Float64Array(ex.memory.buffer,ex.__calcular_xs_ptr(),ex.__calcular_xs_len()).slice();}finally{if(ex.__free_inputs)ex.__free_inputs();}};window.calcular_zs=function(n,dt){try{ex.calcular_zs(BigInt(n),dt);return new Float64Array(ex.memory.buffer,ex.__calcular_zs_ptr(),ex.__calcular_zs_len()).slice();}finally{if(ex.__free_inputs)ex.__free_inputs();}};window.__spkWasm={mem:ex.memory,exports:ex};});})();</script>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<div class="sz-col"><h1 class="sz-h1">Atractor de Lorenz — 100 000 puntos</h1><p class="sz-p">Calculado en WASM, pintado en canvas sin serializar nada.</p><canvas id="lorenz-canvas" width="900" height="600"
+  style="display:block;background:#050510;margin:16px 0;border-radius:8px"></canvas><script>window.__spkWasmReady.then(function(){
+
+function dibujar() {
+  const N = 100000, DT = 0.005;
+
+  // import "wasm=lorenz.wasm": cada función devuelve ya un Float64Array
+  const xs = calcular_xs(N, DT);
+  const zs = calcular_zs(N, DT);
+
+  const canvas = document.getElementById('lorenz-canvas');
+  const ctx    = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < xs.length; i++) {
+    if (xs[i] < minX) minX = xs[i]; if (xs[i] > maxX) maxX = xs[i];
+    if (zs[i] < minZ) minZ = zs[i]; if (zs[i] > maxZ) maxZ = zs[i];
+  }
+
+  const pad    = 32;
+  const scaleX = (W - pad * 2) / (maxX - minX);
+  const scaleZ = (H - pad * 2) / (maxZ - minZ);
+
+  ctx.fillStyle = '#050510';
+  ctx.fillRect(0, 0, W, H);
+
+  for (let i = 1; i < xs.length; i++) {
+    const t = i / xs.length;
+    ctx.strokeStyle = `rgba(${Math.round(20 + t*200)},${Math.round(100 + t*155)},255,0.25)`;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(pad + (xs[i-1] - minX) * scaleX, pad + (zs[i-1] - minZ) * scaleZ);
+    ctx.lineTo(pad + (xs[i]   - minX) * scaleX, pad + (zs[i]   - minZ) * scaleZ);
+    ctx.stroke();
+  }
+}
+
+function intentar() {
+  if (typeof calcular_xs === 'function' && typeof __spkWasm !== 'undefined') {
+    dibujar();
+  } else {
+    setTimeout(intentar, 100);
+  }
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', intentar);
+} else { intentar(); }
+      
+});</script></div>
+
+
+</div></div>
+<script>
+window.__state = {};
+
+
+
+
+
+
+
+window.__spkWasmReady.then(function(){
+
+window.__spkWasmIsReady=true;window.dispatchEvent(new Event('spork-wasm-ready'));
+}).catch(function(e){console.error('wasm:',e);var d=document.createElement('pre');d.style.color='#c00';d.textContent='Error cargando wasm: '+e;document.body.prepend(d);});
+
+
+
+</script>
+</body>
+</html>

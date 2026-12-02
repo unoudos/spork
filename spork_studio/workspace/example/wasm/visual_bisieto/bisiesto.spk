@@ -1,0 +1,34 @@
+import "gui"
+
+wasm {
+    def es_bisiesto(anno: int) -> str {
+        if anno % 4 == 0 and not (anno % 100 == 0) or anno % 400 == 0 {
+            return "el año #{anno} es bisiesto"
+        } else {
+            return "el año #{anno} es normal"
+        }
+    }
+}
+
+app "Bisiesto" {
+    state {
+        r1992 = ""
+        r2015 = ""
+        nnn = 2024
+    }
+    
+    input nom {
+        label: "Año:"
+        bind: nnn
+    } 
+    
+    state_load {
+        r1992 = es_bisiesto(1992)
+        r2015 = es_bisiesto(2015)
+    }
+    
+    p(r1992)
+    p(r2015)
+    
+    p(es_bisiesto(int(nnn)))
+}

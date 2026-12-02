@@ -1,0 +1,12 @@
+
+print("Descargando 65 jornadas...")
+
+urls = map(range(1, 66), -> |i| { "http://www.quinielista.es/xml2/porcentajes.asp?jornada=#{i}&temporada=2025" })
+
+contents = fetch_all_encoding(urls, "ISO-8859-1")
+
+for i in 1..65 {
+  print("Jornada #{i}")
+  print(contents[i-1])
+}
+

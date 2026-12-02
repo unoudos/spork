@@ -1,0 +1,243 @@
+# spork_zero.spk — librería de juegos SporkZero
+# Importa con: import "zero"
+#
+# El compilador (emitter_gui.ts) detecta este import y activa el pipeline
+# de SporkZero automáticamente: runtime Canvas2D/WebGL/Three/Pixi,
+# FOCUS_SCRIPT, PERF_PATCH y el loop de juego via _SZ.
+#
+# Uso básico:
+#   import "zero"
+#   WIDTH  = 480
+#   HEIGHT = 320
+#
+#   def draw():
+#       fill_rect(0, 0, WIDTH, HEIGHT, color="#111")
+#
+#   def update(dt):
+#       player.x += player.vx * dt
+
+# ── Configuración de ventana ────────────────────────────────────────────────
+WIDTH  = 480       # ancho del canvas en píxeles
+HEIGHT = 320       # alto del canvas en píxeles
+TITLE  = "Spork"  # título de la ventana
+BG     = "#000000" # color de fondo (hex, "r,g,b" o nombre CSS)
+
+# ── Modos de renderizado ─────────────────────────────────────────────────────
+# Canvas 2D (default): import "zero"
+# WebGL (q5 WebGL):    # @mode "webgl"
+# Three.js:            import "three"
+# Pixi.js:             import "pixi"
+
+# ── Actores ──────────────────────────────────────────────────────────────────
+
+class Actor:
+    # Posición y tamaño
+    x      = 0
+    y      = 0
+    w      = 32
+    h      = 32
+    # Velocidad
+    vx     = 0
+    vy     = 0
+    # Imagen / sprite
+    img    = nil
+    # Estado
+    visible = true
+    # Métodos sobrescribibles
+    def draw():
+        pass
+    def update(dt):
+        pass
+
+class Spritesheet:
+    img   = nil     # imagen cargada desde load_images
+    cols  = 1       # columnas en la hoja
+    rows  = 1       # filas en la hoja
+    frame = 0       # frame actual (0-based)
+    w     = 0       # ancho de cada frame (calculado automáticamente)
+    h     = 0       # alto de cada frame
+
+# ── Escenas 3D (Three.js) ────────────────────────────────────────────────────
+
+class Scene3D:
+    bg = "#000000"
+
+class Camera3D:
+    x   = 0
+    y   = 0
+    z   = 5
+    fov = 75
+
+class Mesh3D:
+    x        = 0
+    y        = 0
+    z        = 0
+    color    = "#ffffff"
+    geometry = "box"    # "box" | "sphere" | "plane" | "cylinder"
+
+# ── Hooks del loop de juego ──────────────────────────────────────────────────
+# Definir estas funciones en tu .spk para registrarlas automáticamente.
+# El compilador las convierte en _SZ.on("evento", ...)
+
+def draw():
+    # Llamado cada frame para dibujar (después de update)
+    pass
+
+def update(dt):
+    # Llamado cada frame para lógica. dt = delta time en segundos
+    pass
+
+def on_key_down(key):
+    # key: string — "ArrowLeft", "Space", "a", etc.
+    pass
+
+def on_key_up(key):
+    pass
+
+def on_touch(x, y):
+    # Toque o click en coordenadas del canvas
+    pass
+
+def on_touch_move(x, y):
+    pass
+
+def on_collide(a, b):
+    # Llamado cuando dos actores registrados con watch_collide() se tocan
+    pass
+
+# ── Gráficos 2D ──────────────────────────────────────────────────────────────
+
+def fill_rect(x, y, w, h, color="#ffffff"):
+    # Rectángulo relleno
+    pass
+
+def stroke_rect(x, y, w, h, color="#ffffff", width=1):
+    # Rectángulo solo borde
+    pass
+
+def fill_circle(x, y, r, color="#ffffff"):
+    pass
+
+def stroke_circle(x, y, r, color="#ffffff", width=1):
+    pass
+
+def fill_ellipse(x, y, rx, ry, color="#ffffff"):
+    pass
+
+def stroke_ellipse(x, y, rx, ry, color="#ffffff", width=1):
+    pass
+
+def fill_poly(xs, ys, color="#ffffff"):
+    # xs, ys: listas de coordenadas
+    pass
+
+def stroke_poly(xs, ys, color="#ffffff", width=1):
+    pass
+
+def draw_line(x1, y1, x2, y2, color="#ffffff", width=1):
+    pass
+
+def draw_arc(x, y, r, start, end, color="#ffffff", width=1):
+    pass
+
+def fill_arc(x, y, r, start, end, color="#ffffff"):
+    pass
+
+def text(s, x=0, y=0, color="#ffffff", size=16, font="monospace", align="left"):
+    pass
+
+def draw_image(img, x, y, w=nil, h=nil):
+    # img: objeto cargado con load_images
+    pass
+
+def draw_sprite(sheet, frame, x, y, w=nil, h=nil):
+    # sheet: Spritesheet, frame: índice
+    pass
+
+def camera(dx, dy, fn):
+    # Desplaza el origen de coordenadas antes de llamar fn()
+    pass
+
+# ── Gestión de entidades ─────────────────────────────────────────────────────
+
+def spawn(actor, x=0, y=0):
+    # Añade actor a la escena en (x, y) y lo activa en el loop
+    pass
+
+def kill(actor):
+    # Elimina actor de la escena
+    pass
+
+def watch_collide(a, b):
+    # Registra par de actores para detección de colisión AABB
+    # Llama a on_collide(a, b) cuando se tocan
+    pass
+
+def chocan(a, b):
+    # Devuelve true si a y b se solapan (AABB)
+    pass
+
+# ── Assets ───────────────────────────────────────────────────────────────────
+
+def load_images(map):
+    # map: { nombre: "ruta/imagen.png", ... }
+    # Devuelve dict de imágenes precargadas
+    # Uso:
+    #   images = load_images { player: "assets/player.png" }
+    pass
+
+def load_sounds(map):
+    # map: { nombre: "ruta/sonido.wav", ... }
+    # Devuelve dict de sonidos precargados
+    pass
+
+# ── Input ────────────────────────────────────────────────────────────────────
+
+# keyboard: dict de teclas actualmente presionadas
+#   keyboard["ArrowLeft"], keyboard["Space"], etc.
+keyboard = {}
+
+# keys: alias de keyboard
+keys = {}
+
+# mouse: estado del ratón
+#   mouse.x, mouse.y         — posición en coords del canvas
+#   mouse.left               — botón izquierdo presionado
+#   mouse.left_pressed       — presionado ESTE frame
+#   mouse.left_released      — soltado ESTE frame
+#   mouse.right, mouse.right_pressed, mouse.right_released
+mouse = {}
+
+# clock: tiempo total transcurrido en segundos
+clock = 0.0
+
+# ── Temporizadores ───────────────────────────────────────────────────────────
+
+def schedule_interval(fn, ms):
+    # Llama fn() cada ms milisegundos
+    pass
+
+def schedule_once(fn, ms):
+    # Llama fn() una vez tras ms milisegundos
+    pass
+
+# ── Matemáticas ──────────────────────────────────────────────────────────────
+
+def sin(n):   pass
+def cos(n):   pass
+def tan(n):   pass
+def sqrt(n):  pass
+def abs(n):   pass
+def floor(n): pass
+def ceil(n):  pass
+def round(n): pass
+def pow(a, b): pass
+def atan2(y, x): pass
+def min(a, b): pass
+def max(a, b): pass
+def clamp(v, lo, hi): pass
+def wrap(v, lo, hi): pass
+def int(n): pass     # equivale a floor(n) — entero truncado
+def random(lo=0, max=1): pass  # float aleatorio en [lo, max)
+
+PI = 3.14159265358979

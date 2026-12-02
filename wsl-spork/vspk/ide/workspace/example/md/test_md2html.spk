@@ -1,0 +1,6 @@
+import "md2html.spk"
+
+md   = f_read("test.md")
+html = md2html(md)
+f_write("output.html", html)
+print("Guardado en output.html")

@@ -1,0 +1,23 @@
+#@py
+x = 42
+y = 3.14
+s = "hola"
+b = true
+n = null
+nombre: str = "spork"
+edad: int = 25
+
+print(x)
+print(y)
+print(s)
+print(b)
+print(nombre)
+print(edad)
+
+# EXPECT:
+# 42
+# 3.14
+# hola
+# true
+# spork
+# 25

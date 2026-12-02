@@ -1,0 +1,77 @@
+# @title "Tormenta de Polvo Estelar"
+# @color "#05050a"
+# @fullscreen true
+# @orientation "any"
+import "gui"
+import "q5"
+
+particulasX = []
+particulasY = []
+velocidadX = []
+velocidadY = []
+
+TOTAL_PARTICULAS = 200
+
+def setup() {
+  # Creamos el lienzo al tamaño completo de la ventana
+  createCanvas(windowWidth, windowHeight)
+  frameRate(60)
+  
+  # Inicializamos las posiciones de las partículas de forma aleatoria
+  for i in range(TOTAL_PARTICULAS) {
+    particulasX.push(random(0, width))
+    particulasY.push(random(0, height))
+    velocidadX.push(random(-2, 2))
+    velocidadY.push(random(-2, 2))
+  }
+}
+
+def draw() {
+  # Truco profesional: un fondo negro con opacidad para dejar un rastro de "humo" flotando
+  background(5, 5, 10, 25)
+  
+  for i in range(TOTAL_PARTICULAS) {
+    # 1. Física de atracción al ratón (Efecto gravedad)
+    # Calculamos el vector de distancia entre la partícula y el cursor
+    distanciaX = mouseX - particulasX[i]
+    distanciaY = mouseY - particulasY[i]
+    
+    # Suavizado de atracción para que no vayan en línea recta rígida
+    velocidadX[i] = velocidadX[i] + distanciaX * 0.001
+    velocidadY[i] = velocidadY[i] + distanciaY * 0.001
+    
+    # Aplicamos una ligera resistencia/fricción al aire para mantener el control
+    velocidadX[i] = velocidadX[i] * 0.98
+    velocidadY[i] = velocidadY[i] * 0.98
+    
+    # 2. Actualizamos posiciones
+    particulasX[i] = particulasX[i] + velocidadX[i]
+    particulasY[i] = particulasY[i] + velocidadY[i]
+    
+    # 3. Render dinámico
+    # El color varía según la velocidad de la partícula (más rápida = más brillante)
+    rapidez = sqrt(velocidadX[i] * velocidadX[i] + velocidadY[i] * velocidadY[i])
+    brilloCian = map(rapidez, 0, 15, 100, 255)
+    
+    fill(0, brilloCian, 255, 150)
+    noStroke()
+    
+    # El tamaño también reacciona a la velocidad (efecto estiramiento)
+    diametro = 4 + rapidez * 0.5
+    circle(particulasX[i], particulasY[i], diametro)
+  }
+}
+
+def keyPressed() {
+  # Si presionas espacio, "explotan" las partículas esparciéndose a los bordes
+  if key == " " {
+    for i in range(TOTAL_PARTICULAS) {
+      velocidadX[i] = random(-15, 15)
+      velocidadY[i] = random(-15, 15)
+    }
+  }
+}
+
+def windowResized() {
+  resizeCanvas(windowWidth, windowHeight)
+}

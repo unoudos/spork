@@ -1,0 +1,61 @@
+# @title "Media y Gráficos"
+# @color "#6200ee"
+# @windowW 390
+# @windowH 350
+#form {"title":"Media y Gráficos","w":390,"h":350,"color":"#6200ee","state":"","layout":"flow"}
+
+import "web"
+import "graphics"
+
+app "Media y Gráficos" {
+  page Home "/" {
+    col { 
+      #ctl {"id":"Bloque1","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"h1(\"📊 Gráficos\")"}}
+      h1("📊 Gráficos")
+      #ctl {"id":"Bloque2","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"chart {\n      type: \"line\"\n      label: \"Ventas\"\n      xs: [\"Ene\",\"Feb\",\"Mar\",\"Abr\",\"May\",\"Jun\"]\n      ys: [120,190,150,220,170,260]\n      title: \"Ventas 2024\"\n      xlabel: \"Mes\"\n      ylabel: \"€\"\n    }"}}
+      chart {
+            type: "line"
+            label: "Ventas"
+            xs: ["Ene","Feb","Mar","Abr","May","Jun"]
+            ys: [120,190,150,220,170,260]
+            title: "Ventas 2024"
+            xlabel: "Mes"
+            ylabel: "€"
+          }
+      #ctl {"id":"Bloque3","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"chart {\n      type: \"pie\"\n      label: \"Cuota\"\n      xs: [\"A\",\"B\",\"C\"]\n      ys: [30,50,20]\n      title: \"Cuota de mercado\"\n    }"}}
+      chart {
+            type: "pie"
+            label: "Cuota"
+            xs: ["A","B","C"]
+            ys: [30,50,20]
+            title: "Cuota de mercado"
+          }
+      #ctl {"id":"Bloque4","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"h2(\"🖼️ Imagen\")"}}
+      h2("🖼️ Imagen")
+      #ctl {"id":"Bloque5","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"img { src: \"https://picsum.photos/seed/spork1/600/300\" alt: \"Foto de ejemplo\" lightbox: true }"}}
+      img { src: "https://picsum.photos/seed/spork1/600/300" alt: "Foto de ejemplo" lightbox: true }
+      #ctl {"id":"Bloque6","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"h2(\"🎬 Vídeo\")"}}
+      h2("🎬 Vídeo")
+      #ctl {"id":"Bloque7","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"video {\n      src: \"https://www.w3schools.com/html/mov_bbb.mp4\"\n      type: \"video/mp4\"\n      src2: \"https://www.w3schools.com/html/mov_bbb.webm\"\n      type2: \"video/webm\"\n      poster: \"https://picsum.photos/seed/spork2/600/300\"\n      controls\n      width: \"600\"\n    }"}}
+      video {
+            src: "https://www.w3schools.com/html/mov_bbb.mp4"
+            type: "video/mp4"
+            src2: "https://www.w3schools.com/html/mov_bbb.webm"
+            type2: "video/webm"
+            poster: "https://picsum.photos/seed/spork2/600/300"
+            controls
+            width: "600"
+          }
+      #ctl {"id":"Bloque8","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"h2(\"🎵 Audio\")"}}
+      h2("🎵 Audio")
+      #ctl {"id":"Bloque9","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"audio {\n      src: \"https://www.w3schools.com/html/horse.mp3\"\n      type: \"audio/mp3\"\n      src2: \"https://www.w3schools.com/html/horse.ogg\"\n      type2: \"audio/ogg\"\n      controls\n    }"}}
+      audio {
+            src: "https://www.w3schools.com/html/horse.mp3"
+            type: "audio/mp3"
+            src2: "https://www.w3schools.com/html/horse.ogg"
+            type2: "audio/ogg"
+            controls
+          }
+    }
+  }
+}

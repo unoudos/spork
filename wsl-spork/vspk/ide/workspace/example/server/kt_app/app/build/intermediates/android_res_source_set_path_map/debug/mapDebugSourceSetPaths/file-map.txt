@@ -1,0 +1,8 @@
+com.spork.a3.app-pngs-0 C:\00\spork_studio\workspace\example\server\kt_app\app\build\generated\res\pngs\debug
+com.spork.a3.app-updated_navigation_xml-1 C:\00\spork_studio\workspace\example\server\kt_app\app\build\generated\updated_navigation_xml\debug
+com.spork.a3.app-packageDebugResources-2 C:\00\spork_studio\workspace\example\server\kt_app\app\build\intermediates\incremental\debug\packageDebugResources\merged.dir
+com.spork.a3.app-packageDebugResources-3 C:\00\spork_studio\workspace\example\server\kt_app\app\build\intermediates\incremental\debug\packageDebugResources\stripped.dir
+com.spork.a3.app-debug-4 C:\00\spork_studio\workspace\example\server\kt_app\app\build\intermediates\merged_res\debug\mergeDebugResources
+com.spork.a3.app-debug-5 C:\00\spork_studio\workspace\example\server\kt_app\app\src\debug\res
+com.spork.a3.app-main-6 C:\00\spork_studio\workspace\example\server\kt_app\app\src\main\res
+gradleHome-0 C:\Users\uno_u\.gradle

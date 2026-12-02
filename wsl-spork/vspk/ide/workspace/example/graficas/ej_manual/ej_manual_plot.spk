@@ -1,0 +1,22 @@
+# @title "Dashboard"
+# @color "#0f7524"
+import "web"
+import "plot"
+
+# Mismo dashboard que ej_manual.spk, pero de forma imperativa: plot_chart(...) de graphics.spk desde onClick.
+# Útil si calculas los datos en código; para el caso normal basta chart { ... } (ver ej_manual.spk).
+
+app "Dashboard" {
+  page Inicio "/" {
+
+    h1 "Dashboard de ventas"
+
+    row {
+      button { text: "Barras" onClick: -> { plot_chart("grafica", "bar",  "Ventas", ["Ene","Feb","Mar","Abr"], [120, 190, 150, 220], "Ventas 2024") } }
+      button { text: "Línea"  onClick: -> { plot_chart("grafica", "line", "Ventas", ["Ene","Feb","Mar","Abr"], [120, 190, 150, 220], "Ventas 2024") } }
+      button { text: "Tarta"  onClick: -> { plot_chart("grafica", "pie",  "Ventas", ["Ene","Feb","Mar","Abr"], [120, 190, 150, 220], "Ventas 2024") } }
+    }
+
+    html { <div id="grafica"></div> }
+  }
+}

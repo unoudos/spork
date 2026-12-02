@@ -1,0 +1,19 @@
+#@rs
+use std::collections::HashMap;
+
+fn fib(n: i128, memo: &mut HashMap<i128, i128>) -> i128 {
+    if n < 3 {
+        return 1;
+    }
+    if let Some(&v) = memo.get(&n) {
+        return v;
+    }
+    let r = fib(n - 1, memo) + fib(n - 2, memo);
+    memo.insert(n, r);
+    r
+}
+
+fn main() {
+    let mut memo = HashMap::new();
+    println!("{}", fib(64, &mut memo));
+}

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>pru</title>
+<link rel="icon" type="image/x-icon" href="assets/icon.ico">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6750A4;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+<script src="assets/brain.js"></script>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<pre id="out">Entrenando...</pre><script>
+      const net = new brain.NeuralNetwork();
+      net.train([
+        { input: [0, 0], output: [0] },
+        { input: [1, 1], output: [1] }
+      ]);
+      const r = net.run([1, 1]);
+      document.getElementById("out").textContent = "IA resultado: " + r[0];
+    </script>
+
+
+</div></div>
+<script>
+window.__state = {};
+
+
+
+
+
+
+
+
+
+
+
+</script>
+</body>
+</html>

@@ -1,0 +1,317 @@
+# @title "Space Invaders Pro Q5"
+# @fullscreen true
+# @orientation "portrait"
+import "gui"
+import "q5"
+
+# --- VARIABLES GLOBALES ---
+nave_x = 0.0
+nave_y = 0.0
+nave_velocidad = 5.0
+
+balas_jugador = []
+balas_enemigas = []
+bala_velocidad = 6.0
+
+enemigos = []
+enemigo_direccion = 1
+enemigo_velocidad = 1.5
+bajar_enemigos = false
+
+barreras = []
+particulas = []
+
+puntuacion = 0
+vidas = 3
+juego_terminado = false
+victoria = false
+
+# Temporizador para evitar que salgan ráfagas infinitas de balas al dejar pulsado espacio
+cooldown_disparo = 0
+
+def setup() {
+  createCanvas(windowWidth, windowHeight)
+  frameRate(60)
+  reiniciar_juego()
+}
+
+def reiniciar_juego() {
+  global nave_x, nave_y, balas_jugador, balas_enemigas, enemigos, enemigo_direccion
+  global barreras, particulas, puntuacion, vidas, juego_terminado, victoria, cooldown_disparo
+  
+  nave_x = width / 2
+  nave_y = height - 60
+  balas_jugador = []
+  balas_enemigas = []
+  enemigos = []
+  barreras = []
+  particulas = []
+  enemigo_direccion = 1
+  puntuacion = 0
+  vidas = 3
+  juego_terminado = false
+  victoria = false
+  cooldown_disparo = 0
+  
+  # 1. Crear Invasores (4 filas x 6 columnas)
+  fila = 0
+  while fila < 4 {
+    col = 0
+    while col < 6 {
+      enemigos.push({
+        x: 60 + col * 55,
+        y: 80 + fila * 40,
+        w: 35,
+        h: 22,
+        vivo: true
+      })
+      col += 1
+    }
+    fila += 1
+  }
+  
+  # 2. Crear 3 Barreras/Búnkeres destructibles
+  num_barreras = 3
+  b = 0
+  while b < num_barreras {
+    centro_x = (width / (num_barreras + 1)) * (b + 1)
+    
+    # Cada búnker es una cuadrícula de pequeños bloques de 6x4
+    fil_b = 0
+    while fil_b < 4 {
+      col_b = 0
+      while col_b < 6 {
+        barreras.push({
+          x: (centro_x - 30) + col_b * 10,
+          y: (nave_y - 60) + fil_b * 8,
+          w: 10,
+          h: 8,
+          activo: true
+        })
+        col_b += 1
+      }
+      fil_b += 1
+    }
+    b += 1
+  }
+}
+
+# Genera chispas cuando algo explota (basado en el ejemplo de partículas del manual)
+def crear_explosion(cx, cy, color_rgb) {
+  global particulas
+  i = 0
+  while i < 15 {
+    particulas.push({
+      x: cx,
+      y: cy,
+      vx: random(-3, 3),
+      vy: random(-3, 3),
+      vida: 255,
+      col: color_rgb
+    })
+    i += 1
+  }
+}
+
+def draw() {
+  global nave_x, nave_y, enemigo_direccion, enemigo_velocidad, bajar_enemigos
+  global juego_terminado, victoria, puntuacion, vidas, balas_jugador, balas_enemigas
+  global cooldown_disparo
+  
+  background(15, 15, 25) # Espacio profundo
+  
+  # --- PANTALLAS DE ESTADO ---
+  if juego_terminado or victoria {
+    if juego_terminado {
+      fill(255, 50, 50)
+      textSize(36)
+      textAlign(CENTER)
+      text("GAME OVER", width / 2, height / 2)
+    }
+    if victoria {
+      fill(50, 255, 50)
+      textSize(36)
+      textAlign(CENTER)
+      text("¡VICTORIA!", width / 2, height / 2)
+    }
+    textSize(16)
+    fill(255)
+    text("Pulsa ENTER para reiniciar", width / 2, height / 2 + 40)
+    
+    # Reiniciar usando la lectura directa de ENTER
+    if keyIsDown(ENTER) {
+      reiniciar_juego()
+    }
+    return
+  }
+
+  # --- 1. ENTRADA DE TECLADO ULTRA-FLUIDA (keyIsDown) ---
+  # Movimiento lateral
+  if keyIsDown(LEFT_ARROW) { 
+    nave_x -= nave_velocidad 
+  }
+  if keyIsDown(RIGHT_ARROW) { 
+    nave_x += nave_velocidad 
+  }
+  nave_x = constrain(nave_x, 25, width - 25)
+
+  # Reducir el tiempo de espera para el próximo disparo
+  if cooldown_disparo > 0 {
+    cooldown_disparo -= 1
+  }
+
+  # Disparar con la barra espaciadora (Código ASCII: 32) de forma síncrona
+  if keyIsDown(32) and cooldown_disparo == 0 and balas_jugador.length < 3 {
+    balas_jugador.push({ x: nave_x, y: nave_y - 10 })
+    cooldown_disparo = 15 # Espera de 15 frames entre disparos (0.25 segundos)
+  }
+
+  # Render de la nave espacial
+  fill(0, 255, 100)
+  rect(nave_x - 20, nave_y, 40, 14, 4)
+  rect(nave_x - 4, nave_y - 8, 8, 8)
+
+  # --- 2. BARRERAS DE DEFENSA ---
+  for bar in barreras {
+    if bar.activo {
+      fill(180, 180, 180)
+      rect(bar.x, bar.y, bar.w, bar.h)
+    }
+  }
+
+  # --- 3. BALAS JUGADOR ---
+  i = balas_jugador.length - 1
+  while i >= 0 {
+    b = balas_jugador[i]
+    b.y -= bala_velocidad
+    
+    fill(0, 255, 255)
+    rect(b.x - 2, b.y, 4, 12)
+    
+    # Colisión bala jugador -> Barreras
+    for bar in barreras {
+      if bar.activo and b.x > bar.x and b.x < bar.x + bar.w and b.y > bar.y and b.y < bar.y + bar.h {
+        bar.activo = false
+        balas_jugador.splice(i, 1)
+        break
+      }
+    }
+    
+    if b.y < 0 { balas_jugador.splice(i, 1) }
+    i -= 1
+  }
+
+  # --- 4. BALAS ENEMIGAS ---
+  j = balas_enemigas.length - 1
+  while j >= 0 {
+    be = balas_enemigas[j]
+    be.y += bala_velocidad - 2
+    
+    fill(255, 150, 0)
+    rect(be.x - 2, be.y, 4, 12)
+    
+    # Colisión bala enemiga -> Barreras
+    for bar in barreras {
+      if bar.activo and be.x > bar.x and be.x < bar.x + bar.w and be.y > bar.y and be.y < bar.y + bar.h {
+        bar.activo = false
+        balas_enemigas.splice(j, 1)
+        break
+      }
+    }
+    
+    # Colisión bala enemiga -> Jugador
+    if be.x > nave_x - 20 and be.x < nave_x + 20 and be.y > nave_y and be.y < nave_y + 14 {
+      balas_enemigas.splice(j, 1)
+      vidas -= 1
+      crear_explosion(nave_x, nave_y, [0, 255, 100])
+      if vidas <= 0 { juego_terminado = true }
+    }
+    
+    if be.y > height { balas_enemigas.splice(j, 1) }
+    j -= 1
+  }
+
+  # --- 5. GESTIÓN DE INVASORES ---
+  bajar_enemigos = false
+  vivos_actuales = []
+  
+  for e in enemigos {
+    if e.vivo {
+      vivos_actuales.push(e)
+      e.x += enemigo_velocidad * enemigo_direccion
+      if e.x > width - 40 or e.x < 10 { bajar_enemigos = true }
+    }
+  }
+
+  if bajar_enemigos {
+    enemigo_direccion *= -1
+    for e in enemigos {
+      if e.vivo {
+        e.y += 15
+        if e.y >= nave_y - 15 { juego_terminado = true }
+      }
+    }
+  }
+
+  # Inteligencia Artificial: Disparo Enemigo Aleatorio
+  if vivos_actuales.length > 0 and random(0, 100) < 1.5 {
+    alien_elegido = vivos_actuales[int(random(0, vivos_actuales.length))]
+    balas_enemigas.push({ x: alien_elegido.x + 17, y: alien_elegido.y + 22 })
+  }
+
+  # Comprobar si ganaste
+  if vivos_actuales.length == 0 { victoria = true }
+  
+  # Renderizar aliens vivos e impactos de bala recibidos
+  for e in enemigos {
+    if e.vivo {
+      fill(255, 60, 100)
+      rect(e.x, e.y, e.w, e.h, 5)
+      fill(255)
+      circle(e.x + 10, e.y + 8, 4)
+      circle(e.x + 25, e.y + 8, 4)
+      
+      # ¿Nuestras balas impactaron al invasor?
+      bi = balas_jugador.length - 1
+      while bi >= 0 {
+        b = balas_jugador[bi]
+        if b.x > e.x and b.x < e.x + e.w and b.y > e.y and b.y < e.y + e.h {
+          e.vivo = false
+          crear_explosion(e.x + e.w/2, e.y + e.h/2, [255, 60, 100])
+          balas_jugador.splice(bi, 1)
+          puntuacion += 20
+          break
+        }
+        bi -= 1
+      }
+    }
+  }
+
+  # --- 6. SISTEMA DE PARTICULAS (EXPLOSIONES) ---
+  pi = particulas.length - 1
+  while pi >= 0 {
+    p = particulas[pi]
+    p.x += p.vx
+    p.y += p.vy
+    p.vida -= 8 
+    
+    fill(p.col[0], p.col[1], p.col[2], p.vida)
+    noStroke()
+    circle(p.x, p.y, 4)
+    
+    if p.vida <= 0 { particulas.splice(pi, 1) }
+    pi -= 1
+  }
+
+  # --- 7. INTERFAZ EN PANTALLA (HUD) ---
+  fill(255)
+  textSize(16)
+  textAlign(LEFT)
+  text("PUNTOS: " + puntuacion, 20, 35)
+  textAlign(RIGHT)
+  text("VIDAS: " + vidas, width - 20, 35)
+}
+
+def windowResized() {
+  resizeCanvas(windowWidth, windowHeight)
+}

@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Turbo Horizon 3D</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none}</style>
+</head>
+<body tabindex="-1" autofocus>
+<script>
+(function(){var _dpr=Math.min(window.devicePixelRatio||1,/Mobi|Android/i.test(navigator.userAgent)?1:2);Object.defineProperty(window,'devicePixelRatio',{get:function(){return _dpr;},configurable:true});
+var _o=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(t==='2d')o=Object.assign({alpha:false,desynchronized:true},o||{});return _o.call(this,t,o);};
+function g(){try{window.focus();document.body.focus();var c=document.querySelector('canvas');if(c){c.setAttribute('tabindex','-1');c.focus();}}catch(e){}}
+g();[50,150,300,600].forEach(function(ms){setTimeout(g,ms);});window.addEventListener('load',g);document.addEventListener('mousedown',g);document.addEventListener('click',g);})();
+</script>
+<script>
+(function(){var box=null,seen={};function show(m){if(seen[m]||Object.keys(seen).length>4)return;seen[m]=1;
+if(!box){box=document.createElement('pre');box.title='clic para cerrar';box.style.cssText='position:fixed;left:0;right:0;top:0;max-height:45%;overflow:auto;margin:0;padding:8px 12px;z-index:99999;background:rgba(120,0,0,.93);color:#fff;font:13px/1.4 Consolas,monospace;white-space:pre-wrap;cursor:pointer';box.onclick=function(){box.remove();box=null;seen={};};document.body.appendChild(box);}
+box.textContent+=(box.textContent?'\n':'')+'⚠ '+m;}
+window.addEventListener('error',function(e){show((e.message||'error')+(e.lineno?'  (línea JS '+e.lineno+')':''));});
+window.addEventListener('unhandledrejection',function(e){show('promesa rechazada: '+((e.reason&&e.reason.message)||e.reason));});})();
+</script>
+<script src="assets/SporkZero.runtime.js"></script>
+<script>
+const _SZ = new SporkZero({ w:800, h:600, bg:"#070b1e", title:"Turbo Horizon 3D", fps:60 });
+
+var PI = Math.PI;
+function random(a, b) { return a === undefined ? Math.random() : Math.random() * (b - a) + a; }
+function sin(n){return Math.sin(n)} function cos(n){return Math.cos(n)} function tan(n){return Math.tan(n)} function sqrt(n){return Math.sqrt(n)} function abs(n){return Math.abs(n)} function floor(n){return Math.floor(n)} function ceil(n){return Math.ceil(n)} function round(n){return Math.round(n)} function pow(a,b){return Math.pow(a,b)} function atan2(y,x){return Math.atan2(y,x)} function min(a,b){return Math.min(a,b)} function max(a,b){return Math.max(a,b)} function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+for (const [k, f] of [['add', function(x) { this.push(x); return this; }], ['remove', function(x) { const i = this.indexOf(x); if (i >= 0) this.splice(i, 1); return this; }]]) if (!Array.prototype[k]) Object.defineProperty(Array.prototype, k, { value: f, writable: true, configurable: true });
+function Actor(o) { return _SZ.Actor(o); } function Spritesheet(o) { return _SZ.Spritesheet(o); } const text = (s, o) => _SZ.text(s, o);
+const fill_rect = (x,y,w,h,o) => _SZ.fill_rect(x,y,w,h,o), fill_circle = (x,y,r,o) => _SZ.fill_circle(x,y,r,o), stroke_circle = (x,y,r,o) => _SZ.stroke_circle(x,y,r,o);
+const fill_poly = (xs,ys,o) => _SZ.fill_poly(xs,ys,o), stroke_poly = (xs,ys,o) => _SZ.stroke_poly(xs,ys,o), stroke_rect = (x,y,w,h,o) => _SZ.stroke_rect(x,y,w,h,o);
+const draw_line = (x1,y1,x2,y2,o) => _SZ.draw_line(x1,y1,x2,y2,o), fill_ellipse = (x,y,rx,ry,o) => _SZ.fill_ellipse(x,y,rx,ry,o), stroke_ellipse = (x,y,rx,ry,o) => _SZ.stroke_ellipse(x,y,rx,ry,o);
+const spawn = (a,o) => _SZ.spawn(a,o), kill = a => _SZ.kill(a), watch_collide = (a,b) => _SZ.watch_collide(a,b), on = (ev,fn) => _SZ.on(ev,fn), camera = (dx,dy,fn) => _SZ.camera(dx,dy,fn);
+function chocan(a,b) { return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y; }
+const keyboard = _SZ.keyboard, _zkeys = _SZ.keys, clock = _SZ.clock;
+window._spkAudioInit = window._spkAudioInit || function() { var AC = window.AudioContext || window.webkitAudioContext; return AC ? new AC() : null; };
+if (!_SZ.mouse) _SZ.mouse = { x:0, y:0, left:false, left_pressed:false, left_released:false, right:false, right_pressed:false, right_released:false };
+const mouse = _SZ.mouse;
+function transform() { var a = [].slice.call(arguments), fn = a.pop(); return _SZ.transform(a[0], a[1], a[2], a[3], fn); }
+const push_transform = (x,y,a,s) => _SZ.push_transform(x,y,a,s), pop_transform = () => _SZ.pop_transform(), draw_image = (img,x,y,o) => _SZ.draw_image(img,x,y,o);
+var _zaud = null, _zmute = false;
+function _zctx() { if (!_zaud) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; _zaud = new AC(); } if (_zaud.state === 'suspended') _zaud.resume(); return _zaud; }
+['keydown','mousedown','touchstart'].forEach(function(ev) { window.addEventListener(ev, function() { _zctx(); }, { passive: true }); });
+function sound_mute(m) { _zmute = m === undefined ? !_zmute : !!m; return _zmute; }
+function beep(freq, dur, type, vol, slide) {
+  var c = _zctx(); if (!c || _zmute) return;
+  freq = freq || 440; dur = dur || 0.1; vol = vol === undefined ? 0.2 : vol;
+  var t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+  o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol, f0, f1) {
+  var c = _zctx(); if (!c || _zmute) return;
+  dur = dur || 0.2; vol = vol === undefined ? 0.3 : vol; f0 = f0 || 1200; f1 = f1 || 60;
+  var n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+  for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  var t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+}
+function clamp(v, a, b) {
+  if (v < a) {
+    return a;
+  }
+  if (v > b) {
+    return b;
+  }
+  return v;
+}
+
+function niebla(z) {
+  return clamp(1.16 - z / Z_FAR, 0.20, 1.0);
+}
+
+function curva_en(s) {
+  return Math.sin(s * 0.00048) * 1.15 + Math.cos(s * 0.00115) * 0.55 + Math.sin(s * 0.00019) * 0.40;
+}
+
+function rasante_en(s) {
+  return Math.sin(s * 0.00062) * 120.0 + Math.cos(s * 0.00140) * 50.0;
+}
+
+function proy_pista(rx, ry, z) {
+  let zz, t, curva_coche, curva_fondo, wx, h_coche, h_punto, wy, s, px, py;
+  zz = Math.max(z, 30.0);
+  t = (zz - Z_CAM) / 900.0;
+  curva_coche = curva_en(dist_pista + Z_CAM);
+  curva_fondo = curva_en(dist_pista + zz);
+  wx = rx + (curva_fondo - curva_coche) * t * t * 340.0 - coche_x * 0.85;
+  h_coche = rasante_en(dist_pista + Z_CAM);
+  h_punto = rasante_en(dist_pista + zz);
+  wy = (h_coche - h_punto) * 0.45 - ry + 95.0;
+  s = FOCAL / zz;
+  px = CX + wx * s;
+  py = CY_BASE + wy * s;
+  return [px, py, s];
+}
+
+function audio_init() {
+  let flt, bsz, buf, dat, i;
+  if (audio_ctx !== null) {
+    return;
+  }
+  audio_ctx = window._spkAudioInit();
+  if (audio_ctx === null) {
+    return;
+  }
+  motor_osc1 = audio_ctx.createOscillator();
+  motor_osc1.type = "sawtooth";
+  motor_osc1.frequency.value = 55;
+  motor_osc2 = audio_ctx.createOscillator();
+  motor_osc2.type = "triangle";
+  motor_osc2.frequency.value = 110;
+  flt = audio_ctx.createBiquadFilter();
+  flt.type = "lowpass";
+  flt.frequency.value = 340;
+  motor_gain = audio_ctx.createGain();
+  motor_gain.gain.value = 0.0;
+  motor_osc1.connect(flt);
+  motor_osc2.connect(flt);
+  flt.connect(motor_gain);
+  motor_gain.connect(audio_ctx.destination);
+  motor_osc1.start();
+  motor_osc2.start();
+  bsz = audio_ctx.sampleRate * 1;
+  buf = audio_ctx.createBuffer(1, bsz, audio_ctx.sampleRate);
+  dat = buf.getChannelData(0);
+  i = 0;
+  while (i < bsz) {
+    dat[i] = (random() * 2.0 - 1.0);
+    i += 1;
+  }
+  derrape_src = audio_ctx.createBufferSource();
+  derrape_src.buffer = buf;
+  derrape_src.loop = true;
+  derrape_flt = audio_ctx.createBiquadFilter();
+  derrape_flt.type = "bandpass";
+  derrape_flt.frequency.value = 1250;
+  derrape_flt.Q.value = 4.5;
+  derrape_gn = audio_ctx.createGain();
+  derrape_gn.gain.value = 0.0;
+  derrape_src.connect(derrape_flt);
+  derrape_flt.connect(derrape_gn);
+  derrape_gn.connect(audio_ctx.destination);
+  return derrape_src.start();
+}
+
+function tono(tipo, f0, f1, dur, vol) {
+  let t, osc, gn;
+  if (audio_ctx === null || (!sonido_on)) {
+    return;
+  }
+  t = audio_ctx.currentTime;
+  osc = audio_ctx.createOscillator();
+  osc.type = tipo;
+  osc.frequency.setValueAtTime(f0, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(f1, 25.0), t + dur);
+  gn = audio_ctx.createGain();
+  gn.gain.setValueAtTime(vol, t);
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.connect(gn);
+  gn.connect(audio_ctx.destination);
+  osc.start(t);
+  return osc.stop(t + dur + 0.02);
+}
+
+function ruido_golpe(dur, f0, f1, vol) {
+  let t, bsz, buf, dat, i, src, flt, gn;
+  if (audio_ctx === null || (!sonido_on)) {
+    return;
+  }
+  t = audio_ctx.currentTime;
+  bsz = Math.trunc(Number(audio_ctx.sampleRate * dur));
+  buf = audio_ctx.createBuffer(1, bsz, audio_ctx.sampleRate);
+  dat = buf.getChannelData(0);
+  i = 0;
+  while (i < bsz) {
+    dat[i] = ((random() * 2.0 - 1.0) * (1.0 - i / bsz));
+    i += 1;
+  }
+  src = audio_ctx.createBufferSource();
+  src.buffer = buf;
+  flt = audio_ctx.createBiquadFilter();
+  flt.type = "lowpass";
+  flt.frequency.setValueAtTime(f0, t);
+  flt.frequency.exponentialRampToValueAtTime(Math.max(f1, 40.0), t + dur);
+  gn = audio_ctx.createGain();
+  gn.gain.setValueAtTime(vol, t);
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(flt);
+  flt.connect(gn);
+  gn.connect(audio_ctx.destination);
+  return src.start(t);
+}
+
+function snd_choque() {
+  ruido_golpe(0.32, 850, 55, 0.55);
+  return tono("sawtooth", 145, 38, 0.25, 0.22);
+}
+
+function snd_turbo() {
+  tono("sawtooth", 220, 880, 0.28, 0.14);
+  return tono("sine", 440, 1320, 0.32, 0.10);
+}
+
+function snd_vuelta() {
+  tono("square", 523.25, 523.25, 0.10, 0.10);
+  tono("square", 659.25, 659.25, 0.10, 0.10);
+  return tono("square", 783.99, 1046.5, 0.22, 0.12);
+}
+
+function actualizar_audio() {
+  let vel_norm, marcha_pos, rpm, int_derrape;
+  if (audio_ctx === null || motor_osc1 === null) {
+    return;
+  }
+  if (game_over || (!sonido_on)) {
+    motor_gain.gain.setTargetAtTime(0.0, audio_ctx.currentTime, 0.08);
+    derrape_gn.gain.setTargetAtTime(0.0, audio_ctx.currentTime, 0.06);
+    return;
+  }
+  vel_norm = clamp(velocidad / 1500.0, 0.0, 1.3);
+  marcha_pos = vel_norm * 4.5 - Math.floor(vel_norm * 4.5);
+  rpm = 46.0 + marcha_pos * 64.0 + vel_norm * 38.0;
+  if (turbo_timer > 0.0) {
+    rpm += 32.0;
+  }
+  motor_osc1.frequency.setTargetAtTime(rpm, audio_ctx.currentTime, 0.05);
+  motor_osc2.frequency.setTargetAtTime(rpm * 1.98, audio_ctx.currentTime, 0.05);
+  motor_gain.gain.setTargetAtTime(0.08 + vel_norm * 0.05, audio_ctx.currentTime, 0.06);
+  int_derrape = 0.0;
+  if (derrapando && Math.abs(velocidad) > 350.0) {
+    int_derrape = clamp(0.04 + carga_turbo * 0.05, 0.0, 0.11);
+  }
+  derrape_flt.frequency.setTargetAtTime(1100.0 + carga_turbo * 550.0, audio_ctx.currentTime, 0.06);
+  return derrape_gn.gain.setTargetAtTime(int_derrape, audio_ctx.currentTime, 0.06);
+}
+
+function crear_obstaculo() {
+  let carril_idx, ox;
+  carril_idx = Math.trunc(Number(Math.floor(random() * 3.0))) - 1;
+  ox = carril_idx * 210.0 + (random() - 0.5) * 40.0;
+  return obstaculos.push({ x: ox, w: 78.0, h: 48.0, z: (Z_FAR - 60.0), golpeado: false });
+}
+
+function crear_rivales() {
+  let colores, i, carril;
+  rivales = [];
+  colores = ["#ff3b5c", "#ffb82e", "#22d3ee", "#c084fc", "#fb7185", "#34d399"];
+  i = 0;
+  while (i < 6) {
+    carril = (i % 3 - 1) * 210.0;
+    rivales.push({ x: carril, carril_obj: carril, z: (580.0 + i * 480.0), vel: (760.0 + i * 70.0 + random() * 80.0), cd_carril: (1.8 + random() * 2.5), color: colores[(i % (typeof colores === 'string' || Array.isArray(colores) ? colores.length : colores == null ? 0 : typeof colores === 'object' ? Object.keys(colores).length : String(colores).length))], adelantado: false });
+    i += 1;
+  }
+}
+
+function emitir_chispas(px, py, n, col, v_max) {
+  let i, ang, spd;
+  i = 0;
+  while (i < n) {
+    ang = random() * 6.28318;
+    spd = 45.0 + random() * v_max;
+    particulas.push({ x: px, y: py, vx: (Math.cos(ang) * spd), vy: (Math.sin(ang) * spd - 35.0), vida: (0.25 + random() * 0.35), max: 0.60, r: (1.8 + random() * 2.8), color: col });
+    i += 1;
+  }
+}
+
+function reiniciar() {
+  coche_x = 0.0;
+  coche_vx = 0.0;
+  velocidad = 0.0;
+  dist_pista = 0.0;
+  vuelta = 1;
+  puntos = 0;
+  tiempo_vta = 0.0;
+  derrapando = false;
+  dir_derrape = 0.0;
+  carga_turbo = 0.0;
+  turbo_timer = 0.0;
+  invul = 1.2;
+  shake = 0.0;
+  spawn_obs_d = 650.0;
+  game_over = false;
+  obstaculos = [];
+  particulas = [];
+  crear_rivales();
+  return crear_obstaculo();
+}
+
+function update(dt) {
+  let np, i, pt, acel, vel_max, fuera_asfalto, gir, quiere_derrape, giro_efectivo, p_car, col_ch, curva_actual, avance, no, ob, p_ob, rv, sep, p_col;
+  reloj += dt;
+  actualizar_audio();
+  if (shake > 0.0) {
+    shake = Math.max(0.0, shake - 42.0 * dt);
+  }
+  if (invul > 0.0) {
+    invul -= dt;
+  }
+  if (turbo_timer > 0.0) {
+    turbo_timer -= dt;
+  }
+  np = [];
+  i = 0;
+  while (i < (typeof particulas === 'string' || Array.isArray(particulas) ? particulas.length : particulas == null ? 0 : typeof particulas === 'object' ? Object.keys(particulas).length : String(particulas).length)) {
+    pt = particulas[i];
+    pt.x = (pt.x + pt.vx * dt);
+    pt.y = (pt.y + pt.vy * dt);
+    pt.vy = (pt.vy + 260.0 * dt);
+    pt.vida = (pt.vida - dt);
+    if (pt.vida > 0.0) {
+      np.push(pt);
+    }
+    i += 1;
+  }
+  particulas = np;
+  if (game_over) {
+    if (keyboard.enter) {
+      reiniciar();
+    }
+    return;
+  }
+  tiempo_vta += dt;
+  acel = 0.0;
+  if (keyboard.up || keyboard.KeyW) {
+    acel += 1.0;
+  }
+  if (keyboard.down || keyboard.KeyS) {
+    acel -= 1.0;
+  }
+  vel_max = 1320.0;
+  if (turbo_timer > 0.0) {
+    vel_max = 1720.0;
+    velocidad += 1400.0 * dt;
+  }
+  if (acel > 0.0) {
+    velocidad += 920.0 * acel * dt;
+  } else if (acel < 0.0) {
+    velocidad += 1350.0 * acel * dt;
+  } else {
+    velocidad -= 340.0 * dt;
+  }
+  fuera_asfalto = Math.abs(coche_x) > ROAD_W;
+  if (fuera_asfalto && velocidad > 760.0) {
+    velocidad -= 650.0 * dt;
+  }
+  velocidad = clamp(velocidad, 0.0, vel_max);
+  gir = 0.0;
+  if (keyboard.left || keyboard.KeyA) {
+    gir -= 1.0;
+  }
+  if (keyboard.right || keyboard.KeyD) {
+    gir += 1.0;
+  }
+  quiere_derrape = keyboard.space || keyboard.ShiftLeft || keyboard.ShiftRight || keyboard.KeyZ;
+  if (quiere_derrape && (!derrapando) && Math.abs(gir) > 0.1 && velocidad > 420.0) {
+    derrapando = true;
+    dir_derrape = gir;
+    carga_turbo = 0.15;
+  }
+  if (derrapando) {
+    if ((!quiere_derrape) || velocidad < 260.0) {
+      if (carga_turbo >= 0.45) {
+        turbo_timer = 0.75 + Math.min(carga_turbo, 1.4) * 0.65;
+        puntos += Math.trunc(Number(carga_turbo * 250));
+        snd_turbo();
+      }
+      derrapando = false;
+      dir_derrape = 0.0;
+      carga_turbo = 0.0;
+    } else {
+      giro_efectivo = dir_derrape * 1.15 + gir * 0.45;
+      coche_vx += giro_efectivo * 780.0 * dt;
+      carga_turbo = Math.min(1.6, carga_turbo + dt * (0.65 + Math.abs(gir) * 0.35));
+      puntos += Math.trunc(Number(dt * 120 * (1.0 + carga_turbo)));
+      p_car = proy_pista(coche_x, 0.0, Z_CAR);
+      col_ch = "#ffcc44";
+      if (carga_turbo >= 1.0) {
+        col_ch = "#22ffff";
+      }
+      emitir_chispas(p_car[0] + dir_derrape * 22.0, p_car[1] - 4.0, 2, col_ch, 110.0);
+    }
+  } else {
+    coche_vx += gir * 690.0 * dt;
+  }
+  curva_actual = curva_en(dist_pista + Z_CAR);
+  coche_vx -= curva_actual * (velocidad / 1200.0) * 195.0 * dt;
+  coche_vx *= 1.0 - clamp(6.2 * dt, 0.0, 0.95);
+  coche_x = clamp(coche_x + coche_vx * dt, (-ROAD_W) - 150.0, ROAD_W + 150.0);
+  avance = velocidad * dt;
+  dist_pista += avance;
+  puntos += Math.trunc(Number(avance * 0.035));
+  if (dist_pista >= TRACK_LEN) {
+    dist_pista -= TRACK_LEN;
+    if (mejor_vta === 0.0 || tiempo_vta < mejor_vta) {
+      mejor_vta = tiempo_vta;
+    }
+    tiempo_vta = 0.0;
+    vuelta += 1;
+    puntos += 1000;
+    snd_vuelta();
+    if (vuelta > vueltas_tot) {
+      game_over = true;
+      if (puntos > record) {
+        record = puntos;
+      }
+    }
+  }
+  spawn_obs_d -= avance;
+  if (spawn_obs_d <= 0.0) {
+    crear_obstaculo();
+    spawn_obs_d = 900.0 + random() * 600.0;
+  }
+  no = [];
+  i = 0;
+  while (i < (typeof obstaculos === 'string' || Array.isArray(obstaculos) ? obstaculos.length : obstaculos == null ? 0 : typeof obstaculos === 'object' ? Object.keys(obstaculos).length : String(obstaculos).length)) {
+    ob = obstaculos[i];
+    ob.z = (ob.z - avance);
+    if ((!ob.golpeado) && Math.abs(ob.z - Z_CAR) < 36.0 && Math.abs(ob.x - coche_x) < ob.w * 0.5 + 24.0) {
+      ob.golpeado = true;
+      velocidad *= 0.62;
+      turbo_timer = 0.0;
+      puntos = Math.max(0, puntos - 150);
+      if (invul <= 0.0) {
+        invul = 0.50;
+        shake = 14.0;
+        snd_choque();
+        p_ob = proy_pista(ob.x, 16.0, Z_CAR);
+        emitir_chispas(p_ob[0], p_ob[1], 22, "#ff6b35", 230.0);
+      }
+    }
+    if (ob.z > Z_CAM - 60.0) {
+      no.push(ob);
+    }
+    i += 1;
+  }
+  obstaculos = no;
+  i = 0;
+  while (i < (typeof rivales === 'string' || Array.isArray(rivales) ? rivales.length : rivales == null ? 0 : typeof rivales === 'object' ? Object.keys(rivales).length : String(rivales).length)) {
+    rv = rivales[i];
+    rv.cd_carril = (rv.cd_carril - dt);
+    if (rv.cd_carril <= 0.0) {
+      rv.cd_carril = (1.8 + random() * 2.8);
+      rv.carril_obj = ((Math.floor(random() * 3.0) - 1.0) * 210.0);
+    }
+    rv.x = (rv.x + (rv.carril_obj - rv.x) * clamp(2.2 * dt, 0.0, 1.0));
+    rv.z = (rv.z + (rv.vel - velocidad) * dt);
+    if (rv.z < Z_CAM - 120.0) {
+      rv.z = (Z_FAR - random() * 250.0);
+      rv.x = ((Math.floor(random() * 3.0) - 1.0) * 210.0);
+      rv.carril_obj = rv.x;
+      rv.adelantado = false;
+    } else if (rv.z > Z_FAR + 150.0) {
+      rv.z = (Z_CAM + 380.0 + random() * 400.0);
+      rv.adelantado = false;
+    }
+    if ((!rv.adelantado) && rv.z < Z_CAR - 20.0 && rv.z > Z_CAM) {
+      rv.adelantado = true;
+      puntos += 200;
+    }
+    if (Math.abs(rv.z - Z_CAR) < 42.0 && Math.abs(rv.x - coche_x) < 66.0) {
+      sep = 1.0;
+      if (coche_x < rv.x) {
+        sep = -1.0;
+      }
+      coche_x += sep * 22.0;
+      coche_vx = sep * 320.0;
+      rv.x = (rv.x - sep * 28.0);
+      velocidad *= 0.78;
+      turbo_timer = 0.0;
+      if (invul <= 0.0) {
+        invul = 0.45;
+        shake = 12.0;
+        snd_choque();
+        p_col = proy_pista((coche_x + rv.x) * 0.5, 18.0, Z_CAR);
+        emitir_chispas(p_col[0], p_col[1], 18, "#ffaa33", 210.0);
+      }
+    }
+    i += 1;
+  }
+}
+
+function dibujar_carretera() {
+  let sx, sy, curva_h, offset_m, mx, paso_z, desp_s, k, z0, z1, idx_seg, alterno, arcen_w, l0, r0, al0, ar0, l1, r1, al1, ar1, a, col_piano, col_asf, c1_0, c1_1, c2_0, c2_1, w_lin, p_izq, p_der, r_post;
+  sx = 0.0;
+  sy = 0.0;
+  if (shake > 0.0) {
+    sx = (random() * 2.0 - 1.0) * shake;
+    sy = (random() * 2.0 - 1.0) * shake;
+  }
+  fill_rect(0, 0, WIDTH, HEIGHT, { color: "#0b1b18" });
+  fill_rect(0, 0, WIDTH, Math.trunc(Number(CY_BASE + 24.0)), { color: "#0a1128" });
+  curva_h = curva_en(dist_pista + Z_FAR * 0.7);
+  offset_m = (-curva_h) * 140.0 - coche_x * 0.12;
+  mx = (-240.0) + (offset_m - Math.floor(offset_m / 240.0) * 240.0);
+  while (mx < WIDTH + 260.0) {
+    fill_poly([mx, (mx + 120.0), (mx + 240.0)], [(CY_BASE + 24.0), (CY_BASE - 38.0), (CY_BASE + 24.0)], { color: "#15224c" });
+    mx += 240.0;
+  }
+  paso_z = (Z_FAR - Z_CAM) / NUM_BANDS;
+  desp_s = dist_pista - Math.floor(dist_pista / paso_z) * paso_z;
+  k = NUM_BANDS - 1;
+  while (k >= 0) {
+    z0 = Z_CAM + k * paso_z - desp_s;
+    z1 = z0 + paso_z;
+    if (z0 < Z_CAM) {
+      z0 = Z_CAM;
+    }
+    idx_seg = Math.trunc(Number(Math.floor((dist_pista + z0) / paso_z)));
+    alterno = idx_seg % 2 === 0;
+    arcen_w = ROAD_W * 1.16;
+    l0 = proy_pista(-ROAD_W, 0.0, z0);
+    r0 = proy_pista(ROAD_W, 0.0, z0);
+    al0 = proy_pista(-arcen_w, 0.0, z0);
+    ar0 = proy_pista(arcen_w, 0.0, z0);
+    l1 = proy_pista(-ROAD_W, 0.0, z1);
+    r1 = proy_pista(ROAD_W, 0.0, z1);
+    al1 = proy_pista(-arcen_w, 0.0, z1);
+    ar1 = proy_pista(arcen_w, 0.0, z1);
+    a = niebla(z0);
+    col_piano = "#c82333";
+    if (alterno) {
+      col_piano = "#e2e8f0";
+    }
+    fill_poly([(al0[0] + sx), (l0[0] + sx), (l1[0] + sx), (al1[0] + sx)], [(al0[1] + sy), (l0[1] + sy), (l1[1] + sy), (al1[1] + sy)], { color: col_piano, alpha: a });
+    fill_poly([(r0[0] + sx), (ar0[0] + sx), (ar1[0] + sx), (r1[0] + sx)], [(r0[1] + sy), (ar0[1] + sy), (ar1[1] + sy), (r1[1] + sy)], { color: col_piano, alpha: a });
+    col_asf = "#22283c";
+    if (alterno) {
+      col_asf = "#29314a";
+    }
+    fill_poly([(l0[0] + sx), (r0[0] + sx), (r1[0] + sx), (l1[0] + sx)], [(l0[1] + sy), (r0[1] + sy), (r1[1] + sy), (l1[1] + sy)], { color: col_asf, alpha: a });
+    if (alterno) {
+      c1_0 = proy_pista((-ROAD_W) * 0.33, 0.0, z0);
+      c1_1 = proy_pista((-ROAD_W) * 0.33, 0.0, z1);
+      c2_0 = proy_pista(ROAD_W * 0.33, 0.0, z0);
+      c2_1 = proy_pista(ROAD_W * 0.33, 0.0, z1);
+      w_lin = Math.max(1.0, 4.5 * c1_0[2]);
+      draw_line(c1_0[0] + sx, c1_0[1] + sy, c1_1[0] + sx, c1_1[1] + sy, { color: "#cbd5e1", width: w_lin, alpha: (a * 0.75) });
+      draw_line(c2_0[0] + sx, c2_0[1] + sy, c2_1[0] + sx, c2_1[1] + sy, { color: "#cbd5e1", width: w_lin, alpha: (a * 0.75) });
+    }
+    if (idx_seg % 3 === 0) {
+      p_izq = proy_pista((-ROAD_W) * 1.25, 42.0, z0);
+      p_der = proy_pista(ROAD_W * 1.25, 42.0, z0);
+      r_post = Math.max(2.0, 9.0 * p_izq[2]);
+      fill_rect(p_izq[0] - r_post * 0.5 + sx, p_izq[1] - r_post + sy, r_post, r_post * 2.0, { color: "#38bdf8", alpha: (a * 0.85) });
+      fill_rect(p_der[0] - r_post * 0.5 + sx, p_der[1] - r_post + sy, r_post, r_post * 2.0, { color: "#fb7185", alpha: (a * 0.85) });
+    }
+    k -= 1;
+  }
+}
+
+function dibujar_obstaculo_3d(ob) {
+  let base, top, px, py, s, hw, a, y_b, y_t, xs, ys;
+  base = proy_pista(ob.x, 0.0, ob.z);
+  top = proy_pista(ob.x, ob.h, ob.z);
+  px = base[0];
+  py = base[1];
+  s = base[2];
+  hw = ob.w * 0.5 * s;
+  if (hw < 3.0) {
+    return;
+  }
+  a = niebla(ob.z);
+  fill_ellipse(px, py, hw * 1.2, Math.max(2.0, hw * 0.35), { color: "#000000", alpha: (0.45 * a) });
+  y_b = py;
+  y_t = top[1];
+  if (y_t >= y_b) {
+    y_t = y_b - Math.max(4.0, hw * 1.1);
+  }
+  xs = [(px - hw), (px + hw), (px + hw * 0.86), (px - hw * 0.86)];
+  ys = [y_b, y_b, y_t, y_t];
+  fill_poly(xs, ys, { color: "#f97316", alpha: a });
+  return stroke_poly(xs, ys, { color: "#fef08a", width: Math.max(1.0, 2.2 * s), alpha: a });
+}
+
+function dibujar_coche_3d(rx, z, col, es_jugador) {
+  let base, px, py, s, escala, w, h, a, yaw, off_techo, rw, rh, xs_b, ys_b, xs_t, ys_t, fl;
+  base = proy_pista(rx, 0.0, z);
+  px = base[0];
+  py = base[1];
+  s = base[2];
+  escala = s * 1.7;
+  w = 34.0 * escala;
+  h = 22.0 * escala;
+  if (w < 4.0) {
+    return;
+  }
+  a = niebla(z);
+  fill_ellipse(px, py, w * 1.15, Math.max(2.0, h * 0.35), { color: "#000000", alpha: (0.45 * a) });
+  yaw = clamp(coche_vx / 650.0, -0.35, 0.35);
+  if (!es_jugador) {
+    yaw = 0.0;
+  }
+  if (derrapando && es_jugador) {
+    yaw += dir_derrape * 0.22;
+  }
+  off_techo = yaw * w * 0.55;
+  rw = w * 0.24;
+  rh = h * 0.55;
+  fill_rect(px - w * 0.92, py - rh, rw, rh, { color: "#111827", alpha: a });
+  fill_rect(px + w * 0.92 - rw, py - rh, rw, rh, { color: "#111827", alpha: a });
+  xs_b = [(px - w * 0.82), (px + w * 0.82), (px + w * 0.72), (px - w * 0.72)];
+  ys_b = [(py - h * 0.15), (py - h * 0.15), (py - h * 0.72), (py - h * 0.72)];
+  fill_poly(xs_b, ys_b, { color: col, alpha: a });
+  stroke_poly(xs_b, ys_b, { color: "#e2e8f0", width: Math.max(1.0, 1.5 * escala), alpha: (a * 0.8) });
+  xs_t = [(px - w * 0.52 + off_techo), (px + w * 0.52 + off_techo), (px + w * 0.40 + off_techo), (px - w * 0.40 + off_techo)];
+  ys_t = [(py - h * 0.70), (py - h * 0.70), (py - h * 1.12), (py - h * 1.12)];
+  fill_poly(xs_t, ys_t, { color: "#0f172a", alpha: a });
+  stroke_poly(xs_t, ys_t, { color: "#94a3b8", width: Math.max(1.0, 1.2 * escala), alpha: (a * 0.8) });
+  fill_rect(px - w * 0.68, py - h * 0.55, w * 0.28, Math.max(2.0, h * 0.22), { color: "#ff2a4b", alpha: a });
+  fill_rect(px + w * 0.40, py - h * 0.55, w * 0.28, Math.max(2.0, h * 0.22), { color: "#ff2a4b", alpha: a });
+  if (es_jugador && turbo_timer > 0.0) {
+    fl = 0.8 + random() * 0.5;
+    fill_circle(px - w * 0.35, py - h * 0.28, 7.0 * fl, { color: "#22ffff" });
+    fill_circle(px + w * 0.35, py - h * 0.28, 7.0 * fl, { color: "#22ffff" });
+  }
+}
+
+function dibujar_hud() {
+  let kmh, bw, bx, by, pct, col_b, etiqueta;
+  text("PUNTOS " + puntos, { x: 16, y: 14, size: 18, color: "#f8fafc" });
+  text("VUELTA " + Math.min(vuelta, vueltas_tot) + "/" + vueltas_tot, { x: 16, y: 38, size: 15, color: "#38bdf8" });
+  text("TIEMPO " + Math.floor(tiempo_vta * 10) / 10 + "s", { x: 16, y: 58, size: 13, color: "#94a3b8" });
+  text("RÉCORD " + record, { x: (WIDTH - 16), y: 14, size: 14, color: "#cbd5e1", align: "right" });
+  kmh = Math.trunc(Number(velocidad * 0.16));
+  text(kmh + " KM/H", { x: (WIDTH - 16), y: 34, size: 18, color: "#34d399", align: "right" });
+  bw = 220.0;
+  bx = (WIDTH - bw) * 0.5;
+  by = HEIGHT - 30.0;
+  fill_rect(bx, by, bw, 12, { color: "#0f172a" });
+  pct = clamp(carga_turbo / 1.2, 0.0, 1.0);
+  if (turbo_timer > 0.0) {
+    pct = 1.0;
+  }
+  col_b = "#fbbf24";
+  if (carga_turbo >= 0.45) {
+    col_b = "#34d399";
+  }
+  if (carga_turbo >= 1.0 || turbo_timer > 0.0) {
+    col_b = "#22d3ee";
+  }
+  fill_rect(bx, by, bw * pct, 12, { color: col_b });
+  stroke_rect(bx, by, bw, 12, { color: "#64748b", width: 1 });
+  etiqueta = "DERRAPE [ESPACIO/SHIFT]";
+  if (turbo_timer > 0.0) {
+    etiqueta = "¡TURBO ACTIVO!";
+  } else if (carga_turbo >= 0.45) {
+    etiqueta = "¡SUELTA PARA TURBO!";
+  }
+  return text(etiqueta, { x: (WIDTH * 0.5), y: (by - 18), size: 12, color: col_b, align: "center" });
+}
+
+function draw() {
+  let i, t, j, rv, pt, al;
+  dibujar_carretera();
+  i = 0;
+  while (i < (typeof obstaculos === 'string' || Array.isArray(obstaculos) ? obstaculos.length : obstaculos == null ? 0 : typeof obstaculos === 'object' ? Object.keys(obstaculos).length : String(obstaculos).length)) {
+    dibujar_obstaculo_3d(obstaculos[i]);
+    i += 1;
+  }
+  i = 1;
+  while (i < (typeof rivales === 'string' || Array.isArray(rivales) ? rivales.length : rivales == null ? 0 : typeof rivales === 'object' ? Object.keys(rivales).length : String(rivales).length)) {
+    t = rivales[i];
+    j = i - 1;
+    while (j >= 0 && rivales[j].z < t.z) {
+      rivales[(j + 1)] = rivales[j];
+      j -= 1;
+    }
+    rivales[(j + 1)] = t;
+    i += 1;
+  }
+  i = 0;
+  while (i < (typeof rivales === 'string' || Array.isArray(rivales) ? rivales.length : rivales == null ? 0 : typeof rivales === 'object' ? Object.keys(rivales).length : String(rivales).length)) {
+    rv = rivales[i];
+    if (rv.z >= Z_CAR) {
+      dibujar_coche_3d(rv.x, rv.z, rv.color, false);
+    }
+    i += 1;
+  }
+  if (!game_over) {
+    dibujar_coche_3d(coche_x, Z_CAR, "#2563eb", true);
+  }
+  i = 0;
+  while (i < (typeof rivales === 'string' || Array.isArray(rivales) ? rivales.length : rivales == null ? 0 : typeof rivales === 'object' ? Object.keys(rivales).length : String(rivales).length)) {
+    rv = rivales[i];
+    if (rv.z < Z_CAR && rv.z > Z_CAM) {
+      dibujar_coche_3d(rv.x, rv.z, rv.color, false);
+    }
+    i += 1;
+  }
+  i = 0;
+  while (i < (typeof particulas === 'string' || Array.isArray(particulas) ? particulas.length : particulas == null ? 0 : typeof particulas === 'object' ? Object.keys(particulas).length : String(particulas).length)) {
+    pt = particulas[i];
+    al = clamp(pt.vida / pt.max, 0.0, 1.0);
+    fill_circle(pt.x, pt.y, pt.r * (0.5 + al * 0.6), { color: pt.color, alpha: al });
+    i += 1;
+  }
+  dibujar_hud();
+  if (game_over) {
+    fill_rect(0, 0, WIDTH, HEIGHT, { color: "#030712", alpha: 0.65 });
+    text("CARRERA COMPLETADA", { x: (WIDTH * 0.5), y: (HEIGHT * 0.5 - 56), size: 40, color: "#38bdf8", align: "center" });
+    text("PUNTOS " + puntos, { x: (WIDTH * 0.5), y: (HEIGHT * 0.5 - 4), size: 24, color: "#ffffff", align: "center" });
+    if (mejor_vta > 0.0) {
+      text("MEJOR VUELTA: " + Math.floor(mejor_vta * 100) / 100 + "s", { x: (WIDTH * 0.5), y: (HEIGHT * 0.5 + 30), size: 16, color: "#34d399", align: "center" });
+    }
+    text("Pulsa ENTER para correr de nuevo", { x: (WIDTH * 0.5), y: (HEIGHT * 0.5 + 64), size: 15, color: "#cbd5e1", align: "center" });
+  }
+}
+
+function on_key_down(key) {
+  audio_init();
+  if (key === "KeyM") {
+    sonido_on = !sonido_on;
+  }
+}
+
+var WIDTH = 800;
+var HEIGHT = 600;
+const TARGET_FPS = 60;
+const TITLE = "Turbo Horizon 3D";
+const BG = "#070b1e";
+var CX = 400.0;
+var CY_BASE = 265.0;
+var FOCAL = 310.0;
+var Z_CAM = 110.0;
+var Z_CAR = 240.0;
+var Z_FAR = 1900.0;
+var ROAD_W = 420.0;
+var NUM_BANDS = 36;
+var TRACK_LEN = 28000.0;
+var coche_x = 0.0;
+var coche_vx = 0.0;
+var velocidad = 0.0;
+var dist_pista = 0.0;
+var vuelta = 1;
+var vueltas_tot = 3;
+var puntos = 0;
+var record = 0;
+var tiempo_vta = 0.0;
+var mejor_vta = 0.0;
+var derrapando = false;
+var dir_derrape = 0.0;
+var carga_turbo = 0.0;
+var turbo_timer = 0.0;
+var invul = 0.0;
+var shake = 0.0;
+var reloj = 0.0;
+var spawn_obs_d = 700.0;
+var game_over = false;
+var obstaculos = [];
+var rivales = [];
+var particulas = [];
+var audio_ctx = null;
+var motor_osc1 = null;
+var motor_osc2 = null;
+var motor_gain = null;
+var derrape_src = null;
+var derrape_flt = null;
+var derrape_gn = null;
+var sonido_on = true;
+reiniciar();
+
+_SZ.on("update", update);
+_SZ.on("draw", draw);
+_SZ.on("key_down", on_key_down);
+_SZ.start();
+</script>
+</body>
+</html>

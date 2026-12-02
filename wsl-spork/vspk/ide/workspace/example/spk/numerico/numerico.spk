@@ -1,0 +1,12 @@
+#@py
+n = int(input("escribe:\n"))
+arr = input().split() | map -> { int(_) }
+s = 0
+
+for a in arr {
+  s += a
+}
+
+print(n * (n + 1) // 2 - s)
+
+

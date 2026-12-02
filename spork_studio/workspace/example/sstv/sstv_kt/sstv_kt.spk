@@ -1,0 +1,56 @@
+#@kt
+# SSTV en Kotlin nativo (JVM) con ventana spkui.dll: el botón codifica y decodifica 4 modos en Kotlin y muestra los tiempos.
+import "spkui.spk"
+import "./dsp"
+
+let app = App("SSTV · Kotlin + spkui.dll", 520, 420, "light", "#0284c7")
+let msg = app.state("msg", "Pulsa para medir (codificar + decodificar Robot 36, Martin M2, PD 50, Scottie S2)")
+
+fn bench() {
+  global chk_sum, chk_rows, chk_modo
+  chk_sum = 0
+  chk_rows = 0
+  chk_modo = ""
+  t0 = Date.now()
+  sigs = []
+  for nombre in ["Robot 36", "Martin M2", "PD 50", "Scottie S2"] {
+    m = nil
+    for c in MODOS { m = c if c.nombre == nombre }
+    sigs.push(sstv_codifica(m, imagen_sintetica(m.w, m.h), 48000))
+  }
+  t1 = Date.now()
+  filas = 0
+  for sig in sigs {
+    dec_init(48000)
+    i = 0
+    while i < sig.length {
+      dec_process(sig.slice(i, Math.min(sig.length, i + 4096)))
+      i += 4096
+    }
+  }
+  t2 = Date.now()
+  r = "codificar #{t1 - t0} ms · decodificar #{t2 - t1} ms · filas #{chk_rows}"
+  puts r
+  return r
+}
+
+chk_sum = 0
+chk_rows = 0
+chk_modo = ""
+def ev_log(t) { }
+def ev_modo(m) { }
+def ev_aborta() { }
+def ev_fin() { }
+def ev_fila(y, px) { global chk_rows; chk_rows += 1 }
+
+app.add(
+  Card(
+    H1("SSTV en Kotlin nativo"),
+    P(msg),
+    Button("Medir", app.on_click(fn() {
+      msg.set("midiendo...")
+      msg.set(bench())
+    }))
+  )
+)
+app.run()

@@ -1,0 +1,156 @@
+# @title "Kalshi Risk-Reward Scanner"
+# @color "#004D40"
+# @bgColor "#f0faf9"
+
+app "Kalshi Scanner" {
+  page Home "/" {
+    state {
+      cargando    = true
+      error       = ""
+      oportunidades = []
+      ultima_act  = ""
+    }
+
+    load_server {
+      try {
+        # API pública de Kalshi — no requiere autenticación para datos básicos
+        resp = await http_get("https://api.elections.kalshi.com/trade-api/v2/markets?status=active&limit=100")
+        data = json_parse(resp)
+        markets = data["markets"]
+
+        ops = []
+        for m in markets {
+          ticker   = m["ticker"]
+          title    = m["title"]
+          yes_ask  = m["yes_ask"]    # precio de comprar SÍ (centavos)
+          no_ask   = m["no_ask"]     # precio de comprar NO (centavos)
+          yes_bid  = m["yes_bid"]
+          no_bid   = m["no_bid"]
+          vol      = m["volume"]
+          close_t  = m["close_time"]
+
+          # Solo mercados con liquidez real
+          if yes_ask == nil or no_ask == nil { continue }
+          if yes_ask <= 0 or yes_ask >= 100  { continue }
+          if no_ask  <= 0 or no_ask  >= 100  { continue }
+
+          # Spread entre SÍ y NO — en Kalshi yes_ask + no_ask >= 100 siempre.
+          # Si yes_ask + no_ask == 100 → mercado eficiente, sin arbitraje.
+          # Si yes_ask + no_ask < 100 → arbitraje puro (raro, aparece con poca liquidez).
+          # La oportunidad real es asimétría: un lado muy barato frente a su payout.
+          suma = yes_ask + no_ask
+
+          # Ratio ganancia/riesgo comprando el lado más barato
+          if yes_ask < no_ask {
+            lado     = "SÍ"
+            precio   = yes_ask      # centavos que pagas
+            payout   = 100          # centavos que cobras si gana
+            ganancia = payout - precio
+            ratio    = ganancia / precio  # veces que multiplicas tu inversión
+          } else {
+            lado     = "NO"
+            precio   = no_ask
+            payout   = 100
+            ganancia = payout - precio
+            ratio    = ganancia / precio
+          }
+
+          # Ineficiencia: suma < 97 es notable (el market maker deja margen)
+          ineficiencia = 100 - suma
+
+          score = ratio * 10 + ineficiencia
+
+          oportunidad = {
+            "ticker":       ticker,
+            "title":        title,
+            "lado":         lado,
+            "precio":       precio,
+            "ganancia":     ganancia,
+            "ratio":        ratio,
+            "ineficiencia": ineficiencia,
+            "score":        score,
+            "vol":          vol
+          }
+          push(ops, oportunidad)
+        }
+
+        # Ordenar por score descendente (bubble sort — Spork no tiene sort nativo)
+        n = len(ops)
+        for i in range(n) {
+          for j in range(n - i - 1) {
+            if ops[j]["score"] < ops[j+1]["score"] {
+              tmp      = ops[j]
+              ops[j]   = ops[j+1]
+              ops[j+1] = tmp
+            }
+          }
+        }
+
+        # Tomar top 10
+        top = []
+        for i in range(min(10, len(ops))) {
+          push(top, ops[i])
+        }
+
+        oportunidades = top
+        cargando      = false
+        ultima_act    = "Datos actualizados en tiempo real."
+
+      } except e {
+        cargando = false
+        error    = "Error al conectar con Kalshi: #{e}. La API puede requerir autenticación o estar temporalmente no disponible."
+      }
+    }
+
+    h1 "📊 Kalshi Risk-Reward Scanner"
+    p "Mercados de predicción en tiempo real — top oportunidades por ratio ganancia/riesgo."
+
+    if cargando {
+      p "⏳ Cargando mercados desde Kalshi..."
+    }
+
+    if error != "" {
+      p "⚠️ #{error}"
+    }
+
+    if ultima_act != "" {
+      p "✅ #{ultima_act}"
+    }
+
+    for op in oportunidades {
+      html {
+        <div style="margin:12px 0;padding:16px;background:#fff;border-radius:10px;border-left:5px solid #00796b;box-shadow:0 2px 6px rgba(0,0,0,.08)">
+      }
+
+      h3 text "#{op['ticker']} — #{op['title']}"
+
+      html { <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px"> }
+
+      html { <div style="background:#e8f5e9;padding:10px;border-radius:8px;text-align:center"> }
+      text "Comprar #{op['lado']}"
+      text "Precio: $#{op['precio']}¢"
+      html { </div> }
+
+      html { <div style="background:#e3f2fd;padding:10px;border-radius:8px;text-align:center"> }
+      text "Ganancia: +$#{op['ganancia']}¢"
+      text "Ratio: #{op['ratio']}x"
+      html { </div> }
+
+      html { <div style="background:#fff8e1;padding:10px;border-radius:8px;text-align:center"> }
+      text "Ineficiencia: #{op['ineficiencia']}¢"
+      text "Volumen: #{op['vol']}"
+      html { </div> }
+
+      html { </div></div> }
+    }
+
+    button "🔄 Actualizar" {
+      onClick: {
+        cargando = true
+        oportunidades = []
+        ultima_act = ""
+        error = ""
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+import "web"
+import "plot"
+
+# List comprehensions básicas
+cuadrados = [x * x for x in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]]
+
+pares = [x for x in cuadrados if x % 2 == 0]
+
+ventas  = [120, 135, 150, 145, 160, 175, 190, 185, 200, 215, 230, 240]
+coste   = [v * 0.7 for v in ventas]
+beneficio = [v - c for v, c in zip(ventas, coste)]
+
+meses = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"]
+
+plt.subplot(2, 1, 1)
+plt.plot(meses, cuadrados[:12], label="Cuadrados", color="blue", marker="o")
+plt.plot(meses, coste, label="Coste", color="orange", marker="s")
+plt.title("List comprehensions — cuadrados y coste")
+plt.legend()
+plt.grid(True)
+plt.show()
+
+plt.subplot(2, 1, 2)
+plt.bar(meses, beneficio, label="Beneficio", color="green")
+plt.title("Beneficio (v - c for v, c in zip(...))")
+plt.legend()
+plt.grid(True)
+plt.show()

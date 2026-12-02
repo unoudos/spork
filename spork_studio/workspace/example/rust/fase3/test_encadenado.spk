@@ -1,0 +1,37 @@
+#@rs-spk
+# ═══════════════════════════════════════════════════════════════
+# test_encadenado.spk — cadenas de HOF nativos fusionadas
+# map(...).sum() debe ser UN iterador: iter().map().sum()
+# sin materializar el Vec intermedio.
+# ═══════════════════════════════════════════════════════════════
+
+notas: num_array = [5.5, 8.0, 3.25, 9.5, 6.75, 4.0, 7.5]
+
+# ── map + sum (suma de notas con +0.5 cada una) ────────────────
+print("suma con +0.5:")
+print(notas.map(-> |n| { n + 0.5 }).sum())        # 44.5 + 3.5 = 48
+
+# ── filter + sum (suma solo de aprobados) ──────────────────────
+print("suma aprobados (>=5):")
+print(notas.filter(-> |n| { n >= 5.0 }).sum())    # 5.5+8+9.5+6.75+7.5 = 37.25
+
+# ── filter + len (cuántos aprobados) ───────────────────────────
+print("nº aprobados:")
+print(notas.filter(-> |n| { n >= 5.0 }).len())    # 5
+
+# ── map + filter + sum (cadena de 3) ───────────────────────────
+# sube 1 punto, quédate con los > 8, súmalos
+print("cadena triple:")
+print(notas.map(-> |n| { n + 1.0 }).filter(-> |n| { n > 8.0 }).sum())
+# +1 → [6.5, 9, 4.25, 10.5, 7.75, 5, 8.5]; >8 → [9, 10.5, 8.5]; sum = 28
+
+# ── map + max ──────────────────────────────────────────────────
+print("máximo tras doblar:")
+print(notas.map(-> |n| { n * 2.0 }).max())        # 9.5*2 = 19
+
+# ── int_array encadenado ───────────────────────────────────────
+edades: int_array = [19, 22, 17, 30, 25, 16, 21]
+print("suma mayores de edad:")
+print(edades.filter(-> |e| { e >= 18 }).sum())    # 19+22+30+25+21 = 117
+
+print("=== fin encadenado ===")

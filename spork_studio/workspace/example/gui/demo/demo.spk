@@ -1,0 +1,44 @@
+# @title "Demo Visual Spork"
+# @color "#6200ee"
+# @windowW 400
+# @windowH 700
+
+import "web"
+def saludar(nombre) {
+  "Hola, " + nombre + "!"
+}
+
+app "Demo Visual Spork" {
+  page Home "/" {
+    state {
+      count = 0
+      nombre = ""
+    }
+
+    col { 
+      h1 "Visual Spork ⚡" {  }
+      div { class:"sz-card" style:"background:#ffffff;border-radius:16px;border:1px solid #e5e5ea"
+        h2 "Contador" { style:"text-align:center" }
+        div { style:"align-self:center"
+          text count
+        }
+        row {
+          button mas { text:"＋" bgColor:"#00d4f0" borderRadius:"full" style:"background:#00d4f0;border-radius:999px" onClick:{ count = count + 1 } }
+          button menos { text:"－" bgColor:"#0030f0" style:"background:#0030f0" onClick:{ count = count - 1 } }
+          button reset { text:"Reset" bgColor:"#3da997" style:"background:#3da997" onClick:{ count = 0 } }
+        }
+      }
+      div { class:"sz-card" style:"background:#ffffff;border-radius:16px;border:1px solid #e5e5ea"
+        h2 "Saludo" { style:"text-align:center" }
+        div { style:"text-align:center"
+          input nom { label:"Tu nombre" bind:nombre style:"align-self:center;color:#000000;text-align:center;border:1px solid #0cb69a" }
+        }
+        div { style:"align-self:center"
+          if nombre != "" {
+                  text saludar(nombre)
+                }
+        }
+      }
+    }
+  }
+}

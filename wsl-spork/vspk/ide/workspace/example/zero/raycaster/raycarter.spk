@@ -1,0 +1,149 @@
+# @title "SporkZero Raycaster 3D"
+import "zero"
+
+WIDTH = 640
+HEIGHT = 480
+TITLE = "SporkZero 3D Raycaster"
+BG = (135, 206, 235) # Color del cielo (mitad superior)
+
+# Configuración del mapa (1 = Pared, 0 = Vacío)
+MAP_WIDTH = 8
+MAP_HEIGHT = 8
+MAP_SIZE = 64
+mapa = [
+  1,1,1,1,1,1,1,1,
+  1,0,0,0,0,0,0,1,
+  1,0,1,1,0,1,0,1,
+  1,0,1,0,0,1,0,1,
+  1,0,0,0,0,0,0,1,
+  1,0,1,0,1,1,0,1,
+  1,0,0,0,0,0,0,1,
+  1,1,1,1,1,1,1,1
+]
+
+# Posición y ángulo del jugador
+px = 120.0
+py = 120.0
+p_angulo = 0.0 # En radianes
+
+# Parámetros del motor
+FOV = 1.0472 # 60 grados en radianes
+MEDIA_FOV = 0.5236
+NUM_RAYOS = 160 # Número de columnas verticales a dibujar (para mantener buen rendimiento)
+ANCHO_RAYO = 4  # WIDTH (640) / NUM_RAYOS (160) = 4 píxeles por columna
+
+VEL_MOV = 150.0
+VEL_ROT = 2.5
+
+def update(dt) {
+  # Controles de rotación (Flechas Izquierda / Derecha)
+  if keyboard.left  { p_angulo -= VEL_ROT * dt }
+  if keyboard.right { p_angulo += VEL_ROT * dt }
+
+  # Calcular vectores de movimiento según hacia dónde mira el jugador
+  cos_a = cos(p_angulo)
+  sin_a = sin(p_angulo)
+  
+  nuevox = px
+  nuevoy = py
+
+  # Controles de movimiento (Flechas Arriba / Abajo)
+  if keyboard.up {
+    nuevox += cos_a * VEL_MOV * dt
+    nuevoy += sin_a * VEL_MOV * dt
+  }
+  if keyboard.down {
+    nuevox -= cos_a * VEL_MOV * dt
+    nuevoy -= sin_a * VEL_MOV * dt
+  }
+
+  # Colisión básica con el mapa antes de aplicar movimiento
+  celda_x = int(nuevox / MAP_SIZE)
+  celda_y = int(nuevoy / MAP_SIZE)
+  
+  if mapa[celda_y * MAP_WIDTH + celda_x] == 0 {
+    px = nuevox
+    py = nuevoy
+  }
+}
+
+def draw() {
+  # 1. Dibujar el suelo (la mitad inferior de la pantalla)
+  fill_rect(0, HEIGHT / 2, WIDTH, HEIGHT / 2, color: "#555555")
+
+  # 2. LANZAMIENTO DE RAYOS (Raycasting)
+  angulo_inicial = p_angulo - MEDIA_FOV
+  paso_angulo = FOV / float(NUM_RAYOS)
+
+  rayo = 0
+  while rayo < NUM_RAYOS {
+    angulo_rayo = angulo_inicial + float(rayo) * paso_angulo
+    
+    cos_r = cos(angulo_rayo)
+    sin_r = sin(angulo_rayo)
+    
+    # Proyectar el rayo hacia adelante paso a paso hasta tocar una pared
+    distancia = 0.0
+    toco_pared = false
+    
+    while not toco_pared and distancia < 500.0 {
+      distancia += 4.0 # Tamaño del paso del rayo
+      
+      comprobar_x = int((px + cos_r * distancia) / MAP_SIZE)
+      comprobar_y = int((py + sin_r * distancia) / MAP_SIZE)
+      
+      # Límite exterior del mapa
+      if comprobar_x < 0 or comprobar_x >= MAP_WIDTH or comprobar_y < 0 or comprobar_y >= MAP_HEIGHT {
+        toco_pared = true
+        distancia = 500.0
+      }
+      # Si toca una celda con valor 1, hay impacto
+      elif mapa[comprobar_y * MAP_WIDTH + comprobar_x] == 1 {
+        toco_pared = true
+      }
+    }
+
+    # Fijar el efecto de "ojo de pez" (corrección matemática de la distancia)
+    distancia_corregida = distancia * cos(angulo_rayo - p_angulo)
+    if distancia_corregida < 1.0 { distancia_corregida = 1.0 }
+
+    # 3. RENDERIZAR LA COLUMNA 3D
+    # A mayor distancia, la pared se dibuja más pequeña en el centro
+    altura_pared = int((MAP_SIZE * HEIGHT) / distancia_corregida)
+    if altura_pared > HEIGHT { altura_pared = HEIGHT }
+    
+    pos_y = (HEIGHT / 2) - (altura_pared / 2)
+
+    # Efecto de sombreado / niebla: las paredes lejanas son más oscuras
+    luminosidad = int(200 - (distancia_corregida * 0.4))
+    if luminosidad < 20 { luminosidad = 20 }
+    color_muro = "rgb(" + luminosidad + "," + int(luminosidad * 0.3) + "," + int(luminosidad * 0.3) + ")"
+
+    # Pintar la columna vertical con tu fill_rect nativo
+    fill_rect(rayo * ANCHO_RAYO, pos_y, ANCHO_RAYO, altura_pared, color: color_muro)
+
+    rayo += 1
+  }
+
+  # 3. MINI-MAPA 2D (Esquina superior derecha para no perderse)
+  origen_mapa_x = WIDTH - 100
+  my = 0
+  while my < MAP_HEIGHT {
+    mx = 0
+    while mx < MAP_WIDTH {
+      if mapa[my * MAP_WIDTH + mx] == 1 {
+        fill_rect(origen_mapa_x + mx * 10, 20 + my * 10, 9, 9, color: "#fff")
+      } else {
+        fill_rect(origen_mapa_x + mx * 10, 20 + my * 10, 9, 9, color: "#222")
+      }
+      mx += 1
+    }
+    my += 1
+  }
+  # Punto del jugador en el minimapa
+  fill_rect(origen_mapa_x + int(px / MAP_SIZE * 10) - 2, 20 + int(py / MAP_SIZE * 10) - 2, 4, 4, color: "#00ff00")
+
+  # HUD
+  text("SPORK 3D RAYCASTER (Estilo Wolfenstein)", x: 20, y: 15, size: 14, color: "#fff")
+  text("Usa las FLECHAS para caminar y rotar", x: 20, y: 38, size: 11, color: "#aaa")
+}

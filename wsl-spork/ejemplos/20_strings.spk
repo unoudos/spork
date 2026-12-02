@@ -1,0 +1,36 @@
+s = "hola mundo"
+upcase(s)            # "HOLA MUNDO"
+downcase(s)          # "hola mundo"
+to_upper(s)          # alias de upcase
+to_lower(s)          # alias de downcase
+strip(s)             # quitar espacios
+trim_start(s)        # solo inicio
+trim_end(s)          # solo final
+length(s)            # 10
+len(s)               # 10 — alias de length
+s.length             # 10 — acceso de propiedad
+s.len                # 10 — alias de propiedad
+split(s, " ")        # ["hola", "mundo"]
+replace(s, "hola", "adiós")
+contains(s, "mundo") # true
+starts_with(s, "hola")
+ends_with(s, "mundo")
+starts_q(s, "hola")  # alias
+ends_q(s, "mundo")   # alias
+reverse(s)
+substring(s, 0, 4)   # "hola"
+slice(s, 0, 4)        # alias
+chars(s)             # ["h","o","l","a"," "...]
+chomp(s)             # quitar el salto de línea final
+pad_left(s, 15)      # "     hola mundo"
+pad_right(s, 15)     # "hola mundo     "
+count_substr(s, "o") # 2
+index_of(s, "mundo") # 5
+match_q(s, "hol.*")  # true (regex)
+scan(s, "[a-z]+")    # todas las coincidencias
+word_wrap(s, 40)     # ajustar a N chars
+sprintf("{0} tiene {1} letras", s, length(s))   # marcadores {0}, {1}…
+repeat(s, 3)         # "hola mundohola mundohola mundo"
+unichr(65)           # "A"
+to_hex(255)          # "ff"
+from_hex("ff")       # 255

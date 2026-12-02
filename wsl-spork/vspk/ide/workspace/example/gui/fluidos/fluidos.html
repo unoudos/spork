@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>SPH Fluid Simulation</title>
+<link rel="icon" type="image/x-icon" href="assets/icon.ico">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6750A4;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+<script>window.__spkWasmReady=(async function(){if(location.protocol==='file:')throw new Error('abre la página por http (Ejecutar o spork web), no con doble clic: el navegador bloquea cargar wasm desde file://');var m=await import('./assets/fluidos.js');var ex=await m.default('./assets/fluidos_bg.wasm');window.init_simulation=m.init_simulation;window.particle_count=m.particle_count;window.render=m.render;window.set_mouse=m.set_mouse;window.spk_alloc=m.spk_alloc;window.spk_free=m.spk_free;window.splash=m.splash;window.step=m.step;window.__spkWasm={__mem:ex.memory,mem:ex.memory,u8:function(p,l){return new Uint8Array(ex.memory.buffer,p,l)},f64:function(p,l){return new Float64Array(ex.memory.buffer,p,l)},i32:function(p,l){return new Int32Array(ex.memory.buffer,p,l)}};})();</script>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<style>
+        body { margin:0; background:#08090c; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100vh; font-family:monospace; color:#7ad4ff; }
+        #info { padding:8px 16px; font-size:13px; opacity:0.7; }
+        canvas { border-radius:8px; box-shadow:0 0 40px rgba(0,120,255,0.3); cursor:crosshair; display:block; }
+      </style>
+      <canvas id="c" width="800" height="600"></canvas>
+      <div id="info">partículas: <span id="np">0</span> · arrastra para interactuar · clic para añadir</div><script>window.__spkWasmReady.then(function(){
+
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      const np  = document.getElementById('np');
+
+      // Init dam-break
+      init_simulation();
+
+      // Mouse/Touch handlers
+      function getPos(e) {
+        const r = canvas.getBoundingClientRect();
+        const src = e.touches ? e.touches[0] : e;
+        return { x: src.clientX - r.left, y: src.clientY - r.top };
+      }
+
+      canvas.addEventListener('mousemove', e => {
+        const p = getPos(e);
+        set_mouse(p.x, p.y, e.buttons > 0);
+      });
+      canvas.addEventListener('mousedown', e => {
+        const p = getPos(e);
+        set_mouse(p.x, p.y, true);
+        splash(p.x, p.y);
+      });
+      canvas.addEventListener('mouseup',   e => set_mouse(0, 0, false));
+      canvas.addEventListener('mouseleave', e => set_mouse(0, 0, false));
+
+      canvas.addEventListener('touchstart', e => {
+        e.preventDefault();
+        const p = getPos(e);
+        set_mouse(p.x, p.y, true);
+        splash(p.x, p.y);
+      }, { passive: false });
+      canvas.addEventListener('touchmove', e => {
+        e.preventDefault();
+        const p = getPos(e);
+        set_mouse(p.x, p.y, true);
+      }, { passive: false });
+      canvas.addEventListener('touchend', e => set_mouse(0, 0, false));
+
+      // Loop: 4 pasos de física por frame para mayor fluidez
+      let frame = 0;
+      function loop() {
+        for (let i = 0; i < 4; i++) step();
+        render(ctx);
+        if (frame % 10 === 0) np.textContent = particle_count();
+        frame++;
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    
+});</script>
+
+
+</div></div>
+<script>
+window.__state = {};
+
+
+
+
+
+
+
+window.__spkWasmReady.then(function(){
+
+window.__spkWasmIsReady=true;window.dispatchEvent(new Event('spork-wasm-ready'));
+}).catch(function(e){console.error('wasm:',e);var d=document.createElement('pre');d.style.color='#c00';d.textContent='Error cargando wasm: '+e;document.body.prepend(d);});
+
+
+
+</script>
+</body>
+</html>

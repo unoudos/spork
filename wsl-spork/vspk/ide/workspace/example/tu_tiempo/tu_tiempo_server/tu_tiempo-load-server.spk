@@ -1,0 +1,85 @@
+# @title "Pronóstico del Tiempo - Málaga"
+# @color "#B3E5FC"
+# @windowW 390
+# @windowH 350
+#form {"title":"Pronóstico del Tiempo - Málaga","w":390,"h":350,"color":"#B3E5FC","state":"ciudad     = \"\"\nfecha      = \"\"\ntemp       = \"\"\npronostico = \"\"\nmax_temp   = \"\"\nmin_temp   = \"\"\nhumedad    = \"\"\nviento     = \"\"\ndviento    = \"\"\nimg_dia    = \"\"\nimg_hora   = \"\"\nimg_luna   = \"\"","layout":"flow"}
+
+import "web"
+# @fcolor "#fff"
+
+app "Pronóstico del Tiempo - Málaga" {
+  page Home "/" {
+    state {
+      ciudad     = ""
+      fecha      = ""
+      temp       = ""
+      pronostico = ""
+      max_temp   = ""
+      min_temp   = ""
+      humedad    = ""
+      viento     = ""
+      dviento    = ""
+      img_dia    = ""
+      img_hora   = ""
+      img_luna   = ""
+    }
+
+    #ctl {"id":"Bloque1","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"load_server {\n      try {\n        xml = await http_get(\"https://xml.tutiempo.net/xml/3589.xml\")\n\n        localidad = xml_section(xml, \"localidad\")\n        dia       = xml_section(xml, \"dia\")\n        hora      = xml_section(xml, \"hora\")\n\n        ciudad     = xml_tag(localidad, \"nombre\")\n        fecha      = xml_tag(dia,  \"fecha_larga\")\n        temp       = xml_tag(hora, \"temperatura\")\n        pronostico = xml_tag(dia,  \"texto\")\n        max_temp   = xml_tag(dia,  \"temp_maxima\")\n        min_temp   = xml_tag(dia,  \"temp_minima\")\n        humedad    = xml_tag(hora, \"humedad\")\n        viento     = xml_tag(hora, \"viento\")\n        dviento    = xml_tag(hora, \"dir_viento\")\n\n        img_dia    = replace(xml_tag(dia,  \"icono\"), \"http://\", \"https://\")\n        img_hora   = replace(xml_tag(hora, \"icono\"), \"http://\", \"https://\")\n        img_luna   = replace(xml_tag(dia,  \"ico_fase_luna\"), \"http://\", \"https://\")\n      } except e {\n        print(\"Error al cargar los datos del clima:\", e)\n      }\n    }"}}
+    load_server {
+          try {
+            xml = await http_get("https://xml.tutiempo.net/xml/3589.xml")
+    
+            localidad = xml_section(xml, "localidad")
+            dia       = xml_section(xml, "dia")
+            hora      = xml_section(xml, "hora")
+    
+            ciudad     = xml_tag(localidad, "nombre")
+            fecha      = xml_tag(dia,  "fecha_larga")
+            temp       = xml_tag(hora, "temperatura")
+            pronostico = xml_tag(dia,  "texto")
+            max_temp   = xml_tag(dia,  "temp_maxima")
+            min_temp   = xml_tag(dia,  "temp_minima")
+            humedad    = xml_tag(hora, "humedad")
+            viento     = xml_tag(hora, "viento")
+            dviento    = xml_tag(hora, "dir_viento")
+    
+            img_dia    = replace(xml_tag(dia,  "icono"), "http://", "https://")
+            img_hora   = replace(xml_tag(hora, "icono"), "http://", "https://")
+            img_luna   = replace(xml_tag(dia,  "ico_fase_luna"), "http://", "https://")
+          } except e {
+            print("Error al cargar los datos del clima:", e)
+          }
+        }
+
+    col { 
+      #ctl {"id":"Column1","t":"col","x":0,"y":0,"w":200,"h":80,"p":{}}
+      col {
+        #ctl {"id":"Heading11","t":"h1","x":0,"y":0,"w":220,"h":40,"p":{"text":"Visual Spork ⚡"},"par":"Column1"}
+        h1 "Visual Spork ⚡" {  }
+        #ctl {"id":"Bloque2","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"h1 (ciudad)","self":"center"},"par":"Column1"}
+        h1 (ciudad)
+        #ctl {"id":"Bloque3","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"h2 (fecha)","self":"center"},"par":"Column1"}
+        h2 (fecha)
+        #ctl {"id":"Label1","t":"label","x":0,"y":0,"w":100,"h":24,"p":{"text":"Temperatura actual: #{temp}°C","tag":"text","align":"center"},"par":"Column1"}
+        text "Temperatura actual: #{temp}°C" { style:"text-align:center" }
+        #ctl {"id":"Label2","t":"label","x":0,"y":0,"w":100,"h":24,"p":{"text":"(pronostico)","expr":1,"tag":"text","align":"center"},"par":"Column1"}
+        text (pronostico) { style:"text-align:center" }
+        #ctl {"id":"Label3","t":"label","x":0,"y":0,"w":100,"h":24,"p":{"text":"#{max_temp}°C / #{min_temp}°C","tag":"text","align":"center"},"par":"Column1"}
+        text "#{max_temp}°C / #{min_temp}°C" { style:"text-align:center" }
+        #ctl {"id":"Label4","t":"label","x":0,"y":0,"w":100,"h":24,"p":{"text":"💧 Humedad: #{humedad}%","tag":"text","align":"center"},"par":"Column1"}
+        text "💧 Humedad: #{humedad}%" { style:"text-align:center" }
+        #ctl {"id":"Label5","t":"label","x":0,"y":0,"w":100,"h":24,"p":{"text":"💨 Viento: #{viento} km/h - #{dviento}","tag":"text","align":"center"},"par":"Column1"}
+        text "💨 Viento: #{viento} km/h - #{dviento}" { style:"text-align:center" }
+        #ctl {"id":"Row1","t":"row","x":0,"y":0,"w":200,"h":56,"p":{"wrap":"1"},"par":"Column1"}
+        row {
+          #ctl {"id":"Bloque4","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"img { src: \"#{img_dia}\",  style: \"width:50px;height:50px\" }"},"par":"Row1"}
+          img { src: "#{img_dia}",  style: "width:50px;height:50px" }
+          #ctl {"id":"Bloque5","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"img { src: \"#{img_hora}\", style: \"width:50px;height:50px\" }"},"par":"Row1"}
+          img { src: "#{img_hora}", style: "width:50px;height:50px" }
+          #ctl {"id":"Bloque6","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"stmt","src":"img { src: \"#{img_luna}\", style: \"width:50px;height:50px\" }"},"par":"Row1"}
+          img { src: "#{img_luna}", style: "width:50px;height:50px" }
+        }
+      }
+    }
+  }
+}

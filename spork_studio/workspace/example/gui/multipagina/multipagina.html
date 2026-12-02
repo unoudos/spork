@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2e0f75">
+<title>App Multi-Página</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#2e0f75;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<div class="sz-contents" data-spork-if="(__route === &quot;/&quot;)"><h1 class="sz-h1">🕹️ Inicio</h1><div class="sz-card sz-center"><span data-spork-text="`Valor actual: ${cuenta}`"></span><span data-spork-text="mensaje"></span></div><div class="sz-row"><button class="sz-btn sz-btn-filled" data-spork-on="click:__h2($event)">Sumar 1</button><button class="sz-btn sz-btn-filled" data-spork-on="click:__h3($event)">Resetear</button><button class="sz-btn sz-btn-filled" data-spork-on="click:__h4($event)" style="background:#6200ee">Ir a Perfil</button></div></div>
+<div class="sz-contents" data-spork-if="(__route === &quot;/perfil&quot;)"><h1 class="sz-h1">👤 Perfil</h1><div class="sz-card sz-center"><span data-spork-text="saludo"></span><input placeholder="Tu nombre" data-spork-bind="nombre" class="sz-input"><button class="sz-btn sz-btn-filled" data-spork-on="click:__h8($event)">Saludar</button></div><div class="sz-row"><button class="sz-btn sz-btn-filled" data-spork-on="click:__h9($event)">← Volver al Inicio</button><button class="sz-btn sz-btn-filled" data-spork-on="click:__h10($event)" style="background:#006633">Ver Ajustes →</button></div></div>
+<div class="sz-contents" data-spork-if="(__route === &quot;/ajustes&quot;)"><h1 class="sz-h1">⚙️ Ajustes</h1><div class="sz-card sz-center"><span data-spork-text="`Modo actual: ${modo}`"></span><div class="sz-row"><button class="sz-btn sz-btn-filled" data-spork-on="click:__h13($event)">🌞 Claro</button><button class="sz-btn sz-btn-filled" data-spork-on="click:__h14($event)">🌙 Oscuro</button></div></div><div class="sz-card sz-center"><span data-spork-text="`Notificaciones: ${notifs}`"></span><button class="sz-btn sz-btn-filled" data-spork-on="click:__h16($event)">Activar / Desactivar</button></div><button class="sz-btn sz-btn-filled" data-spork-on="click:__h17($event)">← Volver al Perfil</button></div>
+
+
+</div></div>
+<script src="assets/spork.min.js"></script>
+<script>
+window.__state = {};
+Object.defineProperty(window, "cuenta", { configurable: true, enumerable: true, get: () => __state["cuenta"], set: v => { Spork.set("cuenta", v); } });
+Object.defineProperty(window, "mensaje", { configurable: true, enumerable: true, get: () => __state["mensaje"], set: v => { Spork.set("mensaje", v); } });
+Object.defineProperty(window, "nombre", { configurable: true, enumerable: true, get: () => __state["nombre"], set: v => { Spork.set("nombre", v); } });
+Object.defineProperty(window, "saludo", { configurable: true, enumerable: true, get: () => __state["saludo"], set: v => { Spork.set("saludo", v); } });
+Object.defineProperty(window, "modo", { configurable: true, enumerable: true, get: () => __state["modo"], set: v => { Spork.set("modo", v); } });
+Object.defineProperty(window, "notifs", { configurable: true, enumerable: true, get: () => __state["notifs"], set: v => { Spork.set("notifs", v); } });
+Object.defineProperty(window, "__route", { configurable: true, enumerable: true, get: () => __state["__route"], set: v => { Spork.set("__route", v); } });
+function suma(cuenta) {
+  return cuenta + 1;
+}
+
+function resetear() {
+  return 0;
+}
+
+function saludar(nombre) {
+  return "¡Hola, " + nombre + "!";
+}
+
+function __h2(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { cuenta = suma(cuenta); mensaje = "Aumentando..."; })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h3(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { cuenta = resetear(); mensaje = "¡Contador reseteado!"; })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h4(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { __sporkGo("/perfil"); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h8(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { saludo = saludar(nombre); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h9(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { __sporkGo("/"); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h10(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { __sporkGo("/ajustes"); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h13(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { modo = "claro"; })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h14(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { modo = "oscuro"; })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h16(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { notifs = !notifs; })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+function __h17(event) {
+  if (event && event.type === 'submit') event.preventDefault();
+  let __r; try { __r = (() => { __sporkGo("/perfil"); })(); } catch (__e) { console.error('[handler]', __e); throw __e; } finally { Spork.refresh(); }
+  if (__r && __r.then) __r.then(Spork.refresh, Spork.refresh);
+  return __r;
+}
+
+Spork.init({ "cuenta": (0) });
+Spork.init({ "mensaje": ("Haz clic en los botones para probar") });
+Spork.init({ "nombre": ("") });
+Spork.init({ "saludo": ("Escribe tu nombre arriba") });
+Spork.init({ "modo": ("claro") });
+Spork.init({ "notifs": (true) });
+Spork.init({ "__route": ("/") });
+
+
+window.go = p => { __route = p; location.hash = p; };
+Spork.set('__route', location.hash.slice(1) || __route);
+addEventListener('hashchange', () => { __route = location.hash.slice(1) || '/'; });
+
+
+</script>
+</body>
+</html>

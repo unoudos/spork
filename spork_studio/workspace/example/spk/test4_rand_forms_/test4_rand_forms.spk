@@ -1,0 +1,22 @@
+#@py
+# TEST 4 — las 3 formas de rand()
+# Qué prueba: rand() (float 0-1), rand(n) (entero [0,n)), y rand(min,max)
+# (entero inclusive [min,max]) — esta última es la que estaba rota (el
+# segundo argumento se ignoraba en silencio y siempre daba 0).
+# Resultado esperado: "c" siempre entre 5 y 15 inclusive — correlo varias
+# veces para confirmar que no es casualidad. Si alguna vez ves
+# "ERROR: fuera de rango", el fix no está bien aplicado en ese target.
+
+a = rand()
+b = rand(10)
+c = rand(5, 15)
+print("rand() = #{a}")
+print("rand(10) = #{b}")
+print("rand(5,15) = #{c}")
+if c < 5 {
+  print("ERROR: rand(5,15) dio menor a 5")
+} elif c > 15 {
+  print("ERROR: rand(5,15) dio mayor a 15")
+} else {
+  print("OK: rand(5,15) dentro de rango")
+}

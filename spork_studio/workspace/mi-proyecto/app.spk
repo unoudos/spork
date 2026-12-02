@@ -1,0 +1,13 @@
+# @title "mi-proyecto"
+# @windowW 390
+# @windowH 350
+
+import "web"
+
+app "mi-proyecto" {
+  page Home "/" {
+    col { 
+
+    }
+  }
+}

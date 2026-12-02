@@ -1,0 +1,90 @@
+# @title "Q5 Pelota con Sonido"
+# @color "#0f766e"
+# @fullscreen true
+import "gui"
+import "q5"
+import "p5sound"
+
+# ── Estado ────────────────────────────────────────────────────────────
+bx = 0.0
+by = 0.0
+vx = 4.5
+vy = 3.2
+r = 22
+trail = []
+
+def setup() {
+  createCanvas(windowWidth, windowHeight)
+  frameRate(60)
+  bx = width / 2
+  by = height / 2
+}
+
+def draw() {
+  background(10, 10, 25)
+
+  # Rastro
+  trail.push({ x: bx, y: by })
+  if trail.length > 40 {
+    trail.splice(0, 1)
+  }
+  i = 0
+  while i < trail.length {
+    t = i / trail.length
+    fill(0, int(150 * t), int(255 * t), int(180 * t))
+    noStroke()
+    circle(trail[i].x, trail[i].y, r * 1.4 * t)
+    i += 1
+  }
+
+  # Mover
+  bx += vx
+  by += vy
+
+  # Rebotar
+  if bx >= width - r {
+    bx = width - r
+    vx = -vx
+    beep(523, 0.07, "square", 0.2)
+  }
+  if bx <= r {
+    bx = r
+    vx = -vx
+    beep(523, 0.07, "square", 0.2)
+  }
+  if by >= height - r {
+    by = height - r
+    vy = -vy
+    beep(392, 0.1, "triangle", 0.2)
+  }
+  if by <= r {
+    by = r
+    vy = -vy
+    beep(392, 0.1, "triangle", 0.2)
+  }
+
+  # Pelota
+  noStroke()
+  fill(0, 230, 200)
+  circle(bx, by, r * 2)
+  fill(255, 255, 255, 100)
+  circle(bx - r * 0.3, by - r * 0.35, r * 0.7)
+
+  # HUD
+  fill(255, 255, 255, 160)
+  textSize(13)
+  textAlign(LEFT)
+  text("Clic para activar sonido  |  FPS: " + floor(frameRate()), 16, 22)
+}
+
+def mousePressed() {
+  vx = random(-7, 7)
+  vy = random(-7, 7)
+  if abs(vx) < 2 { vx = 3 }
+  if abs(vy) < 2 { vy = 3 }
+  beep(880, 0.05, "sawtooth", 0.3)
+}
+
+def windowResized() {
+  resizeCanvas(windowWidth, windowHeight)
+}

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>run</title>
+  
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/unoudos/spork-ui@main/spork.css">
+  <style>
+:root{
+  --sz-primary:#6750A4;
+  --sz-bg:#f6f8fa;
+  --sz-surface:#ffffff;
+  --sz-on-primary:#ffffff;
+  --sz-on-surface:#1c1b1f;
+  --sz-error:#b3261e;
+  --sz-radius:12px;
+  --sz-gap:12px;
+  --sz-font:system-ui,-apple-system,sans-serif;
+  --sz-font-size:16px;
+}
+</style>
+</head>
+<body>
+  <div id="app" class="sz-page">
+
+<canvas id="spork_canvas" width="400" height="300"></canvas>
+  </div>
+  <script src="canvaskit.js"></script>
+<script>
+(async () => {
+  window.canvaskit = await CanvasKitInit({ locateFile: f => './' + f });
+  window.__spkWasmReady = true;
+  window.dispatchEvent(new Event('spork-wasm-ready'));
+})();
+</script>
+  <script>window.__bunPort = 9156;</script>
+  
+  <script>
+window.__state = {};
+window.__set = function(k,v) { window.__state[k]=v; if(window.Spork) Spork.set(k,v); };
+window.__eval = function(expr) { try { return Function('__state','with(__state){return('+expr+')}')(window.__state); } catch(e) { return null; } };
+  </script>
+  <script src="https://cdn.jsdelivr.net/gh/unoudos/spork-ui@main/spork.js" onerror="(function(){var s=document.createElement('script');s.src='/spork.js';document.head.appendChild(s);})()"></script>
+  <script>
+(function() {
+function __onWasmReady() {
+}
+if (window.__spkWasmReady) { __onWasmReady(); } else { window.addEventListener('spork-wasm-ready', __onWasmReady, { once: true }); }
+})();
+
+
+
+  </script>
+  
+  
+  
+  
+</body>
+</html>

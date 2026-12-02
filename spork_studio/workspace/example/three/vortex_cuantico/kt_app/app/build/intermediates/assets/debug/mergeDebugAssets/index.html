@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#05050a">
+<title>Vórtice Cuántico</title>
+<!--HEAD-->
+<style>* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #f6f8fa; }
+#app { position: fixed; inset: 0; overflow: hidden; }
+canvas { display: block; position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; }</style>
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+
+  // ── Exponer constructores como globales (sin prefijo THREE. en Spork) ──
+  const _expose = [
+    'Mesh','Group','Points','Line','InstancedMesh',
+    'BoxGeometry','SphereGeometry','PlaneGeometry','CylinderGeometry',
+    'ConeGeometry','TorusGeometry','TorusKnotGeometry','RingGeometry',
+    'CircleGeometry','DodecahedronGeometry','IcosahedronGeometry',
+    'OctahedronGeometry','TetrahedronGeometry','CapsuleGeometry',
+    'BufferGeometry','EdgesGeometry','WireframeGeometry',
+    'MeshBasicMaterial','MeshStandardMaterial','MeshPhongMaterial',
+    'MeshLambertMaterial','MeshNormalMaterial','MeshDepthMaterial',
+    'MeshToonMaterial','LineBasicMaterial','PointsMaterial',
+    'AmbientLight','DirectionalLight','PointLight','SpotLight','HemisphereLight',
+    'PerspectiveCamera','OrthographicCamera',
+    'Vector2','Vector3','Vector4','Quaternion','Euler',
+    'Matrix3','Matrix4','Color','Fog','FogExp2',
+    'TextureLoader','CubeTextureLoader','DataTexture','CanvasTexture',
+    'Raycaster','Clock','AnimationMixer','Scene',
+    'PCFSoftShadowMap','ACESFilmicToneMapping',
+    'Object3D','BufferAttribute','Float32BufferAttribute',
+    'MathUtils','DoubleSide','FrontSide','BackSide',
+    'AdditiveBlending','NormalBlending',
+  ];
+  for (const name of _expose) {
+    if (THREE[name] !== undefined) window[name] = THREE[name];
+  }
+
+  // ── Helper para eventos DOM ──────────────────────────────────────────
+  window.on = function(ev, fn) { window.addEventListener(ev, fn); };
+
+  // ── Boot ──────────────────────────────────────────────────────────────
+  window.__initThree = function() {
+    const app = document.getElementById('app') || document.body;
+
+    window.scene    = new THREE.Scene();
+    window.clock    = new THREE.Clock();
+    window.camera   = new THREE.PerspectiveCamera(
+      75,
+      (app.clientWidth || window.innerWidth) / (app.clientHeight || window.innerHeight),
+      0.01, 1000
+    );
+
+    window.renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(app.clientWidth || window.innerWidth, app.clientHeight || window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+    renderer.toneMapping       = THREE.ACESFilmicToneMapping;
+    renderer.outputColorSpace  = 'srgb';
+
+    app.style.overflow = 'hidden';
+    renderer.domElement.style.cssText = 'position:absolute;top:0;left:0;width:100%!important;height:100%!important;display:block;';
+    app.appendChild(renderer.domElement);
+
+    if (typeof window.setup === 'function') window.setup();
+
+    window.addEventListener('resize', function() {
+      const a = document.getElementById('app') || document.body;
+      const w = a.clientWidth  || window.innerWidth;
+      const h = a.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      if (typeof window.onResize === 'function') window.onResize();
+    });
+
+    // Bucle de renderizado (exclusivo o coexistencia con Q5)
+    const hasQ5 = typeof window.Q5 !== 'undefined';
+    if (!hasQ5) {
+      (function animate() {
+        requestAnimationFrame(animate);
+        if (typeof window.draw === 'function') window.draw(clock.getDelta());
+        renderer.render(scene, camera);
+      })();
+    } else {
+      let __threeFrames = 0;
+      const _origDraw = window.draw;
+      window.draw = function() {
+        if (typeof _origDraw === 'function') _origDraw();
+        if (++__threeFrames > 1) renderer.render(scene, camera);
+      };
+    }
+  };
+
+  // ── Math helpers (compatibles con Q5) ─────────────────────────────────
+  window.constrain = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  window.lerp      = (a, b, t)   => a + (b - a) * t;
+  window.dist      = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+  window.map       = (v, a, b, c, d) => c + (v - a) / (b - a) * (d - c);
+  window.noise     = () => Math.random();
+
+  // ── Input de teclado (API compatible con Q5) ──────────────────────────
+  const _keys = new Set();
+  window.addEventListener('keydown', e => _keys.add(e.keyCode));
+  window.addEventListener('keyup',   e => _keys.delete(e.keyCode));
+  window.keyIsDown   = code => _keys.has(code);
+  window.LEFT_ARROW  = 37;
+  window.RIGHT_ARROW = 39;
+  window.UP_ARROW    = 38;
+  window.DOWN_ARROW  = 40;
+
+  // ── Carga de modelos GLTF/GLB ─────────────────────────────────────────
+  const _gltfLoader = new GLTFLoader();
+  window.loadModel = function(path, onLoaded, onProgress, onError) {
+    _gltfLoader.load(
+      path,
+      function(gltf) {
+        const done = onLoaded || window.onModelLoaded;
+        if (typeof done === 'function') done(gltf.scene, gltf);
+      },
+      function(xhr) {
+        const prog = onProgress || window.onModelProgress;
+        if (typeof prog === 'function' && xhr.total) prog(xhr.loaded / xhr.total);
+      },
+      function(err) {
+        const fail = onError || window.onModelError;
+        if (typeof fail === 'function') fail(String(err?.message ?? err));
+        else console.error('[Spork three] loadModel error:', err);
+      }
+    );
+  };
+
+  // ── Carga de entornos HDRI ────────────────────────────────────────────
+  const _rgbeLoader = new RGBELoader();
+  window.loadEnvironment = function(path, useAsBackground, onLoaded, onError) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    _rgbeLoader.load(
+      path,
+      function(hdrTexture) {
+        const envMap = pmrem.fromEquirectangular(hdrTexture).texture;
+        scene.environment = envMap;
+        if (useAsBackground) scene.background = envMap;
+        hdrTexture.dispose();
+        pmrem.dispose();
+        const done = onLoaded || window.onEnvironmentLoaded;
+        if (typeof done === 'function') done(envMap);
+      },
+      undefined,
+      function(err) {
+        const fail = onError || window.onEnvironmentError;
+        if (typeof fail === 'function') fail(String(err?.message ?? err));
+        else console.error('[Spork three] loadEnvironment error:', err);
+      }
+    );
+  };
+
+  // Arrancar tras la carga del DOM
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => window.__initThree());
+  } else {
+    window.__initThree();
+  }
+  </script>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+function setup() {
+  let luz1, luz2, colores, i, geo, colorSeleccionado, mat, objeto;
+  renderer.setClearColor(328970);
+  camera.position.set(0, 5, 22);
+  camera.lookAt(0, 0, 0);
+  scene.add(new AmbientLight(657941, 0.5));
+  luz1 = new DirectionalLight(16711807, 3.0);
+  scene.add(luz1);
+  luces.push(luz1);
+  luz2 = new DirectionalLight(62206, 3.0);
+  scene.add(luz2);
+  luces.push(luz2);
+  colores = [8323327, 16711807, 62206, 5221630, 16777215];
+  { const __t1 = Number(TOTAL_ELEMENTOS);
+  for (i = Number(0); i < __t1; i++) {
+    geo = new BoxGeometry(0.5, 0.5, 0.5);
+    if (i % 2 === 0) {
+      geo = new SphereGeometry(0.35, 16, 16);
+    }
+    colorSeleccionado = colores[(i % 5)];
+    mat = new MeshStandardMaterial({ color: colorSeleccionado, roughness: 0.05, metalness: 0.95 });
+    objeto = new Mesh(geo, mat);
+    scene.add(objeto);
+    elementos.push(objeto);
+  } }
+}
+
+function draw(delta) {
+  let i, obj, factorFase, progresoZ, desviacionX, desviacionY, angulo, posX, posY, posZ, escalaDinamica;
+  t = t + delta * 1.2;
+  luces[0].position.set(Math.cos(t * 2.0) * 8, Math.sin(t * 1.5) * 5, Math.sin(t * 2.0) * 8);
+  luces[1].position.set(Math.cos(t * (-1.8)) * 8, Math.sin(t * (-1.2)) * 5, Math.sin(t * (-1.8)) * 8);
+  { const __t2 = Number(TOTAL_ELEMENTOS);
+  for (i = Number(0); i < __t2; i++) {
+    obj = elementos[i];
+    factorFase = i * 0.15 + t;
+    progresoZ = (i - TOTAL_ELEMENTOS / 2) * 0.35;
+    desviacionX = Math.sin(t * 0.5 + progresoZ * 0.1) * 2.0;
+    desviacionY = Math.cos(t * 0.5 + progresoZ * 0.1) * 2.0;
+    angulo = i * 0.25 + t * 0.8;
+    if (i % 2 === 0) {
+      angulo = angulo + Math.PI;
+    }
+    posX = Math.cos(angulo) * RADIO_VORTICE + desviacionX;
+    posY = Math.sin(angulo) * RADIO_VORTICE + desviacionY;
+    posZ = progresoZ + Math.sin(t + i * 0.05) * 1.5;
+    obj.position.set(posX, posY, posZ);
+    obj.rotation.x = (obj.rotation.x + delta * 2.0);
+    obj.rotation.y = (obj.rotation.y + delta * 1.5);
+    escalaDinamica = 1.0 + Math.sin(t * 2.0 + i * 0.1) * 0.3;
+    obj.scale.set(escalaDinamica, escalaDinamica, escalaDinamica);
+  } }
+  camera.position.x = (Math.sin(t * 0.4) * 5.0);
+  camera.position.y = (Math.cos(t * 0.3) * 4.0 + 3.0);
+  return camera.lookAt(0, 0, Math.sin(t) * 3.0);
+}
+
+var elementos = [];
+var luces = [];
+var t = 0.0;
+var TOTAL_ELEMENTOS = 120;
+var RADIO_VORTICE = 4.0;
+
+</script>
+
+</body>
+</html>

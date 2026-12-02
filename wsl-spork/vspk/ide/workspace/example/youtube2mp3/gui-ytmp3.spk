@@ -1,0 +1,50 @@
+# @title "YouTube a MP3"
+# @color "#1565c0"
+# @fcolor "#fff"
+# @windowW 700
+# @windowH 500
+app "YouTube a MP3" {
+  page Home "/" {
+    state {
+      url       = ""
+      carpeta   = ""
+      resultado = ""
+      estado    = "Listo"
+      error     = ""
+    }
+    h1 "YouTube a MP3 ⬇"
+    card {
+      input campo_url {
+        label: "URL de YouTube"
+        bind: url
+      }
+      input campo_carpeta {
+        label: "Carpeta destino (vacío = Downloads)"
+        bind: carpeta
+      }
+      button btn {
+        text: "Descargar"
+        onClick: -> {
+          if url == "" {
+            error = "Introduce una URL antes de descargar."
+          } else {
+            estado = "Descargando..."
+            error = ""
+            resultado = await $backend.descargarAudio(url, carpeta)
+            estado = "¡Listo!"
+          }
+        }
+      }
+      if estado != "Listo" {
+        text estado
+      }
+      if error != "" {
+        text error
+      }
+      if resultado != "" {
+        text "✔ Guardado en: " + resultado
+      }
+    }
+  }
+}
+python {use: "baja.py"}

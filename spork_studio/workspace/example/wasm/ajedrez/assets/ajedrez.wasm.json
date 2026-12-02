@@ -1,0 +1,10 @@
+{
+  "kind": "bindgen",
+  "glue": "ajedrez.wasm.js",
+  "module": "ajedrez.wasm",
+  "exports": [
+    "granos_en_escaque",
+    "spk_alloc",
+    "spk_free"
+  ]
+}

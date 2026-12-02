@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>Spork Mario Bros Q5 - Corregido</title>
+<link rel="icon" type="image/x-icon" href="data:image/x-icon;base64,AAABAAMAEBAAAAAAIAC/AAAANgAAACAgAAAAACAALwEAAPUAAAAwMAAAAAAgAK4BAAAkAgAAiVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAhklEQVR4nJWT0Q2AMAhEC3EO3MXB3UUWqV+YBu9Ke19NC9wDURqQmXV07+6S73Ql+bmdvh2VayTnuKD5ESCdl9E33XFHJMqSV2RmnbYQ7jP81oYhVoVYMUiAemckkGAMng2SEuTk6WdE67kqdxeNAwti7uUmVr2HviFGxXGxkHumheg7v/MLgcFBWko5docAAAAASUVORK5CYIKJUE5HDQoaCgAAAA1JSERSAAAAIAAAACAIBgAAAHN6evQAAAD2SURBVHiczVfbEYQgDETGOrhernB7kUa8LxzEkGQTBm5/hewjQTSExdjQDSmli3uec4ZqqhdLxOeRw+ebYCG7l1jaJwmJI8jPI5trdAWgzuv4kVqkAIScc6+p+RJg7blVRJQWcNC65zjYIdSC67+EW8AM9xTXkAQ8iCHMdV9QON0JePpvEjDCfQ3xLpBACUJSgRLQuEdbAiVAFfe2xDWELbllIP/jPYB+RlFA3RdOcwKjjuMtwJOC1f1DwCzyFg8BI2ZBQsvxSkAjovTfE31XgFYEil7N7gxIIhD3XC12CKmN6PGTjIh3QSlQf7Ro3GvbuPzndDl+GL16QrgLhI8AAAAASUVORK5CYIKJUE5HDQoaCgAAAA1JSERSAAAAMAAAADAIBgAAAFcC+YcAAAF1SURBVHic7VpLssIwDBMM5+i7CwfnLvQisHhTpoQmsSM5gU61ZMCWZDumH+DAWJyUwaZpeli+N8+zLC8dyEoaAO63GX/X6e0zVsyl9Yce4sA/+VKcViFuAV7i3rheIeeWJF4s7qfto8hhFhDlPJvLJIAhn+t9Vc6qgJ7Ot+QuCmDJt7rv4ZAVoHbeMsA5lLhsClCQV7i/Ro6T6xj9RnwI+Eb3F2xx21cFotxnBjhFynFfFWAR1fslvASM3LherLnKKjDCfaDDDCgHeAsSAaPcB4hLSitq4tgK0RVg3Fe0F12BGono9god4hJ51XAfm7gFyqP1JUB5u68EBfk117AK9NoNXVsoYiu/CYhsIxX5lGNIBXr+tfgQEFGFKPeBve4Bpgpp+0S6DxQqoGilaPJApYV6LTeGQ3UGWkWoN24OpiG2ivA8iVHlNJ9CPdvJk8t1jFoCs+57jXJfkS0J0vtI7Pbt9pg1TbgW0uI+25o//6rBgdF4AglesGJkU6U4AAAAAElFTkSuQmCC">
+<!--HEAD-->
+<style>* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000000; }
+#app { position: fixed; inset: 0; overflow: hidden; }
+canvas { display: block; position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; }</style>
+<script src="https://cdn.jsdelivr.net/npm/q5@latest/q5.js"></script>
+  <script>
+  (function() {
+    if (typeof navigator !== 'undefined' && navigator.gpu) {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/q5@latest/q5-webgpu.js';
+      document.head.appendChild(s);
+    }
+    // __sketchInit protocol — usado por sketch{} en VSpork
+    window.__sketchInit = function(el, hooks) {
+      for (var k in hooks) window[k] = hooks[k];
+      new Q5(el);
+    };
+  })();
+  </script>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+function setup() {
+  createCanvas(640, 360);
+  return frameRate(60);
+}
+
+function reiniciar_juego() {
+  let e;
+  mario_x = 100.0;
+  mario_y = 150.0;
+  mario_vx = 0.0;
+  mario_vy = 0.0;
+  scroll_x = 0.0;
+  puntuacion = 0;
+  juego_terminado = false;
+  for (e of enemigos) {
+    e.vivo = true;
+    e.vx = (-1.5);
+    if ((e.x < 600)) {
+      e.x = 480.0;
+    } else {
+      e.x = 850.0;
+    }
+  }
+}
+
+function chocan(x1, y1, w1, h1, x2, y2, w2, h2) {
+  return ((((x1 < (x2 + w2)) && ((x1 + w1) > x2)) && (y1 < (y2 + h2))) && ((y1 + h1) > y2));
+}
+
+function draw() {
+  let b, e;
+  background(107, 140, 255);
+  if (juego_terminado) {
+    fill(255);
+    textSize(32);
+    textAlign(CENTER);
+    text("¡GAME OVER!", (width / 2), (height / 2));
+    textSize(16);
+    text("Pulsa ENTER para reiniciar", (width / 2), ((height / 2) + 40));
+    if (keyIsDown(ENTER)) {
+      reiniciar_juego();
+    }
+    return;
+  }
+  mario_vx = 0;
+  if (keyIsDown(LEFT_ARROW)) {
+    mario_vx = (-mario_velocidad);
+  }
+  if (keyIsDown(RIGHT_ARROW)) {
+    mario_vx = mario_velocidad;
+  }
+  if (((keyIsDown(UP_ARROW) || keyIsDown(32)) && en_suelo)) {
+    mario_vy = mario_fuerza_salto;
+    en_suelo = false;
+  }
+  mario_vy += gravedad;
+  mario_x += mario_vx;
+  for (b of mapa) {
+    if (chocan(mario_x, mario_y, mario_w, mario_h, b.x, b.y, b.w, b.h)) {
+      if ((mario_vx > 0)) {
+        mario_x = (b.x - mario_w);
+      }
+      if ((mario_vx < 0)) {
+        mario_x = (b.x + b.w);
+      }
+    }
+  }
+  mario_y += mario_vy;
+  en_suelo = false;
+  for (b of mapa) {
+    if (chocan(mario_x, mario_y, mario_w, mario_h, b.x, b.y, b.w, b.h)) {
+      if ((mario_vy > 0)) {
+        mario_y = (b.y - mario_h);
+        mario_vy = 0;
+        en_suelo = true;
+      } else if ((mario_vy < 0)) {
+        mario_y = (b.y + b.h);
+        mario_vy = 0;
+      }
+    }
+  }
+  if ((mario_x < 0)) {
+    mario_x = 0;
+  }
+  if ((mario_y > height)) {
+    juego_terminado = true;
+  }
+  scroll_x = (mario_x - (width / 3));
+  if ((scroll_x < 0)) {
+    scroll_x = 0;
+  }
+  push();
+  translate((-scroll_x), 0);
+  for (b of mapa) {
+    if ((b.tipo === 1)) {
+      fill(200, 76, 12);
+      rect(b.x, b.y, b.w, b.h);
+    } else if ((b.tipo === 2)) {
+      fill(252, 152, 56);
+      rect(b.x, b.y, b.w, b.h, 4);
+      fill(255);
+      textSize(14);
+      textAlign(CENTER, CENTER);
+      text("?", (b.x + (b.w / 2)), (b.y + (b.h / 2)));
+    } else if ((b.tipo === 3)) {
+      fill(0, 168, 0);
+      rect(b.x, b.y, b.w, b.h);
+    }
+  }
+  for (e of enemigos) {
+    if (e.vivo) {
+      e.x = (e.x + e.vx);
+      for (b of mapa) {
+        if (((b.tipo === 3) && chocan(e.x, e.y, e.w, e.h, b.x, b.y, b.w, b.h))) {
+          e.vx = (e.vx * (-1));
+          e.x = (e.x + e.vx);
+        }
+      }
+      fill(164, 40, 0);
+      rect(e.x, e.y, e.w, e.h, 4);
+      if (chocan(mario_x, mario_y, mario_w, mario_h, e.x, e.y, e.w, e.h)) {
+        if (((mario_vy > 0.5) && (((mario_y + mario_h) - mario_vy) <= (e.y + 8)))) {
+          e.vivo = false;
+          mario_vy = (-7);
+          puntuacion += 100;
+        } else {
+          juego_terminado = true;
+        }
+      }
+    }
+  }
+  fill(255, 0, 0);
+  rect(mario_x, mario_y, mario_w, mario_h, 4);
+  fill(255);
+  rect((mario_x + 6), (mario_y + 6), 4, 6);
+  rect((mario_x + 14), (mario_y + 6), 4, 6);
+  pop();
+  fill(255);
+  textSize(16);
+  textAlign(LEFT);
+  return text(("MARIO: " + String(puntuacion)), 20, 30);
+}
+
+function windowResized() {
+
+}
+
+var mario_x = 100.0;
+
+var mario_y = 150.0;
+
+var mario_w = 25;
+
+var mario_h = 35;
+
+var mario_vx = 0.0;
+
+var mario_vy = 0.0;
+
+var mario_velocidad = 4.5;
+
+var mario_fuerza_salto = (-11.5);
+
+var en_suelo = false;
+
+var gravedad = 0.5;
+
+var scroll_x = 0.0;
+
+var mapa = [{ x: 0, y: 320, w: 1200, h: 40, tipo: 1 }, { x: 200, y: 220, w: 30, h: 30, tipo: 2 }, { x: 230, y: 220, w: 30, h: 30, tipo: 1 }, { x: 260, y: 220, w: 30, h: 30, tipo: 2 }, { x: 400, y: 260, w: 50, h: 60, tipo: 3 }, { x: 550, y: 140, w: 90, h: 30, tipo: 1 }, { x: 750, y: 240, w: 50, h: 80, tipo: 3 }];
+
+var enemigos = [{ x: 480.0, y: 296.0, w: 24, h: 24, vx: (-1.5), vivo: true }, { x: 850.0, y: 296.0, w: 24, h: 24, vx: (-1.5), vivo: true }];
+
+var puntuacion = 0;
+
+var juego_terminado = false;
+
+</script>
+<script>(function waitQ5(n){
+  if(typeof Q5!=='undefined'){
+    var _userSetup = window.setup;
+    window.setup = function(){
+      var el = document.documentElement;
+      Object.defineProperty(window, 'windowWidth',  {get:function(){return el.clientWidth||window.innerWidth;}, configurable:true});
+      Object.defineProperty(window, 'windowHeight', {get:function(){return el.clientHeight||window.innerHeight;}, configurable:true});
+      if(_userSetup) _userSetup();
+    };
+    new Q5('global');
+  } else if(n>0){setTimeout(function(){waitQ5(n-1);},50);}
+  else{console.warn('[spork] Q5 no cargó');}
+})(80);</script>
+</body>
+</html>

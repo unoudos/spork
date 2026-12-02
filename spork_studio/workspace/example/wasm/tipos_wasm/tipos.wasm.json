@@ -1,0 +1,87 @@
+{
+  "module": "tipos.wasm",
+  "exports": [
+    {
+      "name": "repetir",
+      "params": [
+        {
+          "name": "s",
+          "type": "str"
+        },
+        {
+          "name": "n",
+          "type": "i32"
+        }
+      ],
+      "returns": "str"
+    },
+    {
+      "name": "promedio",
+      "params": [
+        {
+          "name": "v",
+          "type": "float_array"
+        }
+      ],
+      "returns": "f64"
+    },
+    {
+      "name": "escalar",
+      "params": [
+        {
+          "name": "v",
+          "type": "float_array"
+        },
+        {
+          "name": "k",
+          "type": "f64"
+        }
+      ],
+      "returns": "float_array"
+    },
+    {
+      "name": "suma",
+      "params": [
+        {
+          "name": "a",
+          "type": "struct",
+          "fields": [
+            {
+              "name": "x",
+              "type": "f64"
+            },
+            {
+              "name": "y",
+              "type": "f64"
+            }
+          ]
+        },
+        {
+          "name": "b",
+          "type": "struct",
+          "fields": [
+            {
+              "name": "x",
+              "type": "f64"
+            },
+            {
+              "name": "y",
+              "type": "f64"
+            }
+          ]
+        }
+      ],
+      "returns": "struct"
+    },
+    {
+      "name": "es_par",
+      "params": [
+        {
+          "name": "n",
+          "type": "i32"
+        }
+      ],
+      "returns": "i32"
+    }
+  ]
+}

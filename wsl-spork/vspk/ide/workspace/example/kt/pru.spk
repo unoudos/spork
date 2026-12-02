@@ -1,0 +1,11 @@
+#@kt
+n = 5
+resultado = 1.0
+
+kotlin{
+    var r = 1.0
+    for (i in 2..n.toInt()) r *= i
+    resultado = r
+}
+
+print("factorial(#{n}) = #{resultado}")

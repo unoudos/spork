@@ -1,0 +1,6 @@
+import "turtle"
+speed(1)
+for _ in range(4) {
+    forward(100)
+    left(90)
+}

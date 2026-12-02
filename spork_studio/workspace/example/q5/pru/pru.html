@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Q5 Sketch</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000000; }
+#app { position: fixed; inset: 0; overflow: hidden; }
+canvas { display: block; position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; }</style>
+<script src="https://cdn.jsdelivr.net/npm/q5@latest/q5.js"></script>
+  <script>
+  (function() {
+    if (typeof navigator !== 'undefined' && navigator.gpu) {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/q5@latest/q5-webgpu.js';
+      document.head.appendChild(s);
+    }
+    // __sketchInit protocol — usado por sketch{} en VSpork
+    window.__sketchInit = function(el, hooks) {
+      for (var k in hooks) window[k] = hooks[k];
+      new Q5(el);
+    };
+  })();
+  </script>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  return frameRate(60);
+}
+
+function draw() {
+  let i;
+  background(20, 20, 30, 40);
+  translate(width / 2, height / 2);
+  rotate(angle);
+  for (i = 0; i < 8; i++) {
+    push();
+    rotate(i * Math.PI / 4);
+    fill(200, 80, 255, 180);
+    noStroke();
+    ellipse(60, 0, 50, 25);
+    pop();
+  }
+  fill(255, 200, 0);
+  noStroke();
+  circle(0, 0, 40);
+  angle += 0.02;
+}
+
+function mousePressed() {
+  return background(0);
+}
+
+function keyPressed() {
+  if (key === " ") {
+    angle = 0.0;
+  }
+  if (keyCode === UP_ARROW) {
+    frameRate(frameRate() + 10);
+  }
+  if (keyCode === DOWN_ARROW) {
+    frameRate(frameRate() - 10);
+  }
+}
+
+function windowResized() {
+  return resizeCanvas(windowWidth, windowHeight);
+}
+
+var angle = 0.0;
+
+</script>
+<script>(function waitQ5(n){
+  if(typeof Q5!=='undefined'){
+    var _userSetup = window.setup;
+    window.setup = function(){
+      var el = document.documentElement;
+      Object.defineProperty(window, 'windowWidth',  {get:function(){return el.clientWidth||window.innerWidth;}, configurable:true});
+      Object.defineProperty(window, 'windowHeight', {get:function(){return el.clientHeight||window.innerHeight;}, configurable:true});
+      if(_userSetup) _userSetup();
+    };
+    new Q5('global');
+  } else if(n>0){setTimeout(function(){waitQ5(n-1);},50);}
+  else{console.warn('[spork] Q5 no cargó');}
+})(80);</script>
+</body>
+</html>

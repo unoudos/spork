@@ -1,0 +1,14 @@
+#@py
+# Ejemplo de lógica básica e interpolación
+def saludar(nombre, hora) {
+  if hora < 12 {
+    print("Buenos días, #{nombre}!")
+  } elif hora < 20 {
+    print("Buenas tardes, #{nombre}!")
+  } else {
+    print("Buenas noches, #{nombre}!")
+  }
+}
+
+saludar("Mundo", hour())
+print (hour())

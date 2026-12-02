@@ -1,0 +1,33 @@
+# libs/geometria.spk — Librería de cálculos geométricos
+# Funciona como librería (import "geometria") y como script directo
+import "gui"
+def area_circulo(r) {
+  return 3.14159 * r * r
+}
+
+def area_rectangulo(w, h) {
+  return w * h
+}
+
+def area_triangulo(base, altura) {
+  return (base * altura) / 2
+}
+
+def perimetro_circulo(r) {
+  return 2 * 3.14159 * r
+}
+
+def hipotenusa(a, b) {
+  return (a**2 + b**2) ** 0.5
+}
+
+# Solo se ejecuta cuando se lanza directamente
+# Al hacer import "geometria" este bloque se ignora
+if __main__ {
+  print("=== Geometría ===")
+  print("Área círculo r=5:        #{area_circulo(5)}")
+  print("Área rectángulo 4×6:     #{area_rectangulo(4, 6)}")
+  print("Área triángulo b=3 h=4:  #{area_triangulo(3, 4)}")
+  print("Perímetro círculo r=5:   #{perimetro_circulo(5)}")
+  print("Hipotenusa 3,4:          #{hipotenusa(3, 4)}")
+}

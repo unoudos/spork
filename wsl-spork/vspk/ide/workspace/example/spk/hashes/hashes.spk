@@ -1,0 +1,28 @@
+#@py
+h = { nombre: "Ana", edad: 30, activo: true }
+
+print(h["nombre"])
+print(keys(h))
+print(values(h))
+print(has_key_q(h, "edad"))
+print(merge(h, { ciudad: "Madrid" }))
+
+h2 = { a: 1, b: 2, c: 3 }
+print(map_values(h2, ->(v) { v * 10 }))
+
+# EXPECT:
+# Ana
+# [ "nombre", "edad", "activo" ]
+# [ "Ana", 30, true ]
+# true
+# {
+#   nombre: "Ana",
+#   edad: 30,
+#   activo: true,
+#   ciudad: "Madrid",
+# }
+# {
+#   a: 10,
+#   b: 20,
+#   c: 30,
+# }

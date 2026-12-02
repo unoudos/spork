@@ -1,0 +1,9 @@
+#@py
+l = input("escribe algo:\n")
+i = len(l)
+
+while i > 0 {
+  i = i - 1
+  print(f"{l[i]}", end="")
+}
+ 

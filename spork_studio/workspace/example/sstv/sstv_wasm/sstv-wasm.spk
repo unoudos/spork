@@ -1,0 +1,71 @@
+#@wasm-spk
+# Demodulador FM de SSTV en Rust/WASM (zero-copy, float_array). `spork run sstv-wasm.spk` -> assets/sstv.wasm + sstv.wasm.json
+# Demodulador FM de SSTV, un bloque de audio. Todos los locales van tipados: el cuerpo sale en Rust nativo (Vec<f64>, f64, i64).
+# st = estado entre bloques: [pr, pi, k, s1r, s1i, s2r, s2i, zr0, zi0, ar, ai, ac, b1r(L), b1i(L), b2r(L), b2i(L)]
+# devuelve el estado nuevo seguido de 4 valores por muestra decimada: re, im, zr, zi
+fn fm_push(x: float_array, st: float_array, L: i32, D: i32, cr: f64, ci: f64) -> float_array {
+  ln: i64 = L
+  dn: i64 = D
+  pr: f64 = st[0]
+  pim: f64 = st[1]
+  k: i64 = st[2]
+  s1r: f64 = st[3]
+  s1i: f64 = st[4]
+  s2r: f64 = st[5]
+  s2i: f64 = st[6]
+  zr0: f64 = st[7]
+  zi0: f64 = st[8]
+  ar: f64 = st[9]
+  ai: f64 = st[10]
+  ac: i64 = st[11]
+  ob: i64 = 12
+  n: i64 = len(x)
+  res: float_array = []
+  nn: i64 = 0
+  while nn < n {
+    v: f64 = x[nn]
+    mr: f64 = v * pr
+    mi: f64 = v * pim
+    nr: f64 = pr * cr - pim * ci
+    pim = pr * ci + pim * cr
+    pr = nr
+    s1r = s1r + mr - st[ob + k]
+    st[ob + k] = mr
+    s1i = s1i + mi - st[ob + ln + k]
+    st[ob + ln + k] = mi
+    s2r = s2r + s1r - st[ob + 2 * ln + k]
+    st[ob + 2 * ln + k] = s1r
+    s2i = s2i + s1i - st[ob + 3 * ln + k]
+    st[ob + 3 * ln + k] = s1i
+    k = k + 1
+    if k == ln { k = 0 }
+    ar = ar + s2r * zr0 + s2i * zi0
+    ai = ai + s2i * zr0 - s2r * zi0
+    zr0 = s2r
+    zi0 = s2i
+    ac = ac + 1
+    if ac == dn {
+      res.push(ar)
+      res.push(ai)
+      res.push(s2r)
+      res.push(s2i)
+      ar = 0.0
+      ai = 0.0
+      ac = 0
+    }
+    nn = nn + 1
+  }
+  m: f64 = sqrt(pr * pr + pim * pim)
+  out: float_array = [pr / m, pim / m, k, s1r, s1i, s2r, s2i, zr0, zi0, ar, ai, ac]
+  j: i64 = 12
+  while j < 12 + 4 * ln {
+    out.push(st[j])
+    j = j + 1
+  }
+  j = 0
+  while j < len(res) {
+    out.push(res[j])
+    j = j + 1
+  }
+  out
+}

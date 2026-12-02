@@ -1,0 +1,41 @@
+# @title "App Multi-Página"
+# @color "#2e0f75"
+# @windowW 390
+# @windowH 350
+
+import "web"
+import "gui"
+
+def suma(cuenta) {
+  return cuenta + 1
+}
+
+def resetear() {
+  return 0
+}
+
+def saludar(nombre) {
+  return "¡Hola, " + nombre + "!"
+}
+
+app "App Multi-Página" {
+  page Home "/" {
+    state {
+      cuenta = 0
+      mensaje = "Haz clic en los botones para probar"
+    }
+
+    col { 
+      h1 "🕹️ Inicio" {  }
+      div { class:"sz-card sz-center" style:"background:#ffffff;border-radius:16px;border:1px solid #e5e5ea"
+        text "Valor actual: #{cuenta}" {  }
+        text mensaje
+      }
+      row {
+        button "Sumar 1" { style:"" onClick:{ cuenta = suma(cuenta); mensaje = "Aumentando..." } }
+        button "Resetear" { style:"" onClick:{ cuenta = resetear(); mensaje = "¡Contador reseteado!" } }
+        button "Ir a Perfil" { style:"background:#6200ee" bgColor:"#6200ee" onClick:{ __sporkGo("/perfil") } }
+      }
+    }
+  }
+}

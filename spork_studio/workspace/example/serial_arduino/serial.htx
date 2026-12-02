@@ -1,0 +1,19 @@
+# Consola web que habla con un Arduino (u otro dispositivo serie) por serial().
+#   PC (spkui):  puertos COM del PC: USB y Bluetooth SPP emparejado.  Escribe el puerto, p. ej.  COM3
+#   Android:    usb:<nombre>  (cable OTG)  o  bt:<MAC>  (módulo HC-05/HC-06 ya emparejado). serial_ports() los lista.
+# Todo lo que escribas se envía como una línea; lo que conteste el dispositivo sale con «←».
+print("Puertos serie disponibles:")
+for pt in serial_ports() {
+    print("  #{pt.port}   #{pt.tipo}   #{pt.desc}")
+}
+puerto = input("puerto> ")
+baud = input("baudios (9600)> ")
+if baud == "" { baud = "9600" }
+s = serial(puerto, int(baud))
+s.on_message(fn(m) { print("  ← #{m}") })
+s.on_close(fn() { print("(puerto cerrado)") })
+print("Conectado. Escribe líneas para enviarlas.")
+while true {
+    t = input("> ")
+    if t != "" { s.send(t) }
+}

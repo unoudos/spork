@@ -1,0 +1,18 @@
+#@py
+
+total = 0
+for i in 1..10 {
+  total = total + i
+}
+print(total)
+
+words = ["nim", "spork", "rocks"]
+for w in words {
+  print(w)
+}
+
+# EXPECT:
+# 55
+# nim
+# spork
+# rocks

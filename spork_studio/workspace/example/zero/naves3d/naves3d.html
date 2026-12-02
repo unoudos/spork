@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Naves 3D</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none}</style>
+</head>
+<body tabindex="-1" autofocus>
+<script>
+(function(){var _dpr=Math.min(window.devicePixelRatio||1,/Mobi|Android/i.test(navigator.userAgent)?1:2);Object.defineProperty(window,'devicePixelRatio',{get:function(){return _dpr;},configurable:true});
+var _o=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(t==='2d')o=Object.assign({alpha:false,desynchronized:true},o||{});return _o.call(this,t,o);};
+function g(){try{window.focus();document.body.focus();var c=document.querySelector('canvas');if(c){c.setAttribute('tabindex','-1');c.focus();}}catch(e){}}
+g();[50,150,300,600].forEach(function(ms){setTimeout(g,ms);});window.addEventListener('load',g);document.addEventListener('mousedown',g);document.addEventListener('click',g);})();
+</script>
+<script>
+(function(){var box=null,seen={};function show(m){if(seen[m]||Object.keys(seen).length>4)return;seen[m]=1;
+if(!box){box=document.createElement('pre');box.title='clic para cerrar';box.style.cssText='position:fixed;left:0;right:0;top:0;max-height:45%;overflow:auto;margin:0;padding:8px 12px;z-index:99999;background:rgba(120,0,0,.93);color:#fff;font:13px/1.4 Consolas,monospace;white-space:pre-wrap;cursor:pointer';box.onclick=function(){box.remove();box=null;seen={};};document.body.appendChild(box);}
+box.textContent+=(box.textContent?'\n':'')+'⚠ '+m;}
+window.addEventListener('error',function(e){show((e.message||'error')+(e.lineno?'  (línea JS '+e.lineno+')':''));});
+window.addEventListener('unhandledrejection',function(e){show('promesa rechazada: '+((e.reason&&e.reason.message)||e.reason));});})();
+</script>
+<script src="assets/SporkZero.runtime.js"></script>
+<script>
+const _SZ = new SporkZero({ w:800, h:600, bg:"#02020c", title:"Naves 3D", fps:60 });
+
+var PI = Math.PI;
+function random(a, b) { return a === undefined ? Math.random() : Math.random() * (b - a) + a; }
+function sin(n){return Math.sin(n)} function cos(n){return Math.cos(n)} function tan(n){return Math.tan(n)} function sqrt(n){return Math.sqrt(n)} function abs(n){return Math.abs(n)} function floor(n){return Math.floor(n)} function ceil(n){return Math.ceil(n)} function round(n){return Math.round(n)} function pow(a,b){return Math.pow(a,b)} function atan2(y,x){return Math.atan2(y,x)} function min(a,b){return Math.min(a,b)} function max(a,b){return Math.max(a,b)} function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+for (const [k, f] of [['add', function(x) { this.push(x); return this; }], ['remove', function(x) { const i = this.indexOf(x); if (i >= 0) this.splice(i, 1); return this; }]]) if (!Array.prototype[k]) Object.defineProperty(Array.prototype, k, { value: f, writable: true, configurable: true });
+function Actor(o) { return _SZ.Actor(o); } function Spritesheet(o) { return _SZ.Spritesheet(o); } const text = (s, o) => _SZ.text(s, o);
+const fill_rect = (x,y,w,h,o) => _SZ.fill_rect(x,y,w,h,o), fill_circle = (x,y,r,o) => _SZ.fill_circle(x,y,r,o), stroke_circle = (x,y,r,o) => _SZ.stroke_circle(x,y,r,o);
+const fill_poly = (xs,ys,o) => _SZ.fill_poly(xs,ys,o), stroke_poly = (xs,ys,o) => _SZ.stroke_poly(xs,ys,o), stroke_rect = (x,y,w,h,o) => _SZ.stroke_rect(x,y,w,h,o);
+const draw_line = (x1,y1,x2,y2,o) => _SZ.draw_line(x1,y1,x2,y2,o), fill_ellipse = (x,y,rx,ry,o) => _SZ.fill_ellipse(x,y,rx,ry,o), stroke_ellipse = (x,y,rx,ry,o) => _SZ.stroke_ellipse(x,y,rx,ry,o);
+const spawn = (a,o) => _SZ.spawn(a,o), kill = a => _SZ.kill(a), watch_collide = (a,b) => _SZ.watch_collide(a,b), on = (ev,fn) => _SZ.on(ev,fn), camera = (dx,dy,fn) => _SZ.camera(dx,dy,fn);
+function chocan(a,b) { return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y; }
+const keyboard = _SZ.keyboard, _zkeys = _SZ.keys, clock = _SZ.clock;
+window._spkAudioInit = window._spkAudioInit || function() { var AC = window.AudioContext || window.webkitAudioContext; return AC ? new AC() : null; };
+if (!_SZ.mouse) _SZ.mouse = { x:0, y:0, left:false, left_pressed:false, left_released:false, right:false, right_pressed:false, right_released:false };
+const mouse = _SZ.mouse;
+function transform() { var a = [].slice.call(arguments), fn = a.pop(); return _SZ.transform(a[0], a[1], a[2], a[3], fn); }
+const push_transform = (x,y,a,s) => _SZ.push_transform(x,y,a,s), pop_transform = () => _SZ.pop_transform(), draw_image = (img,x,y,o) => _SZ.draw_image(img,x,y,o);
+var _zaud = null, _zmute = false;
+function _zctx() { if (!_zaud) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; _zaud = new AC(); } if (_zaud.state === 'suspended') _zaud.resume(); return _zaud; }
+['keydown','mousedown','touchstart'].forEach(function(ev) { window.addEventListener(ev, function() { _zctx(); }, { passive: true }); });
+function sound_mute(m) { _zmute = m === undefined ? !_zmute : !!m; return _zmute; }
+function beep(freq, dur, type, vol, slide) {
+  var c = _zctx(); if (!c || _zmute) return;
+  freq = freq || 440; dur = dur || 0.1; vol = vol === undefined ? 0.2 : vol;
+  var t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+  o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol, f0, f1) {
+  var c = _zctx(); if (!c || _zmute) return;
+  dur = dur || 0.2; vol = vol === undefined ? 0.3 : vol; f0 = f0 || 1200; f1 = f1 || 60;
+  var n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+  for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  var t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(c.destination); s.start(t);
+}
+function clamp(v, a, b) {
+  if (v < a) {
+    return a;
+  }
+  if (v > b) {
+    return b;
+  }
+  return v;
+}
+
+function niebla(z) {
+  return clamp(1.15 - z / ZFAR, 0.12, 1.0);
+}
+
+function cam_x() {
+  return nave_x * 0.72;
+}
+
+function cam_y() {
+  return nave_y * 0.72;
+}
+
+function proy_x(x, z) {
+  return CX + (x - cam_x()) * FOCAL / z;
+}
+
+function proy_y(y, z) {
+  return CY + (y - cam_y()) * FOCAL / z;
+}
+
+function poly_regular(cx, cy, r, n, rot) {
+  let xs, ys, i, a;
+  xs = [];
+  ys = [];
+  i = 0;
+  while (i < n) {
+    a = rot + i * 6.28318 / n;
+    xs.push(cx + Math.cos(a) * r);
+    ys.push(cy + Math.sin(a) * r);
+    i += 1;
+  }
+  return [xs, ys];
+}
+
+function nueva_estrella(lejos) {
+  let z, est;
+  z = ZFAR;
+  if (!lejos) {
+    z = 60 + random() * (ZFAR - 60);
+  }
+  est = { x: ((random() * 2 - 1) * 1700), y: ((-30) - random() * 1100), z: z };
+  return est;
+}
+
+function audio_init() {
+  let flt;
+  if (audio_ctx !== null) {
+    return;
+  }
+  audio_ctx = window._spkAudioInit();
+  if (audio_ctx === null) {
+    return;
+  }
+  motor_osc = audio_ctx.createOscillator();
+  motor_osc.type = "sawtooth";
+  motor_osc.frequency.value = 55;
+  flt = audio_ctx.createBiquadFilter();
+  flt.type = "lowpass";
+  flt.frequency.value = 220;
+  motor_gain = audio_ctx.createGain();
+  motor_gain.gain.value = 0.0;
+  motor_osc.connect(flt);
+  flt.connect(motor_gain);
+  motor_gain.connect(audio_ctx.destination);
+  return motor_osc.start();
+}
+
+function tono(tipo, f0, f1, dur, vol) {
+  let t, osc, gn;
+  if (audio_ctx === null || (!sonido_on)) {
+    return;
+  }
+  t = audio_ctx.currentTime;
+  osc = audio_ctx.createOscillator();
+  osc.type = tipo;
+  osc.frequency.setValueAtTime(f0, t);
+  osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  gn = audio_ctx.createGain();
+  gn.gain.setValueAtTime(vol, t);
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.connect(gn);
+  gn.connect(audio_ctx.destination);
+  osc.start(t);
+  return osc.stop(t + dur + 0.02);
+}
+
+function ruido(dur, f0, f1, vol) {
+  let t, bsz, buf, dat, bi, src, flt, gn;
+  if (audio_ctx === null || (!sonido_on)) {
+    return;
+  }
+  t = audio_ctx.currentTime;
+  bsz = Math.trunc(Number(audio_ctx.sampleRate * dur));
+  buf = audio_ctx.createBuffer(1, bsz, audio_ctx.sampleRate);
+  dat = buf.getChannelData(0);
+  bi = 0;
+  while (bi < bsz) {
+    dat[bi] = ((random() * 2.0 - 1.0) * (1.0 - bi / bsz));
+    bi += 1;
+  }
+  src = audio_ctx.createBufferSource();
+  src.buffer = buf;
+  flt = audio_ctx.createBiquadFilter();
+  flt.type = "lowpass";
+  flt.frequency.setValueAtTime(f0, t);
+  flt.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  gn = audio_ctx.createGain();
+  gn.gain.setValueAtTime(vol, t);
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(flt);
+  flt.connect(gn);
+  gn.connect(audio_ctx.destination);
+  return src.start(t);
+}
+
+function snd_disparo() {
+  return tono("square", 1100, 260, 0.09, 0.07);
+}
+
+function snd_impacto() {
+  return tono("triangle", 700, 300, 0.06, 0.10);
+}
+
+function snd_boom(g) {
+  return ruido(0.25 + g * 0.45, 1400, 60, 0.35 + g * 0.35);
+}
+
+function snd_danio() {
+  ruido(0.4, 900, 50, 0.7);
+  return tono("sawtooth", 160, 40, 0.35, 0.25);
+}
+
+function snd_disparo_enemigo() {
+  return tono("sawtooth", 420, 140, 0.18, 0.06);
+}
+
+function snd_oleada() {
+  tono("square", 440, 440, 0.12, 0.10);
+  tono("square", 660, 660, 0.12, 0.10);
+  return tono("square", 880, 880, 0.25, 0.10);
+}
+
+function snd_game_over() {
+  tono("sawtooth", 220, 110, 0.5, 0.25);
+  tono("sawtooth", 165, 55, 0.9, 0.25);
+  return ruido(0.9, 700, 40, 0.6);
+}
+
+function actualizar_motor() {
+  let mov;
+  if (audio_ctx === null || motor_osc === null) {
+    return;
+  }
+  if (game_over || (!sonido_on)) {
+    motor_gain.gain.setTargetAtTime(0.0, audio_ctx.currentTime, 0.1);
+    return;
+  }
+  mov = Math.abs(nave_vx) / VEL_NAVE + Math.abs(nave_vy) / VEL_NAVE;
+  motor_osc.frequency.setTargetAtTime(52 + mov * 18, audio_ctx.currentTime, 0.1);
+  return motor_gain.gain.setTargetAtTime(0.10 + mov * 0.03, audio_ctx.currentTime, 0.1);
+}
+
+function reiniciar() {
+  nave_x = 0.0;
+  nave_y = 40.0;
+  nave_vx = 0.0;
+  nave_vy = 0.0;
+  escudo = 100.0;
+  vidas = 3;
+  puntos = 0;
+  oleada = 1;
+  cooldown = 0.0;
+  invul = INVUL_TIME;
+  spawn_cd = 1.0;
+  game_over = false;
+  enemigos = [];
+  balas = [];
+  ebalas = [];
+  particulas = [];
+}
+
+function iniciar() {
+  let i;
+  i = 0;
+  while (i < 110) {
+    estrellas.push(nueva_estrella(false));
+    i += 1;
+  }
+  return reiniciar();
+}
+
+function crear_enemigo() {
+  let r, ex, ey, base, zz, en, forma, i;
+  r = random();
+  ex = (random() * 2 - 1) * (LIM_X + 20);
+  ey = (random() * 2 - 1) * (LIM_Y - 10);
+  base = 1.0 + oleada * 0.05;
+  zz = ZFAR + random() * 250;
+  en = {  };
+  if (r < 0.5) {
+    en = { tipo: "caza", x: ex, y: ey, z: zz, vz: (300 * base), r: 38, hp: 1, t: (random() * 6), fx: (0.8 + random() * 1.4), cd: (0.8 + random() * 1.6), rot: 0.0, giro: 0.0, puntos: 100 };
+  } else if (r < 0.8) {
+    forma = [];
+    i = 0;
+    while (i < 9) {
+      forma.push(0.72 + random() * 0.5);
+      i += 1;
+    }
+    en = { tipo: "roca", x: ex, y: ey, z: zz, vz: (230 * base), r: 55, hp: 3, t: 0.0, fx: 0.0, cd: 99, rot: (random() * 6), giro: ((random() - 0.5) * 2.2), forma: forma, puntos: 150 };
+  } else {
+    en = { tipo: "mina", x: ex, y: ey, z: zz, vz: (380 * base), r: 30, hp: 1, t: 0.0, fx: 0.0, cd: 99, rot: 0.0, giro: 0.0, puntos: 200 };
+  }
+  return en;
+}
+
+function explosion(x, y, z, n, color) {
+  let s, px, py, i, a, v;
+  s = FOCAL / z;
+  px = proy_x(x, z);
+  py = proy_y(y, z);
+  i = 0;
+  while (i < n) {
+    a = random() * 6.28318;
+    v = (40 + random() * 220) * (0.5 + s);
+    particulas.push({ x: px, y: py, vx: (Math.cos(a) * v), vy: (Math.sin(a) * v), vida: (0.5 + random() * 0.6), max: 1.1, r: (1.5 + random() * 3.5 * (0.5 + s)), color: color });
+    i += 1;
+  }
+}
+
+function danar_nave(cantidad) {
+  if (invul > 0) {
+    return;
+  }
+  escudo -= cantidad;
+  explosion(nave_x, nave_y, ZNAVE, 10, "#ffaa33");
+  snd_danio();
+  if (escudo <= 0) {
+    explosion(nave_x, nave_y, ZNAVE, 40, "#ff5522");
+    vidas -= 1;
+    if (vidas <= 0) {
+      vidas = 0;
+      game_over = true;
+      snd_game_over();
+      if (puntos > record) {
+        record = puntos;
+      }
+    } else {
+      escudo = 100.0;
+      invul = INVUL_TIME;
+    }
+  } else {
+    invul = 0.35;
+  }
+}
+
+function update(dt) {
+  let i, nuevas, p, dx, dy, k, nb, b, ne, e, vivo, tt, j, viejo, neb, golpe;
+  reloj += dt;
+  actualizar_motor();
+  scroll += 520 * dt;
+  i = 0;
+  while (i < (typeof estrellas === 'string' || Array.isArray(estrellas) ? estrellas.length : estrellas == null ? 0 : typeof estrellas === 'object' ? Object.keys(estrellas).length : String(estrellas).length)) {
+    estrellas[i].z = (estrellas[i].z - 760 * dt);
+    if (estrellas[i].z < 120) {
+      estrellas[i] = nueva_estrella(true);
+    }
+    i += 1;
+  }
+  nuevas = [];
+  i = 0;
+  while (i < (typeof particulas === 'string' || Array.isArray(particulas) ? particulas.length : particulas == null ? 0 : typeof particulas === 'object' ? Object.keys(particulas).length : String(particulas).length)) {
+    p = particulas[i];
+    p.x = (p.x + p.vx * dt);
+    p.y = (p.y + p.vy * dt);
+    p.vida = (p.vida - dt);
+    if (p.vida > 0) {
+      nuevas.push(p);
+    }
+    i += 1;
+  }
+  particulas = nuevas;
+  if (game_over) {
+    if (keyboard.enter || keyboard.space) {
+      reiniciar();
+    }
+    return;
+  }
+  if (invul > 0) {
+    invul -= dt;
+  }
+  if (cooldown > 0) {
+    cooldown -= dt;
+  }
+  dx = 0.0;
+  dy = 0.0;
+  if (keyboard.left || keyboard.KeyA) {
+    dx -= 1;
+  }
+  if (keyboard.right || keyboard.KeyD) {
+    dx += 1;
+  }
+  if (keyboard.up || keyboard.KeyW) {
+    dy -= 1;
+  }
+  if (keyboard.down || keyboard.KeyS) {
+    dy += 1;
+  }
+  k = clamp(9 * dt, 0, 1);
+  nave_vx += (dx * VEL_NAVE - nave_vx) * k;
+  nave_vy += (dy * VEL_NAVE - nave_vy) * k;
+  nave_x = clamp(nave_x + nave_vx * dt, -LIM_X, LIM_X);
+  nave_y = clamp(nave_y + nave_vy * dt, -LIM_Y, LIM_Y);
+  if ((keyboard.space || keyboard.KeyZ || keyboard.KeyX) && cooldown <= 0) {
+    cooldown = BALA_COOLDOWN;
+    snd_disparo();
+    balas.push({ x: (nave_x - 16), y: (nave_y + 6), z: (ZNAVE + 20) });
+    balas.push({ x: (nave_x + 16), y: (nave_y + 6), z: (ZNAVE + 20) });
+  }
+  spawn_cd -= dt;
+  if (spawn_cd <= 0) {
+    enemigos.push(crear_enemigo());
+    spawn_cd = Math.max(0.4, 1.35 - oleada * 0.1) * (0.6 + random() * 0.8);
+  }
+  nb = [];
+  i = 0;
+  while (i < (typeof balas === 'string' || Array.isArray(balas) ? balas.length : balas == null ? 0 : typeof balas === 'object' ? Object.keys(balas).length : String(balas).length)) {
+    b = balas[i];
+    b.z = (b.z + BALA_VZ * dt);
+    if (b.z < ZFAR + 200) {
+      nb.push(b);
+    }
+    i += 1;
+  }
+  balas = nb;
+  ne = [];
+  i = 0;
+  while (i < (typeof enemigos === 'string' || Array.isArray(enemigos) ? enemigos.length : enemigos == null ? 0 : typeof enemigos === 'object' ? Object.keys(enemigos).length : String(enemigos).length)) {
+    e = enemigos[i];
+    e.t = (e.t + dt);
+    e.z = (e.z - e.vz * dt);
+    vivo = true;
+    if (e.tipo === "caza") {
+      e.x = (e.x + Math.sin(e.t * e.fx) * 90 * dt);
+      e.y = (e.y + Math.cos(e.t * e.fx * 0.7) * 50 * dt);
+      e.x = clamp(e.x, (-LIM_X) - 40, LIM_X + 40);
+      e.y = clamp(e.y, -LIM_Y, LIM_Y);
+      e.cd = (e.cd - dt);
+      if (e.cd <= 0 && e.z < 1150 && e.z > 450) {
+        e.cd = (1.4 + random() * 1.6);
+        tt = (e.z - ZNAVE) / EBALA_VZ;
+        snd_disparo_enemigo();
+        ebalas.push({ x: e.x, y: e.y, z: e.z, vx: ((nave_x - e.x) / tt), vy: ((nave_y - e.y) / tt) });
+      }
+    } else if (e.tipo === "roca") {
+      e.rot = (e.rot + e.giro * dt);
+    }
+    j = 0;
+    while (j < (typeof balas === 'string' || Array.isArray(balas) ? balas.length : balas == null ? 0 : typeof balas === 'object' ? Object.keys(balas).length : String(balas).length) && vivo) {
+      b = balas[j];
+      if (Math.abs(b.z - e.z) < 75 && Math.abs(b.x - e.x) < e.r && Math.abs(b.y - e.y) < e.r) {
+        e.hp = (e.hp - 1);
+        balas[j].z = (ZFAR + 999);
+        explosion(b.x, b.y, e.z, 4, "#ffee88");
+        snd_impacto();
+        if (e.hp <= 0) {
+          vivo = false;
+          puntos += e.puntos;
+          viejo = oleada;
+          oleada = 1 + Math.floor(puntos / 1500);
+          if (oleada > viejo) {
+            snd_oleada();
+          }
+          snd_boom(e.r / 60);
+          explosion(e.x, e.y, e.z, 26, "#ff8833");
+        }
+      }
+      j += 1;
+    }
+    if (vivo && e.z < ZNAVE + 35 && e.z > ZNAVE - 70 && Math.abs(nave_x - e.x) < e.r + 22 && Math.abs(nave_y - e.y) < e.r + 18) {
+      danar_nave(35);
+      explosion(e.x, e.y, e.z, 22, "#ff8833");
+      vivo = false;
+    }
+    if (vivo && e.z > ZNAVE - 90) {
+      ne.push(e);
+    }
+    i += 1;
+  }
+  enemigos = ne;
+  neb = [];
+  i = 0;
+  while (i < (typeof ebalas === 'string' || Array.isArray(ebalas) ? ebalas.length : ebalas == null ? 0 : typeof ebalas === 'object' ? Object.keys(ebalas).length : String(ebalas).length)) {
+    b = ebalas[i];
+    b.x = (b.x + b.vx * dt);
+    b.y = (b.y + b.vy * dt);
+    b.z = (b.z - EBALA_VZ * dt);
+    golpe = false;
+    if (b.z < ZNAVE + 12 && b.z > ZNAVE - 60 && Math.abs(nave_x - b.x) < 30 && Math.abs(nave_y - b.y) < 24) {
+      danar_nave(18);
+      golpe = true;
+    }
+    if ((!golpe) && b.z > ZNAVE - 70) {
+      neb.push(b);
+    }
+    i += 1;
+  }
+  ebalas = neb;
+}
+
+function dibujar_suelo() {
+  let cy, xk, z0, z1, m, k, z, py, a;
+  cy = cam_y();
+  fill_rect(0, CY - 1, WIDTH, 2, { color: "#1b2a66", alpha: 0.5 });
+  xk = -1680;
+  while (xk <= 1680) {
+    z0 = 70;
+    z1 = ZFAR;
+    draw_line(proy_x(xk, z0), proy_y(SUELO_Y, z0), proy_x(xk, z1), proy_y(SUELO_Y, z1), { color: "#2c4cff", width: 1.2, alpha: 0.55 });
+    xk += 280;
+  }
+  m = scroll - Math.floor(scroll / 200) * 200;
+  k = 0;
+  while (k < 9) {
+    z = 70 + k * 200 - m;
+    if (z > 70) {
+      py = proy_y(SUELO_Y, z);
+      a = niebla(z) * 0.8;
+      draw_line(proy_x(-1900, z), py, proy_x(1900, z), py, { color: "#3a5cff", width: 1.2, alpha: a });
+    }
+    k += 1;
+  }
+}
+
+function dibujar_estrellas() {
+  let i, s, x0, y0, x1, y1;
+  i = 0;
+  while (i < (typeof estrellas === 'string' || Array.isArray(estrellas) ? estrellas.length : estrellas == null ? 0 : typeof estrellas === 'object' ? Object.keys(estrellas).length : String(estrellas).length)) {
+    s = estrellas[i];
+    x0 = proy_x(s.x, s.z);
+    y0 = proy_y(s.y, s.z);
+    x1 = proy_x(s.x, s.z + 55);
+    y1 = proy_y(s.y, s.z + 55);
+    if (x0 > (-20) && x0 < WIDTH + 20 && y0 > (-20) && y0 < HEIGHT + 20) {
+      draw_line(x1, y1, x0, y0, { color: "#cfe4ff", width: (1 + (1 - s.z / ZFAR) * 1.6), alpha: niebla(s.z) });
+    }
+    i += 1;
+  }
+}
+
+function sombra(x, z, r) {
+  let s, py;
+  s = FOCAL / z;
+  py = proy_y(SUELO_Y, z);
+  return fill_ellipse(proy_x(x, z), py, r * s, r * s * 0.22, { color: "#000000", alpha: (0.45 * niebla(z)) });
+}
+
+function dibujar_enemigo(e) {
+  let s, px, py, r, a, bank, xs, ys, n, i, ang, pulso;
+  s = FOCAL / e.z;
+  px = proy_x(e.x, e.z);
+  py = proy_y(e.y, e.z);
+  r = e.r * s;
+  a = niebla(e.z);
+  if (e.tipo === "caza") {
+    bank = Math.sin(e.t * e.fx) * 0.35;
+    xs = [px, (px - r * 1.35), (px - r * 0.45), px, (px + r * 0.45), (px + r * 1.35)];
+    ys = [(py + r * 0.55), (py - r * (0.3 + bank)), (py - r * 0.15), (py - r * 0.05), (py - r * 0.15), (py - r * (0.3 - bank))];
+    fill_poly(xs, ys, { color: "#d6334a", alpha: a });
+    stroke_poly(xs, ys, { color: "#ff9aa6", width: 1.5, alpha: a });
+    fill_poly([(px - r * 0.25), px, (px + r * 0.25)], [(py - r * 0.15), (py + r * 0.35), (py - r * 0.15)], { color: "#ffd0d0", alpha: a });
+    fill_circle(px - r * 0.45, py - r * 0.1, r * 0.13, { color: "#ffee66", alpha: a });
+    return fill_circle(px + r * 0.45, py - r * 0.1, r * 0.13, { color: "#ffee66", alpha: a });
+  } else if (e.tipo === "roca") {
+    xs = [];
+    ys = [];
+    n = typeof e.forma === 'string' || Array.isArray(e.forma) ? e.forma.length : e.forma == null ? 0 : typeof e.forma === 'object' ? Object.keys(e.forma).length : String(e.forma).length;
+    i = 0;
+    while (i < n) {
+      ang = e.rot + i * 6.28318 / n;
+      xs.push(px + Math.cos(ang) * r * e.forma[i]);
+      ys.push(py + Math.sin(ang) * r * e.forma[i]);
+      i += 1;
+    }
+    fill_poly(xs, ys, { color: "#86735e", alpha: a });
+    stroke_poly(xs, ys, { color: "#c9b49a", width: 1.6, alpha: a });
+    fill_circle(px - r * 0.25, py - r * 0.2, r * 0.18, { color: "#4a3d31", alpha: a });
+    return fill_circle(px + r * 0.3, py + r * 0.25, r * 0.12, { color: "#4a3d31", alpha: a });
+  } else {
+    pulso = 0.6 + 0.4 * Math.sin(e.t * 10);
+    i = 0;
+    while (i < 8) {
+      ang = i * 0.785398 + e.t;
+      draw_line(px + Math.cos(ang) * r * 0.7, py + Math.sin(ang) * r * 0.7, px + Math.cos(ang) * r * 1.35, py + Math.sin(ang) * r * 1.35, { color: "#ffcc44", width: 2, alpha: a });
+      i += 1;
+    }
+    fill_circle(px, py, r, { color: "#2a2f3d", alpha: a });
+    stroke_circle(px, py, r, { color: "#7f8bb0", width: 1.5, alpha: a });
+    return fill_circle(px, py, r * 0.45 * (0.7 + pulso * 0.4), { color: "#ff3322", alpha: a });
+  }
+}
+
+function dibujar_nave() {
+  let px, py, b, v, u, ly, ry, lx, rx, top, fl;
+  if (invul > 0 && Math.floor(reloj * 14) % 2 === 0) {
+    return;
+  }
+  px = proy_x(nave_x, ZNAVE);
+  py = proy_y(nave_y, ZNAVE);
+  b = nave_vx / VEL_NAVE;
+  v = nave_vy / VEL_NAVE;
+  u = 22;
+  ly = py + u * (0.1 + b * 0.7);
+  ry = py + u * (0.1 - b * 0.7);
+  lx = px - u * 2.7;
+  rx = px + u * 2.7;
+  top = py - u * (1.0 + v * 0.3);
+  fill_poly([(px - u * 0.4), lx, lx, (px - u * 0.7)], [(top + u * 0.9), ly, (ly + u * 0.7), (py + u * 0.95)], { color: "#2f9fd0" });
+  fill_poly([(px + u * 0.4), rx, rx, (px + u * 0.7)], [(top + u * 0.9), ry, (ry + u * 0.7), (py + u * 0.95)], { color: "#237fa8" });
+  stroke_poly([(px - u * 0.4), lx, lx, (px - u * 0.7)], [(top + u * 0.9), ly, (ly + u * 0.7), (py + u * 0.95)], { color: "#aeeaff", width: 1.5 });
+  stroke_poly([(px + u * 0.4), rx, rx, (px + u * 0.7)], [(top + u * 0.9), ry, (ry + u * 0.7), (py + u * 0.95)], { color: "#aeeaff", width: 1.5 });
+  fill_poly([lx, (lx + u * 0.5), (lx + u * 0.35), lx], [(ly + u * 0.7), (ly + u * 0.7), (ly - u * 0.9), (ly - u * 0.9)], { color: "#e6f4ff" });
+  fill_poly([rx, (rx - u * 0.5), (rx - u * 0.35), rx], [(ry + u * 0.7), (ry + u * 0.7), (ry - u * 0.9), (ry - u * 0.9)], { color: "#c3dbe8" });
+  fill_poly([(px - u * 0.22), (px + u * 0.22), (px + u * 0.75), (px - u * 0.75)], [top, top, (py + u * 0.95), (py + u * 0.95)], { color: "#e6f4ff" });
+  fill_poly([px, (px + u * 0.12), (px + u * 0.3), (px - u * 0.3), (px - u * 0.12)], [(top + u * 0.1), (top + u * 0.1), (py + u * 0.2), (py + u * 0.2), (top + u * 0.1)], { color: "#7fc4e6" });
+  fill_ellipse(px, py - u * 0.15, u * 0.28, u * 0.5, { color: "#1b6a99" });
+  fill_ellipse(px - u * 0.07, py - u * 0.28, u * 0.08, u * 0.2, { color: "#9fe0ff", alpha: 0.8 });
+  fl = 0.8 + random() * 0.4;
+  fill_circle(px - u * 0.45, py + u * 0.75, u * 0.36, { color: "#25384a" });
+  fill_circle(px + u * 0.45, py + u * 0.75, u * 0.36, { color: "#25384a" });
+  fill_circle(px - u * 0.45, py + u * 0.75, u * 0.28 * fl, { color: "#ff8833", alpha: 0.9 });
+  fill_circle(px + u * 0.45, py + u * 0.75, u * 0.28 * fl, { color: "#ff8833", alpha: 0.9 });
+  fill_circle(px - u * 0.45, py + u * 0.75, u * 0.14 * fl, { color: "#fff2b0" });
+  fill_circle(px + u * 0.45, py + u * 0.75, u * 0.14 * fl, { color: "#fff2b0" });
+  if (invul > 0) {
+    stroke_circle(px, py, u * 2.1, { color: "#66ccff", width: 2, alpha: 0.5 });
+  }
+}
+
+function dibujar_mira() {
+  let x0, y0, zm, mx, my;
+  x0 = proy_x(nave_x, ZNAVE);
+  y0 = proy_y(nave_y + 6, ZNAVE);
+  zm = 900;
+  mx = proy_x(nave_x, zm);
+  my = proy_y(nave_y + 6, zm);
+  draw_line(x0, y0, mx, my, { color: "#66ff99", width: 1, alpha: 0.15 });
+  stroke_circle(mx, my, 11, { color: "#66ff99", width: 1.5, alpha: 0.7 });
+  draw_line(mx - 17, my, mx - 6, my, { color: "#66ff99", width: 1.5, alpha: 0.7 });
+  return draw_line(mx + 6, my, mx + 17, my, { color: "#66ff99", width: 1.5, alpha: 0.7 });
+}
+
+function dibujar_hud() {
+  let w, col, i, vx, vy;
+  text("PUNTOS " + puntos, { x: 14, y: 12, size: 18, color: "#9fe8ff" });
+  text("OLEADA " + oleada, { x: 14, y: 36, size: 14, color: "#aab4ff" });
+  text("RÉCORD " + record, { x: (WIDTH - 14), y: 12, size: 14, color: "#aab4ff", align: "right" });
+  fill_rect(14, HEIGHT - 28, 160, 12, { color: "#0a1030" });
+  w = 160 * clamp(escudo / 100.0, 0, 1);
+  col = "#33dd77";
+  if (escudo < 55) {
+    col = "#ffcc33";
+  }
+  if (escudo < 28) {
+    col = "#ff4433";
+  }
+  fill_rect(14, HEIGHT - 28, w, 12, { color: col });
+  stroke_rect(14, HEIGHT - 28, 160, 12, { color: "#8fa0ff", width: 1 });
+  text("ESCUDO", { x: 14, y: (HEIGHT - 46), size: 12, color: "#8fa0ff" });
+  i = 0;
+  while (i < vidas) {
+    vx = WIDTH - 24 - i * 30;
+    vy = HEIGHT - 24;
+    fill_poly([vx, (vx - 11), (vx + 11)], [(vy - 11), (vy + 7), (vy + 7)], { color: "#e6f4ff" });
+    i += 1;
+  }
+}
+
+function draw() {
+  let i, t, j, b, s, px, py, p, al;
+  dibujar_suelo();
+  dibujar_estrellas();
+  i = 0;
+  while (i < (typeof enemigos === 'string' || Array.isArray(enemigos) ? enemigos.length : enemigos == null ? 0 : typeof enemigos === 'object' ? Object.keys(enemigos).length : String(enemigos).length)) {
+    sombra(enemigos[i].x, enemigos[i].z, enemigos[i].r);
+    i += 1;
+  }
+  if (!game_over) {
+    sombra(nave_x, ZNAVE, 34);
+  }
+  i = 1;
+  while (i < (typeof enemigos === 'string' || Array.isArray(enemigos) ? enemigos.length : enemigos == null ? 0 : typeof enemigos === 'object' ? Object.keys(enemigos).length : String(enemigos).length)) {
+    t = enemigos[i];
+    j = i - 1;
+    while (j >= 0 && enemigos[j].z < t.z) {
+      enemigos[(j + 1)] = enemigos[j];
+      j -= 1;
+    }
+    enemigos[(j + 1)] = t;
+    i += 1;
+  }
+  i = 0;
+  while (i < (typeof enemigos === 'string' || Array.isArray(enemigos) ? enemigos.length : enemigos == null ? 0 : typeof enemigos === 'object' ? Object.keys(enemigos).length : String(enemigos).length)) {
+    dibujar_enemigo(enemigos[i]);
+    i += 1;
+  }
+  i = 0;
+  while (i < (typeof ebalas === 'string' || Array.isArray(ebalas) ? ebalas.length : ebalas == null ? 0 : typeof ebalas === 'object' ? Object.keys(ebalas).length : String(ebalas).length)) {
+    b = ebalas[i];
+    s = FOCAL / b.z;
+    px = proy_x(b.x, b.z);
+    py = proy_y(b.y, b.z);
+    fill_circle(px, py, 11 * s, { color: "#ff2255", alpha: 0.35 });
+    fill_circle(px, py, 6 * s, { color: "#ff7799" });
+    i += 1;
+  }
+  i = 0;
+  while (i < (typeof balas === 'string' || Array.isArray(balas) ? balas.length : balas == null ? 0 : typeof balas === 'object' ? Object.keys(balas).length : String(balas).length)) {
+    b = balas[i];
+    draw_line(proy_x(b.x, b.z), proy_y(b.y, b.z), proy_x(b.x, b.z - 70), proy_y(b.y, b.z - 70), { color: "#7dffb0", width: (3 + 6 * FOCAL / b.z / 4), alpha: niebla(b.z) });
+    i += 1;
+  }
+  if (!game_over) {
+    dibujar_nave();
+    dibujar_mira();
+  }
+  i = 0;
+  while (i < (typeof particulas === 'string' || Array.isArray(particulas) ? particulas.length : particulas == null ? 0 : typeof particulas === 'object' ? Object.keys(particulas).length : String(particulas).length)) {
+    p = particulas[i];
+    al = clamp(p.vida / p.max, 0, 1);
+    fill_circle(p.x, p.y, p.r * (0.4 + al), { color: p.color, alpha: al });
+    i += 1;
+  }
+  dibujar_hud();
+  if (game_over) {
+    fill_rect(0, 0, WIDTH, HEIGHT, { color: "#000010", alpha: 0.5 });
+    text("GAME OVER", { x: (WIDTH / 2), y: (HEIGHT / 2 - 50), size: 48, color: "#ff3a2a", align: "center" });
+    text("PUNTOS " + puntos, { x: (WIDTH / 2), y: (HEIGHT / 2 + 8), size: 24, color: "#ffffff", align: "center" });
+    text("ENTER o ESPACIO para volver a jugar", { x: (WIDTH / 2), y: (HEIGHT / 2 + 50), size: 16, color: "#aab4ff", align: "center" });
+  }
+}
+
+function on_key_down(key) {
+  audio_init();
+  if (key === "KeyM") {
+    sonido_on = !sonido_on;
+  }
+}
+
+var WIDTH = 800;
+var HEIGHT = 600;
+const TARGET_FPS = 60;
+const TITLE = "Naves 3D";
+const BG = "#02020c";
+var CX = 400.0;
+var CY = 262.0;
+var FOCAL = 320.0;
+var ZNAVE = 150.0;
+var ZFAR = 1500.0;
+var SUELO_Y = 230.0;
+var LIM_X = 300.0;
+var LIM_Y = 190.0;
+var VEL_NAVE = 400.0;
+var BALA_VZ = 1250.0;
+var BALA_COOLDOWN = 0.13;
+var EBALA_VZ = 520.0;
+var INVUL_TIME = 2.2;
+var nave_x = 0.0;
+var nave_y = 40.0;
+var nave_vx = 0.0;
+var nave_vy = 0.0;
+var escudo = 100.0;
+var vidas = 3;
+var puntos = 0;
+var record = 0;
+var oleada = 1;
+var cooldown = 0.0;
+var invul = 0.0;
+var reloj = 0.0;
+var scroll = 0.0;
+var spawn_cd = 1.0;
+var game_over = false;
+var enemigos = [];
+var balas = [];
+var ebalas = [];
+var particulas = [];
+var estrellas = [];
+var audio_ctx = null;
+var motor_osc = null;
+var motor_gain = null;
+var sonido_on = true;
+iniciar();
+
+_SZ.on("update", update);
+_SZ.on("draw", draw);
+_SZ.on("key_down", on_key_down);
+_SZ.start();
+</script>
+</body>
+</html>

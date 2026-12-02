@@ -1,0 +1,79 @@
+# @title "Caleidoscopio Geométrico"
+# @color "#101015"
+# @windowW 640
+# @windowH 680
+
+import "web"
+import "q5"
+
+ 
+     
+      tiempo = 0.0
+     
+      LINEAS_CALEIDOSCOPIO = 12
+     
+      def setup() {
+        createCanvas(windowWidth, windowHeight)
+        frameRate(60)
+      }
+     
+      def draw() {
+        background(16, 16, 21, 30)
+        
+        # Trasladamos el origen al centro matemático de la pantalla
+       translate(width / 2, height / 2)
+        
+        tiempo = tiempo + 0.015
+        
+        # Creamos los radios reflejados del espejo del caleidoscopio
+        for i in range(LINEAS_CALEIDOSCOPIO) {
+          push()
+          
+          # Rotamos cada porción angular de forma simétrica
+          anguloBase = i * PI * 2 / LINEAS_CALEIDOSCOPIO
+          rotate(anguloBase + tiempo * 0.1)
+          
+          # Dibujamos una cadena de ondas en cascada a lo largo del eje X
+          for j in range(10) {
+            push()
+            
+            # Movimiento ondulante de ida y vuelta usando combinaciones de sin() y cos()
+            desplazamientoX = j * 30 + sin(tiempo + j * 0.5) * 40
+            desplazamientoY = cos(tiempo * 2.0 + j * 0.3) * 25
+            
+            translate(desplazamientoX, desplazamientoY)
+            
+            # Rotación individual de cada pieza
+            rotate(tiempo * 0.5 + j * 0.1)
+            
+            # Paleta de color psicodélica matemática cambiante con el tiempo
+            rojo = 127 + sin(tiempo + j * 0.2) * 128
+            verde = 127 + cos(tiempo * 0.5 + j * 0.4) * 128
+            azul = 200 + sin(tiempo * 1.5) * 55
+            
+            # Dibujo de figuras estilizadas cruzadas
+            fill(rojo, verde, azul, 100)
+            noStroke()
+            rectMode(CENTER)
+            
+            # El tamaño pulsa con el ritmo del tiempo
+            tamano = 15 + sin(tiempo * 3.0 + j) * 10
+            rect(0, 0, tamano, tamano * 2, 4)
+            
+            # Núcleo brillante interno
+            fill(255, 255, 255, 180)
+            circle(0, 0, tamano * 0.4)
+            
+            pop()
+          }
+          
+          pop()
+        }
+      }
+     
+      def windowResized() {
+        resizeCanvas(windowWidth, windowHeight)
+      }
+    
+  
+

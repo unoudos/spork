@@ -1,0 +1,19 @@
+[package]
+name    = "spork"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "spork"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+strip     = true
+lto       = true
+
+[build-dependencies]
+winres = "0.1"

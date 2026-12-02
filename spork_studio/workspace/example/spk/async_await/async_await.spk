@@ -1,0 +1,30 @@
+#@py
+
+# 32_async_await.spk — async/await
+
+async def fetch_data(x) {
+  return x * 2
+}
+
+async def pipeline(n) {
+  a = await fetch_data(n)
+  b = await fetch_data(a)
+  return b
+}
+
+result = await pipeline(3)
+print(result)
+
+# Múltiples awaits
+async def multi() {
+  x = await fetch_data(1)
+  y = await fetch_data(2)
+  z = await fetch_data(3)
+  return x + y + z
+}
+
+print(await multi())
+
+# EXPECT:
+# 12
+# 12

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>SporkZero 3D Raycaster - Three.js</title>
+<link rel="icon" href="data:,">
+<!--HEAD-->
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none}canvas{display:block}</style>
+</head>
+<body tabindex="-1" autofocus>
+<script src="assets/three.r170.js"></script>
+<script>
+(function() {
+  var _exp = ["Mesh","Group","Points","Line","LineSegments","Sprite","InstancedMesh","BoxGeometry","SphereGeometry","PlaneGeometry","CylinderGeometry","ConeGeometry","TorusGeometry","TorusKnotGeometry","RingGeometry","CircleGeometry","DodecahedronGeometry","IcosahedronGeometry","OctahedronGeometry","TetrahedronGeometry","BufferGeometry","EdgesGeometry","WireframeGeometry","MeshBasicMaterial","MeshStandardMaterial","MeshPhongMaterial","MeshLambertMaterial","MeshNormalMaterial","MeshDepthMaterial","MeshToonMaterial","LineBasicMaterial","PointsMaterial","SpriteMaterial","AmbientLight","DirectionalLight","PointLight","SpotLight","HemisphereLight","PerspectiveCamera","OrthographicCamera","Vector2","Vector3","Vector4","Quaternion","Euler","Matrix3","Matrix4","Color","Fog","FogExp2","TextureLoader","CubeTextureLoader","DataTexture","CanvasTexture","Raycaster","Clock","AnimationMixer","Scene","Object3D","BufferAttribute","Float32BufferAttribute","MathUtils","DoubleSide","BackSide","FrontSide","RepeatWrapping","NearestFilter","LinearFilter","AdditiveBlending"];
+  for (var i = 0; i < _exp.length; i++) if (THREE[_exp[i]] !== undefined) window[_exp[i]] = THREE[_exp[i]];
+  window.on = function(ev, fn) { window.addEventListener(ev, fn); };
+  window.random = function(a, b) { return a === undefined ? Math.random() : Math.random() * (b - a) + a; };
+  window.sin = Math.sin; window.cos = Math.cos; window.tan = Math.tan; window.sqrt = Math.sqrt; window.abs = Math.abs;
+  window.floor = Math.floor; window.ceil = Math.ceil; window.round = Math.round; window.pow = Math.pow; window.atan2 = Math.atan2;
+  window.min = Math.min; window.max = Math.max; window.PI = Math.PI;
+  window._spkAudioInit = window._spkAudioInit || function() { var AC = window.AudioContext || window.webkitAudioContext; return AC ? new AC() : null; };
+  window.__initThree = function() {
+    var app = document.getElementById('app') || document.body;
+    window.scene = new THREE.Scene(); window.clock = new THREE.Clock();
+    window.camera = new THREE.PerspectiveCamera(75, (app.clientWidth || innerWidth) / (app.clientHeight || innerHeight), 0.01, 1000);
+    window.renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(app.clientWidth || innerWidth, app.clientHeight || innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setClearColor(0x000000, 1);
+    renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;';
+    app.appendChild(renderer.domElement);
+    if (typeof window.setup === 'function') window.setup();
+    window.addEventListener('resize', function() {
+      var w = app.clientWidth || innerWidth, h = app.clientHeight || innerHeight;
+      camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+      if (typeof window.onResize === 'function') window.onResize();
+    });
+    (function animate() { requestAnimationFrame(animate); if (typeof window.draw === 'function') window.draw(clock.getDelta()); renderer.render(scene, camera); })();
+  };
+  setTimeout(function t() { if (innerWidth > 0 && innerHeight > 0) window.__initThree(); else setTimeout(t, 50); }, 0);
+})();
+function on_kd(e) {
+  if (e.key === "ArrowLeft") {
+    key_left = true;
+  }
+  if (e.key === "ArrowRight") {
+    key_right = true;
+  }
+  if (e.key === "ArrowUp") {
+    key_up = true;
+  }
+  if (e.key === "ArrowDown") {
+    key_down = true;
+  }
+}
+
+function on_ku(e) {
+  if (e.key === "ArrowLeft") {
+    key_left = false;
+  }
+  if (e.key === "ArrowRight") {
+    key_right = false;
+  }
+  if (e.key === "ArrowUp") {
+    key_up = false;
+  }
+  if (e.key === "ArrowDown") {
+    key_down = false;
+  }
+}
+
+function setup() {
+  let sun, wall_mat, floor_mat, ceil_mat, floor_geo, floor_mesh, ceil_geo, ceil_mesh, wall_geo, my, mx, w;
+  camera.position.x = px;
+  camera.position.y = (CELL * 0.5);
+  camera.position.z = pz;
+  camera.lookAt(px + 1, CELL * 0.5, pz);
+  scene.background = new Color(8900331);
+  scene.fog = new Fog(8900331, 30, 80);
+  scene.add(new AmbientLight(16777215, 1.0));
+  sun = new DirectionalLight(16777215, 0.8);
+  sun.position.set(MAP_W * CELL * 0.5, CELL * 4, MAP_H * CELL * 0.5);
+  scene.add(sun);
+  wall_mat = new MeshLambertMaterial({ color: 13386786 });
+  floor_mat = new MeshLambertMaterial({ color: 4486980 });
+  ceil_mat = new MeshLambertMaterial({ color: 3359829 });
+  floor_geo = new PlaneGeometry(MAP_W * CELL, MAP_H * CELL);
+  floor_mesh = new Mesh(floor_geo, floor_mat);
+  floor_mesh.rotation.x = (-1.5708);
+  floor_mesh.position.set(MAP_W * CELL * 0.5, 0, MAP_H * CELL * 0.5);
+  scene.add(floor_mesh);
+  ceil_geo = new PlaneGeometry(MAP_W * CELL, MAP_H * CELL);
+  ceil_mesh = new Mesh(ceil_geo, ceil_mat);
+  ceil_mesh.rotation.x = 1.5708;
+  ceil_mesh.position.set(MAP_W * CELL * 0.5, CELL, MAP_H * CELL * 0.5);
+  scene.add(ceil_mesh);
+  wall_geo = new BoxGeometry(CELL, CELL, CELL);
+  my = 0;
+  while (my < MAP_H) {
+    mx = 0;
+    while (mx < MAP_W) {
+      if (mapa[(my * MAP_W + mx)] === 1) {
+        w = new Mesh(wall_geo, wall_mat);
+        w.position.set(mx * CELL + CELL * 0.5, CELL * 0.5, my * CELL + CELL * 0.5);
+        scene.add(w);
+      }
+      mx += 1;
+    }
+    my += 1;
+  }
+  on("keydown", on_kd);
+  return on("keyup", on_ku);
+}
+
+function draw(delta) {
+  let cos_a, sin_a, cx, cz, cx2, cz2, lx, lz, ly;
+  if (key_left) {
+    pangulo -= VEL_ROT * delta;
+  }
+  if (key_right) {
+    pangulo += VEL_ROT * delta;
+  }
+  cos_a = Math.cos(pangulo);
+  sin_a = Math.sin(pangulo);
+  nx_next = px;
+  nz_next = pz;
+  if (key_up) {
+    nx_next += cos_a * VEL_MOV * delta;
+    nz_next += sin_a * VEL_MOV * delta;
+  }
+  if (key_down) {
+    nx_next -= cos_a * VEL_MOV * delta;
+    nz_next -= sin_a * VEL_MOV * delta;
+  }
+  cx = Math.trunc(Number(nx_next / CELL));
+  cz = Math.trunc(Number(pz / CELL));
+  if (mapa[(cz * MAP_W + cx)] === 0) {
+    px = nx_next;
+  }
+  cx2 = Math.trunc(Number(px / CELL));
+  cz2 = Math.trunc(Number(nz_next / CELL));
+  if (mapa[(cz2 * MAP_W + cx2)] === 0) {
+    pz = nz_next;
+  }
+  lx = px + cos_a * 5;
+  lz = pz + sin_a * 5;
+  ly = CELL * 0.5;
+  camera.position.x = px;
+  camera.position.y = ly;
+  camera.position.z = pz;
+  return camera.lookAt(lx, ly, lz);
+}
+
+var MAP_W = 8;
+var MAP_H = 8;
+var CELL = 4.0;
+var mapa = [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+var px = 1.5 * CELL;
+var pz = 1.5 * CELL;
+var pangulo = 0.0;
+var VEL_MOV = 8.0;
+var VEL_ROT = 2.0;
+var key_left = false;
+var key_right = false;
+var key_up = false;
+var key_down = false;
+var nx_next = 0.0;
+var nz_next = 0.0;
+
+window.setup = setup; window.draw = draw; 
+</script>
+</body>
+</html>

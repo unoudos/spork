@@ -1,0 +1,337 @@
+import "gui"
+import "capacitor.geolocation"
+# @title "Trayectoria GPS"
+# @layout "raw"
+# @color "#0f766e"
+# @fcolor "#ffffff"
+# @windowW 430
+# @windowH 900
+
+app "Test" {
+  page Home "/" {
+html {
+<div id="app-shell">
+  <div id="map"></div>
+  <div id="hud">
+    <div class="panel hero">
+      <div>
+        <h1>Trayectoria GPS</h1>
+        <p>Usa geolocalización nativa, dibuja la ruta y carga teselas por capacitor.http.</p>
+      </div>
+      <div class="actions">
+        <button id="startBtn">Iniciar</button>
+        <button id="centerBtn" class="secondary">Centrar</button>
+        <button id="clearBtn" class="danger">Borrar</button>
+      </div>
+    </div>
+    <div class="stats-grid">
+      <div class="panel stat"><span>Puntos</span><strong id="pointsValue">0</strong></div>
+      <div class="panel stat"><span>Distancia</span><strong id="distanceValue">0 m</strong></div>
+      <div class="panel stat"><span>FPS sensor</span><strong id="fpsValue">--</strong></div>
+      <div class="panel stat"><span>Velocidad</span><strong id="speedValue">--</strong></div>
+    </div>
+    <div class="panel footer-note" id="statusBox">Pulsa Iniciar para pedir permisos y comenzar.</div>
+  </div>
+</div>
+}
+
+js {
+(async () => {
+  // ── NOTA: js{} es JavaScript literal, NO sintaxis Spork — el lexer lo
+  // captura byte a byte (ver RAW_JS en lexer.ts) y lo pega tal cual dentro
+  // de un <script>, sin pasar por el compilador. Por eso if/nil/except/and
+  // de más abajo NO valen acá: tienen que ser if(...)/null/catch/&&, como
+  // en cualquier <script> normal de un navegador.
+  leaflet_css = document.createElement("link")
+  leaflet_css.rel = "stylesheet"
+  leaflet_css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  const leafletCssLoaded = new Promise((resolve) => {
+    leaflet_css.onload = resolve
+    leaflet_css.onerror = resolve
+  })
+  document.head.appendChild(leaflet_css)
+
+  style = document.createElement("style")
+  style.textContent = `
+    :root {
+      --bg: #081018;
+      --panel: rgba(10, 19, 30, 0.82);
+      --text: #eef6ff;
+      --muted: #97acc6;
+      --accent: #38d39f;
+      --accent-2: #68a8ff;
+      --danger: #ff7c7c;
+      --border: rgba(255,255,255,0.12);
+    }
+    * { box-sizing: border-box; }
+    html, body, #app-shell { margin: 0; width: 100%; height: 100%; font-family: Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    #map { position: absolute; inset: 0; }
+    #hud { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; padding: 14px; }
+    .panel { pointer-events: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 20px; backdrop-filter: blur(18px); box-shadow: 0 16px 40px rgba(0,0,0,0.35); }
+    .hero { display: grid; gap: 12px; padding: 16px; }
+    .hero h1 { margin: 0 0 6px; font-size: 1.3rem; }
+    .hero p { margin: 0; color: var(--muted); line-height: 1.45; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    button { appearance: none; border: 0; border-radius: 999px; padding: 12px 16px; font: inherit; font-weight: 800; background: var(--accent); color: #042419; }
+    button.secondary { background: rgba(255,255,255,0.1); color: var(--text); }
+    button.danger { background: var(--danger); color: #310606; }
+    .stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .stat { padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+    .stat span { color: var(--muted); font-size: 0.8rem; }
+    .stat strong { font-size: 1.2rem; }
+    .footer-note { padding: 14px; color: var(--muted); font-size: 0.9rem; }
+  `
+  document.head.appendChild(style)
+
+  load_script = (src) => new Promise((resolve, reject) => {
+    s = document.createElement("script")
+    s.src = src
+    s.onload = resolve
+    s.onerror = reject
+    document.head.appendChild(s)
+  })
+
+  // Antes: solo se esperaba el JS de Leaflet — el CSS quedaba cargando en
+  // paralelo, sin esperar. Leaflet arma su DOM interno (panes, clases
+  // .leaflet-container) leyendo su propio CSS; si el mapa se crea antes de
+  // que ese CSS termine de cargar, el layout interno queda roto (el típico
+  // "mapa gris/en blanco" de Leaflet). Ahora se esperan los dos.
+  await leafletCssLoaded
+  await load_script("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js")
+
+  start_btn = document.getElementById("startBtn")
+  center_btn = document.getElementById("centerBtn")
+  clear_btn = document.getElementById("clearBtn")
+  points_value = document.getElementById("pointsValue")
+  distance_value = document.getElementById("distanceValue")
+  fps_value = document.getElementById("fpsValue")
+  speed_value = document.getElementById("speedValue")
+  status_box = document.getElementById("statusBox")
+
+  set_status = (msg) => { status_box.textContent = msg }
+
+  map = L.map("map", { zoomControl: false }).setView([40.4168, -3.7038], 16)
+  L.control.zoom({ position: "bottomright" }).addTo(map)
+  // El tamaño del contenedor puede no estar resuelto todavía en el momento
+  // exacto de crear el mapa (WebView + layout recién montado) — Leaflet
+  // cachea ese tamaño al iniciar. Sin este invalidateSize(), a veces queda
+  // con dimensiones erróneas aunque el CSS ya haya cargado.
+  setTimeout(() => map.invalidateSize(), 100)
+
+  tile_cache = {}
+  get_tile_data_url = async (x, y, z) => {
+    key = `${z}/${x}/${y}`
+    if (tile_cache[key]) { return tile_cache[key] }
+
+    url = `https://tile.openstreetmap.org/${z}/${x}/${y}.png`
+    try {
+      resp = await capacitor.http.request({
+        url: url,
+        method: "GET",
+        responseType: "blob"
+      })
+
+      if (resp && resp.data) {
+        if (typeof resp.data === "string" && resp.data.startsWith("data:")) {
+          tile_cache[key] = resp.data
+          return resp.data
+        }
+        if (typeof resp.data === "string") {
+          data_url = `data:image/png;base64,${resp.data}`
+          tile_cache[key] = data_url
+          return data_url
+        }
+      }
+    } catch (e) {
+      // fallback abajo
+    }
+
+    tile_cache[key] = url
+    return url
+  }
+
+  NativeTileLayer = L.TileLayer.extend({
+    createTile(coords, done) {
+      img = document.createElement("img")
+      img.alt = ""
+      img.setAttribute("role", "presentation")
+      img.onload = () => done(null, img)
+      img.onerror = () => {
+        img.src = this.getTileUrl(coords)
+      }
+      get_tile_data_url(coords.x, coords.y, coords.z)
+        .then(src => { img.src = src })
+        .catch(() => { img.src = this.getTileUrl(coords) })
+      return img
+    }
+  })
+
+  new NativeTileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap"
+  }).addTo(map)
+
+  path = []
+  total_distance = 0
+  marker = null
+  circle = null
+  polyline = L.polyline([], { color: "#38d39f", weight: 5, opacity: 0.92 }).addTo(map)
+  watch_id = null
+  last_orientation_ts = null
+  smoothed_fps = null
+  orientation_handler = null
+
+  format_distance = (meters) => {
+    if (meters < 1000) { return `${Math.round(meters)} m` }
+    return `${(meters / 1000).toFixed(2)} km`
+  }
+
+  haversine = (a, b) => {
+    R = 6371000
+    to_rad = (d) => d * Math.PI / 180
+    d_lat = to_rad(b.lat - a.lat)
+    d_lng = to_rad(b.lng - a.lng)
+    lat1 = to_rad(a.lat)
+    lat2 = to_rad(b.lat)
+    x = Math.sin(d_lat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(d_lng / 2) ** 2
+    return 2 * R * Math.asin(Math.sqrt(x))
+  }
+
+  update_stats = (speed = null) => {
+    points_value.textContent = String(path.length)
+    distance_value.textContent = format_distance(total_distance)
+    speed_value.textContent = (speed === null || Number.isNaN(speed)) ? "--" : `${(speed * 3.6).toFixed(1)} km/h`
+    fps_value.textContent = smoothed_fps === null ? "--" : `${smoothed_fps.toFixed(1)} fps`
+  }
+
+  redraw = (lat, lng, accuracy) => {
+    if (marker) { marker.remove() }
+    if (circle) { circle.remove() }
+    marker = L.circleMarker([lat, lng], { radius: 8, color: "#06121d", weight: 2, fillColor: "#68a8ff", fillOpacity: 1 }).addTo(map)
+    circle = L.circle([lat, lng], { radius: accuracy || 0, color: "#68a8ff", weight: 1, fillOpacity: 0.12 }).addTo(map)
+    polyline.setLatLngs(path.map(p => [p.lat, p.lng]))
+  }
+
+  on_orientation_tick = () => {
+    now = performance.now()
+    if (last_orientation_ts !== null) {
+      dt = now - last_orientation_ts
+      if (dt > 0) {
+        fps = 1000 / dt
+        smoothed_fps = smoothed_fps === null ? fps : smoothed_fps * 0.8 + fps * 0.2
+        update_stats()
+      }
+    }
+    last_orientation_ts = now
+  }
+
+  start_motion = async () => {
+    try {
+      if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+        await DeviceMotionEvent.requestPermission()
+      }
+      if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+        await DeviceOrientationEvent.requestPermission()
+      }
+    } catch (e) {
+      set_status(`Permiso de sensores denegado: ${e?.message || e}`)
+      return
+    }
+
+    orientation_handler = () => on_orientation_tick()
+    window.addEventListener("deviceorientation", orientation_handler)
+  }
+
+  stop_motion = () => {
+    if (orientation_handler) {
+      window.removeEventListener("deviceorientation", orientation_handler)
+      orientation_handler = null
+    }
+  }
+
+  consume_position = (coords) => {
+    lat = coords.latitude
+    lng = coords.longitude
+    accuracy = coords.accuracy
+    speed = coords.speed
+    next = { lat: lat, lng: lng, ts: Date.now() }
+    if (path.length > 0) { total_distance += haversine(path[path.length - 1], next) }
+    path.push(next)
+    redraw(lat, lng, accuracy)
+    update_stats(speed)
+    if (path.length === 1) { map.setView([lat, lng], 18) } else { map.panTo([lat, lng], { animate: true, duration: 0.5 }) }
+    set_status(`Lat ${lat.toFixed(5)}, Lon ${lng.toFixed(5)}, precisión ±${Math.round(accuracy || 0)} m`)
+  }
+
+  start_tracking = async () => {
+    if (watch_id !== null) {
+      set_status("El seguimiento ya está activo.")
+      return
+    }
+
+    await start_motion()
+
+    try {
+      await capacitor.geolocation.requestPermissions()
+    } catch (e) {
+      set_status(`Permiso GPS denegado: ${e?.message || e}`)
+      return
+    }
+
+    try {
+      watch_id = await capacitor.geolocation.watchPosition(
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 0,
+          minimumUpdateInterval: 1000
+        },
+        (position, err) => {
+          if (err) {
+            set_status(`Error GPS: ${err.message || err}`)
+            return
+          }
+          if (!position) { return }
+          consume_position(position.coords)
+        }
+      )
+      set_status("Seguimiento nativo iniciado.")
+    } catch (e) {
+      set_status(`No se pudo iniciar GPS: ${e?.message || e}`)
+    }
+  }
+
+  stop_tracking = async () => {
+    try {
+      if (watch_id !== null) {
+        await capacitor.geolocation.clearWatch({ id: watch_id })
+      }
+    } catch (e) {}
+    watch_id = null
+    stop_motion()
+  }
+
+  clear_path = () => {
+    path = []
+    total_distance = 0
+    polyline.setLatLngs([])
+    if (marker) { marker.remove() }
+    if (circle) { circle.remove() }
+    marker = null
+    circle = null
+    update_stats(null)
+    set_status("Traza borrada.")
+  }
+
+  start_btn.addEventListener("click", start_tracking)
+  center_btn.addEventListener("click", () => {
+    if (path.length === 0) { return }
+    p = path[path.length - 1]
+    map.setView([p.lat, p.lng], Math.max(map.getZoom(), 17))
+  })
+  clear_btn.addEventListener("click", clear_path)
+  window.addEventListener("beforeunload", () => { stop_tracking() })
+})()
+}
+}
+}

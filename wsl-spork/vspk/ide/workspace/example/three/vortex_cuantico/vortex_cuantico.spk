@@ -1,0 +1,104 @@
+#@kt
+# @title "Vórtice Cuántico"
+# @color "#05050a"
+# @fullscreen true
+# @orientation "any"
+import "gui"
+import "three"
+
+elementos = []
+luces = []
+t = 0.0
+
+# Configuración de la estructura
+TOTAL_ELEMENTOS = 120
+RADIO_VORTICE = 4.0
+
+def setup() {
+  # Fondo negro profundo espacial
+  renderer.setClearColor(0x05050a)
+  
+  # Cámara posicionada estratégicamente para ver el túnel en perspectiva
+  camera.position.set(0, 5, 22)
+  camera.lookAt(0, 0, 0)
+
+  # Luz ambiental mínima para que las sombras sean oscuras y dramáticas
+  scene.add(AmbientLight(0x0a0a15, 0.5))
+
+  # Luz 1: Supernova de Neón (Magenta)
+  luz1 = DirectionalLight(0xff007f, 3.0)
+  scene.add(luz1)
+  luces.push(luz1)
+
+  # Luz 2: Destello de Plasma (Cian)
+  luz2 = DirectionalLight(0x00f2fe, 3.0)
+  scene.add(luz2)
+  luces.push(luz2)
+
+  # Paleta cromática para los elementos del vórtice
+  colores = [0x7f00ff, 0xff007f, 0x00f2fe, 0x4facfe, 0xffffff]
+
+  # Construcción de la doble hélice del vórtice
+  for i in range(TOTAL_ELEMENTOS) {
+    # Alternamos geometrías para que la escena sea más rica visualmente
+    geo = BoxGeometry(0.5, 0.5, 0.5)
+    if i % 2 == 0 {
+      geo = SphereGeometry(0.35, 16, 16)
+    }
+
+    # Material ULTRA metálico y pulido para que reaccione brutalmente a las luces
+    colorSeleccionado = colores[i % 5]
+    mat = MeshStandardMaterial({ color: colorSeleccionado, roughness: 0.05, metalness: 0.95 })
+    
+    objeto = Mesh(geo, mat)
+    scene.add(objeto)
+    elementos.push(objeto)
+  }
+}
+
+def draw(delta) {
+  t = t + delta * 1.2
+
+  # 1. Animación de las luces (Orbitan como electrones reflejándose en el metal)
+  luces[0].position.set(cos(t * 2.0) * 8, sin(t * 1.5) * 5, sin(t * 2.0) * 8)
+  luces[1].position.set(cos(t * -1.8) * 8, sin(t * -1.2) * 5, sin(t * -1.8) * 8)
+
+  # 2. Animación de los elementos en el espacio (Efecto espiral tridimensional)
+  for i in range(TOTAL_ELEMENTOS) {
+    obj = elementos[i]
+
+    # Distribución matemática a lo largo del eje Z (profundidad)
+    # Reorganiza los objetos en un túnel helicoidal dinámico
+    factorFase = i * 0.15 + t
+    progresoZ = (i - TOTAL_ELEMENTOS / 2) * 0.35
+    
+    # Añadimos una onda sinusoidal para que el túnel entero "serpentee" en el espacio
+    desviacionX = sin(t * 0.5 + progresoZ * 0.1) * 2.0
+    desviacionY = cos(t * 0.5 + progresoZ * 0.1) * 2.0
+
+    # Posicionamiento en espiral (Doble hélice según si es par o impar)
+    angulo = i * 0.25 + t * 0.8
+    if i % 2 == 0 {
+      angulo = angulo + PI # Lado opuesto de la hélice
+    }
+
+    posX = cos(angulo) * RADIO_VORTICE + desviacionX
+    posY = sin(angulo) * RADIO_VORTICE + desviacionY
+    posZ = progresoZ + sin(t + i * 0.05) * 1.5 # Pulsación en Z
+
+    obj.position.set(posX, posY, posZ)
+
+    # Rotaciones individuales rápidas para capturar destellos lumínicos
+    obj.rotation.x = obj.rotation.x + delta * 2.0
+    obj.rotation.y = obj.rotation.y + delta * 1.5
+    
+    # Efecto escala reactiva: los objetos se encogen en el fondo y se agrandan cerca
+    escalaDinamica = 1.0 + sin(t * 2.0 + i * 0.1) * 0.3
+    obj.scale.set(escalaDinamica, escalaDinamica, escalaDinamica)
+  }
+
+  # 3. Movimiento cinematográfico de la cámara (Efecto simulación de vuelo)
+  camera.position.x = sin(t * 0.4) * 5.0
+  camera.position.y = cos(t * 0.3) * 4.0 + 3.0
+  camera.lookAt(0, 0, sin(t) * 3.0)
+}

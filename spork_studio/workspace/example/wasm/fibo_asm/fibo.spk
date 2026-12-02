@@ -1,0 +1,22 @@
+wasmc {
+ rust{
+  #[no_mangle]
+pub extern "C" fn fibonacci(n: i64) -> i64 {
+    if n <= 1 {
+        return n;
+    }
+    
+    let mut a = 0;
+    let mut b = 1;
+    let mut temp = 0;
+    
+    for _ in 2..=n {
+        temp = a + b;
+        a = b;
+        b = temp;
+    }
+    
+    b
+}
+}
+}

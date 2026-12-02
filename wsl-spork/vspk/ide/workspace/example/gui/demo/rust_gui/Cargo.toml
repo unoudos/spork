@@ -1,0 +1,34 @@
+[package]
+name    = "_studio_rs_demo"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+http   = ["dep:ureq"]
+sqlite = ["dep:rusqlite"]
+dates  = ["dep:chrono"]
+
+[dependencies]
+wry        = "0.56"
+tao        = "0.36"
+serde_json = "1"
+http       = "1"
+image      = { version = "0.25", default-features = false, features = ["png", "ico", "bmp"] }
+ureq       = { version = "2", features = ["charset"], optional = true }
+rusqlite   = { version = "0.31", features = ["bundled"], optional = true }
+chrono     = { version = "0.4", default-features = false, features = ["clock", "std"], optional = true }
+
+[build-dependencies]
+winres = "0.1"
+
+[profile.release]
+opt-level = 3
+lto       = true
+# strip = true desactivado: en Windows elimina los recursos del PE (icono de winres)
+
+[profile.dev]
+opt-level = 1
+
+[[bin]]
+name = "_studio_rs_demo"
+path = "src/main.rs"

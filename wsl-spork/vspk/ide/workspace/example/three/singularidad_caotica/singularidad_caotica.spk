@@ -1,0 +1,104 @@
+# @title "Singularidad Caótica"
+# @color "#010103"
+# @fullscreen true
+# @orientation "any"
+import "gui"
+import "three"
+
+particulas = []
+t = 0.0
+
+# Máxima densidad: 250 elementos calculados por frame
+MAX_PARTICULAS = 250
+
+def setup() {
+  renderer.setClearColor(0x010103)
+  
+  # Niebla densa para dar sensación de misterio y ocultar el horizonte del evento
+  scene.fog = FogExp2(0x010103, 0.05)
+
+  camera.position.set(0, 12, 18)
+  camera.lookAt(0, 0, 0)
+
+  # Luz ambiental casi nula para dramatismo absoluto
+  scene.add(AmbientLight(0x02020a, 0.1))
+
+  # La Singularidad: Una luz de punto masiva en el centro exacto (Azul Eléctrico)
+  luzCentro = PointLight(0x00d2ff, 5.0, 30.0)
+  luzCentro.position.set(0, 0, 0)
+  scene.add(luzCentro)
+
+  # Luz de destello externa (Violeta Cósmico)
+  luzCorona = DirectionalLight(0x7f00ff, 3.5)
+  luzCorona.position.set(5, 10, -5)
+  scene.add(luzCorona)
+
+  # Paleta de energía pura
+  colores = [0x00f2fe, 0x7f00ff, 0xff007f, 0x4facfe, 0x0000ff]
+
+  # Geometría común: cubos muy planos y alargados (como astillas de luz)
+  geoAstilla = BoxGeometry(0.6, 0.08, 0.2)
+
+  for i in range(MAX_PARTICULAS) {
+    # Material altamente reflectante
+    mat = MeshStandardMaterial({
+      color: colores[i % 5],
+      roughness: 0.1,
+      metalness: 0.9
+    })
+    
+    astilla = Mesh(geoAstilla, mat)
+    
+    # Inyectamos propiedades de físicas orbitales personalizadas
+    astilla.radioOrbita = 3.0 + (i * 0.05) # Distribuidas en un disco plano
+    astilla.anguloBase = i * 0.1
+    astilla.velocidad = 0.5 + (1.0 / (astilla.radioOrbita * 0.5)) # Más rápidas en el centro (Leyes de Kepler)
+    astilla.desfaseAltitud = i * 0.5
+
+    scene.add(astilla)
+    particulas.push(astilla)
+  }
+}
+
+def draw(delta) {
+  t = t + delta
+
+  for i in range(MAX_PARTICULAS) {
+    p = particulas[i]
+
+    # 1. EVOLUCIÓN TEMPORAL DE LA ÓRBITA
+    # El ángulo avanza según la velocidad calculada en el setup
+    anguloActual = p.anguloBase + t * p.velocidad
+
+    # 2. EFECTO PULSACIÓN DE SUCCIÓN (Agujero Negro)
+    # Hacemos que el radio de órbita respire dinámicamente, simulando fuerzas gravitatorias
+    radioDinamico = p.radioOrbita + sin(t * 1.5 + p.radioOrbita) * 0.8
+
+    # 3. CÁLCULO DE POSICIONES CAÓTICAS 3D
+    posX = cos(anguloActual) * radioDinamico
+    posZ = sin(anguloActual) * radioDinamico
+    
+    # Turbulencia vertical: los elementos suben y bajan creando un disco de acreción grueso
+    posY = sin(t * 2.0 + p.desfaseAltitud) * cos(anguloActual * 2.0) * 0.7
+
+    p.position.set(posX, posY, posZ)
+
+    # 4. ALINEACIÓN CINEMÁTICA DE ROTACIÓN
+    # Forzamos a que las astillas miren siempre hacia la dirección del movimiento orbital
+    p.rotation.y = -anguloActual + PI / 2
+    p.rotation.x = t * p.velocidad * 0.5
+    p.rotation.z = sin(t + i) * 0.5
+
+    # 5. ESCALA REACTIVA GRAVITATORIA
+    # Al acercarse o alejarse del núcleo, las partículas se deforman por la gravedad
+    factorEscala = 0.8 + abs(posY) * 1.2
+    p.scale.set(factorEscala, 1.0, factorEscala * 0.5)
+  }
+
+  # 6. CÁMARA CINEMATOGRÁFICA ORBITAL DINÁMICA
+  # La cámara sube, baja y gira lentamente para capturar la profundidad del disco
+  camera.position.x = cos(t * 0.15) * 16.0
+  camera.position.z = sin(t * 0.15) * 16.0
+  camera.position.y = 6.0 + sin(t * 0.3) * 4.0
+  camera.lookAt(0, sin(t * 0.5) * 1.5, 0)
+}

@@ -1,0 +1,36 @@
+# @title "Cámara"
+import "gui"
+import "capacitor.camera"
+import "capacitor.haptics"
+
+app "Mi App" {
+  page Home "/" {
+    state {
+      foto = ""
+      status = "Pulsa el botón para tomar una foto"
+    }
+
+    h2 "Cámara" { style:"font-size:20" }
+    text status
+
+    button "📷 Tomar foto" {
+      bgColor:"#6200ee"
+      onClick: -> {
+        status = "Abriendo cámara..."
+        try {
+          resultado = await capacitor.camera.takePhoto({ quality: 90 })
+          foto = resultado.webPath
+          status = "✓ Foto guardada correctamente"
+          await capacitor.haptics.impact({ style: "medium" })
+        } except Error e {
+          status = "✗ No se pudo tomar la foto (¿cancelaste o falta permiso?)"
+          await capacitor.haptics.impact({ style: "heavy" })
+        }
+      }
+    }
+
+    if foto != "" {
+      img { src: foto } { style:"width:100%;border-radius:12px;margin-top:16px" }
+    }
+  }
+}

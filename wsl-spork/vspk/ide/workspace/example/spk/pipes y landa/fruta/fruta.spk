@@ -1,0 +1,15 @@
+#@py
+# Hash y arrays
+frutas = ["manzana", "pera", "naranja", "kiwi"]
+precios = {manzana: 1.5, pera: 2.0, naranja: 0.8, kiwi: 3.5}
+
+# operaciones 
+caro = filter(frutas, -> |n| { precios[n] > 1.2 })
+
+print(f"Frutas caras: {join(caro, ', ')}")
+
+total = sum(values(precios))
+print(f"Total: {total}")
+
+ordenados = sort_by(frutas, -> |f| { precios[f] })
+print(f"Por precio: {join(ordenados, ', ')}")

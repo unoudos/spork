@@ -1,0 +1,116 @@
+# @title "Tormenta Nebular Cuántica"
+# @color "#020105"
+# @fullscreen true
+# @orientation "landscape"
+import "gui"
+import "three"
+
+particulas = []
+faros = []
+t = 0.0
+
+# Configuración masiva de la nebulosa
+TOTAL_CAPAS = 8
+PARTICULAS_POR_CAPA = 50
+TOTAL_PARTICULAS = TOTAL_CAPAS * PARTICULAS_POR_CAPA
+
+def setup() {
+  renderer.setClearColor(0x020106)
+  
+  # Cámara en ángulo oblicuo para apreciar la tridimensionalidad del disco
+  camera.position.set(0, 8, 20)
+  camera.lookAt(0, 0, 0)
+
+  # Luz ambiental de tono violeta profundo para el polvo estelar
+  scene.add(AmbientLight(0x0f051d, 0.6))
+
+  # Sistema de faros gemelos en el núcleo (Luz de Púlsar)
+  faro1 = PointLight(0xff00ff, 6.0, 25)
+  scene.add(faro1)
+  faros.push(faro1)
+
+  faro2 = PointLight(0x00ffff, 6.0, 25)
+  scene.add(faro2)
+  faros.push(faro2)
+
+  # Paleta de materiales de alta reflectividad con colores alternados
+  mat_magenta = MeshStandardMaterial({ color: 0xff0055, roughness: 0.05, metalness: 0.95 })
+  mat_cian    = MeshStandardMaterial({ color: 0x00ffcc, roughness: 0.08, metalness: 0.90 })
+  mat_oro     = MeshStandardMaterial({ color: 0xffcc00, roughness: 0.02, metalness: 0.98 })
+  
+  materiales = [mat_magenta, mat_cian, mat_oro]
+
+  # Instanciación de la tormenta de partículas
+  for capa in range(TOTAL_CAPAS) {
+    for p in range(PARTICULAS_POR_CAPA) {
+      
+      # Usamos nudos de toroide hiper-reducidos y cajas para simular cristales cuánticos
+      geo = TorusKnotGeometry(0.15, 0.05, 8, 3)
+      if (capa + p) % 2 == 0 {
+        geo = BoxGeometry(0.2, 0.2, 0.2)
+      }
+
+      # Asignación de material indexado
+      mat_seleccionado = materiales[(capa + p) % 3]
+      
+      nodo = Mesh(geo, mat_seleccionado)
+      scene.add(nodo)
+      particulas.push(nodo)
+    }
+  }
+}
+
+def draw(delta) {
+  # El tiempo fluye de forma constante acelerada por el loop automático de Spork
+  t = t + delta * 1.5
+
+  # 1. Rotación del Púlsar Central (Faros de luz cruzados en órbita elíptica)
+  faros[0].position.set(cos(t * 3.5) * 4.0, 0, sin(t * 3.5) * 4.0)
+  faros[1].position.set(cos(t * -3.5) * 4.0, 0, sin(t * -3.5) * 4.0)
+
+  # 2. Simulación matemática del Disco de Acreción (Efecto Fluido)
+  index = 0
+  for capa in range(TOTAL_CAPAS) {
+    
+    # Cada capa tiene un radio base y una velocidad de rotación distinta (más rápido en el centro)
+    radio_base = 2.0 + capa * 1.2
+    velocidad_capa = 2.5 / (capa + 1.0)
+    
+    for p in range(PARTICULAS_POR_CAPA) {
+      nodo = particulas[index]
+
+      # Ángulo base individual + desfase de rotación cinemático
+      angulo = (p / PARTICULAS_POR_CAPA) * PI * 2.0 + (t * velocidad_capa)
+
+      # Añadimos turbulencia fractal usando funciones trigonométricas cruzadas
+      turbulencia = sin(t * 2.0 + p * 0.5) * 0.3
+      radio_dinamico = radio_base + turbulencia
+
+      # Cálculo de posiciones (Genera un disco achatado con ondas verticales)
+      posX = cos(angulo) * radio_dinamico
+      posY = sin(t * 1.2 + capa * 0.8) * 0.4 + (cos(angulo * 3.0) * 0.3) 
+      posZ = sin(angulo) * radio_dinamico
+
+      nodo.position.set(posX, posY, posZ)
+
+      # 3. Rotación caótica individual (Para capturar los destellos de los faros)
+      nodo.rotation.x = nodo.rotation.x + delta * 4.0
+      nodo.rotation.y = nodo.rotation.y + delta * 2.5
+
+      # 4. Deformación de escala por "Presión Gravitatoria"
+      # Las partículas que pasan cerca de los ejes de los faros se expanden ópticamente
+      proximidad = sin(angulo * 2.0 + t) * 0.4 + 0.8
+      nodo.scale.set(proximidad, proximidad, proximidad)
+
+      index = index + 1
+    }
+  }
+
+  # 5. Movimiento de cámara orbital fluido (Barrido cinematográfico de 360 grados)
+  camera.position.x = cos(t * 0.2) * 22.0
+  camera.position.z = sin(t * 0.2) * 22.0
+  camera.position.y = 6.0 + sin(t * 0.4) * 4.0
+  
+  # La cámara siempre clava la mirada en el núcleo de la tormenta
+  camera.lookAt(0, sin(t) * 0.5, 0)
+}

@@ -1,0 +1,109 @@
+#@py
+# Test del grupo A: bitwise, predicados numéricos, array/hash utils,
+# strings adicionales, debug, y closures de orden superior (call, invoke,
+# partial, compose, pipe, each_with_index, each_slice, group_by_key,
+# reduce_compat).
+
+def doble(x) {
+  return x * 2
+}
+def mas_uno(x) {
+  return x + 1
+}
+def sumar(a, b) {
+  return a + b
+}
+
+# ── Bitwise ───────────────────────────────────────────────────────────────
+print("=== Bitwise ===")
+print("bit_and(6, 3) = #{bit_and(6, 3)}")   # 2
+print("bit_or(6, 3)  = #{bit_or(6, 3)}")    # 7
+print("bit_xor(6, 3) = #{bit_xor(6, 3)}")   # 5
+print("bit_not(0)    = #{bit_not(0)}")      # -1
+print("shl(1, 4)     = #{shl(1, 4)}")       # 16
+print("shr(16, 4)    = #{shr(16, 4)}")      # 1
+
+# ── Predicados numéricos ──────────────────────────────────────────────────
+print("")
+print("=== Predicados ===")
+print("is_nan_q(NAN)    ? #{is_nan_q(NAN)}")     # true
+print("is_nan_q(1)      ? #{is_nan_q(1)}")       # false
+print("is_inf_q(INF)    ? #{is_inf_q(INF)}")     # true
+print("is_finite_q(1)   ? #{is_finite_q(1)}")    # true
+print("is_finite_q(INF) ? #{is_finite_q(INF)}")  # false
+print("is_nil(null)     ? #{is_nil(null)}")      # true
+print("is_nil(1)        ? #{is_nil(1)}")         # false
+
+# ── Array utils ───────────────────────────────────────────────────────────
+print("")
+print("=== Array utils ===")
+print("size([1,2,null,3]) = #{size([1, 2, null, 3])}")   # 3 (sin contar null)
+print("index([10,20,30], 20) = #{index([10, 20, 30], 20)}")   # 1
+print("index([10,20,30], 99) = #{index([10, 20, 30], 99)}")   # -1
+print("sorted(3, 1, 2) = #{sorted(3, 1, 2)}")   # [1, 2, 3]
+print("list(5) = #{list(5)}")   # [5]
+
+# ── Hash utils ────────────────────────────────────────────────────────────
+print("")
+print("=== Hash utils ===")
+h = {"a": 1, "b": 2, "c": 3}
+print("pick(h, 'a', 'c') = #{pick(h, "a", "c")}")
+print("omit(h, 'b')      = #{omit(h, "b")}")
+print("assoc(h, 'd', 4)  = #{assoc(h, "d", 4)}")
+print("dissoc(h, 'a')    = #{dissoc(h, "a")}")
+
+h2 = {"d": 4, "e": 5}
+print("merge_b(h, h2) = #{merge_b(h, h2)}")
+
+print("rename_key(h, 'a', 'z') = #{rename_key(h, "a", "z")}")
+
+anidado = {"persona": {"nombre": "Ana", "edad": 30}}
+print("deep_get(anidado, 'persona.nombre') = #{deep_get(anidado, "persona.nombre")}")   # Ana
+actualizado = deep_set(anidado, "persona.edad", 31)
+print("deep_get tras deep_set = #{deep_get(actualizado, "persona.edad")}")   # 31
+
+print(" from_json_ht('{\"x\":1}') = #{from_json_ht("{\"x\":1}")}")
+
+# ── Strings adicionales ──────────────────────────────────────────────────
+print("")
+print("=== Strings ===")
+print("center('hi', 6) = '#{center("hi", 6)}'")   # '  hi  '
+print("count_substr('banana', 'na') = #{count_substr("banana", "na")}")   # 2
+print("word_wrap('uno dos tres cuatro', 8) = ")
+print(word_wrap("uno dos tres cuatro", 8))
+print("format('Hola {0}, tienes {1} años', 'Ana', 30) = #{format("Hola {0}, tienes {1} años", "Ana", 30)}")
+
+# ── Closures de orden superior ────────────────────────────────────────────
+print("")
+print("=== Closures ===")
+print("call(doble, 5) = #{call(doble, 5)}")     # 10
+print("invoke(doble, 5) = #{invoke(doble, 5)}")  # 10
+
+suma10 = partial(sumar, 10)
+print("partial(sumar, 10)(5) = #{suma10(5)}")   # 15
+
+pipeline_c = compose(doble, mas_uno)
+print("compose(doble, mas_uno)(5) = #{pipeline_c(5)}")   # doble(mas_uno(5)) = doble(6) = 12
+
+pipeline_p = pipe(doble, mas_uno)
+print("pipe(doble, mas_uno)(5)    = #{pipeline_p(5)}")   # mas_uno(doble(5)) = mas_uno(10) = 11
+
+print("")
+print("each_with_index([10,20,30]):")
+each_with_index([10, 20, 30], ->(v, i) { print("  [#{i}] = #{v}") })
+
+print("each_slice([1,2,3,4,5], 2):")
+each_slice([1, 2, 3, 4, 5], 2, ->(s) { print("  slice: #{s}") })
+
+personas = [{"equipo": "rojo", "n": 1}, {"equipo": "azul", "n": 2}, {"equipo": "rojo", "n": 3}]
+print("group_by_key(personas, 'equipo') = #{group_by_key(personas, "equipo")}")
+
+print("reduce_compat([1,2,3,4], sumar) = #{reduce_compat([1, 2, 3, 4], sumar)}")   # 10
+print("reduce_compat([1,2,3], sumar, 100) = #{reduce_compat([1, 2, 3], sumar, 100)}")   # 106
+
+# ── Debug ─────────────────────────────────────────────────────────────────
+print("")
+print("=== Debug (va a stderr, no a stdout) ===")
+debug("mensaje de debug")
+verbose("mensaje verbose")
+print("(si no ves nada arriba en stdout, es correcto: debug/verbose van a stderr)")

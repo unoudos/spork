@@ -1,0 +1,16 @@
+wasm {
+    def procesar() -> str {
+        doble    = -> {x} { x * 2 }
+        cuadrado = -> {x} { x ** 2 }
+        sumar    = -> {a, b} { a + b }
+
+        nums = range(1, 6)
+
+        compose = -> {f, g} { -> {x} { f(g(x)) } }
+        dobleCuadrado = compose(doble, cuadrado)
+
+        return "Original:  #{join(nums, ', ')}\nDobles:    #{join(map(nums, doble), ', ')}\nCuadrados: #{join(map(nums, cuadrado), ', ')}\nSuma total: #{reduce(nums, sumar)}\ndoble(cuadrado(3)) = #{dobleCuadrado(3)}"
+    }
+}
+
+print(procesar())

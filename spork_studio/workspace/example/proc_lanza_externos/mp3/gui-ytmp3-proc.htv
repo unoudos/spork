@@ -1,0 +1,68 @@
+# @title "YouTube a MP3 (proc)"
+# @color "#1565c0"
+# @fcolor "#fff"
+# @windowW 700
+# @windowH 500
+# Igual que gui-ytmp3.spk, pero sin python{ } ni backend: la página lanza assets/baja_proc.py con proc() y habla con él por líneas.
+app "YouTube a MP3" {
+  page Home "/" {
+    state {
+      url       = ""
+      carpeta   = ""
+      resultado = ""
+      estado    = "Listo"
+      error     = ""
+    }
+    h1 "YouTube a MP3 ⬇"
+    card {
+      input campo_url {
+        label: "URL de YouTube"
+        bind: url
+      }
+      input campo_carpeta {
+        label: "Carpeta destino (vacío = Downloads)"
+        bind: carpeta
+      }
+      button btn {
+        text: "Descargar"
+        onClick: -> {
+          if url == "" {
+            error = "Introduce una URL antes de descargar."
+          } else {
+            error = ""
+            resultado = ""
+            estado = "Iniciando..."
+            p = proc("assets/baja_proc")
+            p.on_message(fn(m) {
+              if m.starts_with("estado:") {
+                estado = m.slice(7)
+              } else if m.starts_with("ok:") {
+                resultado = m.slice(3)
+                estado = "¡Listo!"
+              } else if m.starts_with("error:") {
+                error = m.slice(6)
+                estado = "Listo"
+              }
+            })
+            p.on_exit(fn(c) {
+              if resultado == "" && error == "" {
+                error = "El proceso terminó sin resultado (código #{c}). Prueba a ejecutar a mano: uv run assets\\baja_proc.py"
+                estado = "Listo"
+              }
+            })
+            p.send(url + "|" + carpeta)
+          }
+        }
+      }
+      if estado != "Listo" {
+        text estado
+      }
+      if error != "" {
+        text error
+      }
+      if resultado != "" {
+        text "✔ Guardado en: " + resultado
+      }
+    }
+  }
+}

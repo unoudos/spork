@@ -1,0 +1,47 @@
+# @title "Camara"
+# @color "#6200ee"
+# @windowW 808
+# @windowH 780
+#form {"title":"Camara","w":808,"h":780,"color":"#6200ee","state":"","layout":"flow"}
+
+import "web"
+
+app "Camara" {
+  page Home "/" {
+    col { 
+      #ctl {"id":"Heading11","t":"h1","x":0,"y":0,"w":220,"h":40,"p":{"text":"Cámara en Vivo"}}
+      h1 "Cámara en Vivo" {  }
+      #ctl {"id":"Bloque1","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"html","src":"<div style=\"padding:20px;background:#222;color:white;font-family:Arial;\">\n  \n  <video id=\"video\" autoplay playsinline style=\"width:640px;height:480px;border:2px solid #333;\"></video>\n  <canvas id=\"canvas\" style=\"display:none;width:640px;height:480px;\"></canvas>\n  <p>Funciona sin servidor. Permite acceso a la cámara.</p>\n</div>","fh":"586","fw":"723"}}
+      html {
+<div style="padding:20px;background:#222;color:white;font-family:Arial;">
+  
+  <video id="video" autoplay playsinline style="width:640px;height:480px;border:2px solid #333;"></video>
+  <canvas id="canvas" style="display:none;width:640px;height:480px;"></canvas>
+  <p>Funciona sin servidor. Permite acceso a la cámara.</p>
+</div>
+      }
+      #ctl {"id":"Bloque2","t":"raw","x":0,"y":0,"w":240,"h":60,"p":{"kind":"js","src":"const video = document.getElementById('video');\nconst canvas = document.getElementById('canvas');\nconst ctx = canvas.getContext('2d');\n\nnavigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })\n  .then(stream => {\n    video.srcObject = stream;\n    video.onloadedmetadata = () => {\n      canvas.width = video.videoWidth;\n      canvas.height = video.videoHeight;\n      draw();\n    };\n  })\n  .catch(err => console.error('Error cámara:', err));\n\nfunction draw() {\n  ctx.drawImage(video, 0, 0);\n  requestAnimationFrame(draw);\n}"}}
+      js {
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
+  .then(stream => {
+    video.srcObject = stream;
+    video.onloadedmetadata = () => {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      draw();
+    };
+  })
+  .catch(err => console.error('Error cámara:', err));
+
+function draw() {
+  ctx.drawImage(video, 0, 0);
+  requestAnimationFrame(draw);
+}
+      }
+    }
+  }
+}

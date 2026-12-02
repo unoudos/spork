@@ -1,0 +1,220 @@
+# @title "SporkZero Pro 3D Raycaster (DDA Engine)"
+import "zero"
+
+WIDTH  = 640
+HEIGHT = 480
+TITLE  = "SporkZero DDA 3D Engine"
+BG     = "#000"
+
+MAP_W  = 10
+MAP_H  = 10
+CELL   = 64
+
+# Mapa con distintos tipos de pared (0: Vacío, 1: Azul, 2: Rojo, 3: Dorado)
+mapa = [
+  1,1,1,1,1,1,1,1,1,1,
+  1,0,0,0,0,0,2,0,0,1,
+  1,0,3,3,0,0,2,0,0,1,
+  1,0,3,0,0,0,0,0,0,1,
+  1,0,0,0,1,1,0,2,0,1,
+  1,0,0,0,1,1,0,2,0,1,
+  1,0,2,0,0,0,0,0,0,1,
+  1,0,2,2,0,3,3,3,0,1,
+  1,0,0,0,0,0,0,0,0,1,
+  1,1,1,1,1,1,1,1,1,1
+]
+
+px      = 160.0
+py      = 160.0
+pangulo = 0.0
+
+FOV        = 1.0472      # 60 grados
+MEDIA_FOV  = 0.5236
+NUM_RAYOS  = 320
+ANCHO_RAYO = 2
+VEL_MOV    = 180.0
+VEL_ROT    = 2.8
+
+def update(dt) {
+  # Rotación
+  if keyboard.left  { pangulo -= VEL_ROT * dt }
+  if keyboard.right { pangulo += VEL_ROT * dt }
+
+  cos_a = cos(pangulo)
+  sin_a = sin(pangulo)
+  
+  # Desplazamiento
+  dx = 0.0
+  dy = 0.0
+
+  if keyboard.up {
+    dx += cos_a * VEL_MOV * dt
+    dy += sin_a * VEL_MOV * dt
+  }
+  if keyboard.down {
+    dx -= cos_a * VEL_MOV * dt
+    dy -= sin_a * VEL_MOV * dt
+  }
+
+  # Colisión AABB sin ternarios inline
+  margen = 16.0
+  off_x = margen
+  if dx <= 0 { off_x = -margen }
+  
+  off_y = margen
+  if dy <= 0 { off_y = -margen }
+
+  check_x = px + dx + (cos_a * off_x)
+  check_y = py + dy + (sin_a * off_y)
+
+  if mapa[int(py / CELL) * MAP_W + int(check_x / CELL)] == 0 {
+    px += dx
+  }
+  if mapa[int(check_y / CELL) * MAP_W + int(px / CELL)] == 0 {
+    py += dy
+  }
+}
+
+def draw() {
+  # Renderizado de Cielo y Suelo
+  fill_rect(0, 0, WIDTH, HEIGHT / 2, color: "#111122")
+  fill_rect(0, HEIGHT / 2, WIDTH, HEIGHT / 2, color: "#222222")
+
+  angulo_inicial = pangulo - MEDIA_FOV
+  paso_angulo    = FOV / NUM_RAYOS
+
+  rayo = 0
+  while rayo < NUM_RAYOS {
+    ar = angulo_inicial + rayo * paso_angulo
+
+    cos_r = cos(ar)
+    sin_r = sin(ar)
+
+    if cos_r == 0.0 { cos_r = 0.0001 }
+    if sin_r == 0.0 { sin_r = 0.0001 }
+
+    # --- ALGORITMO DDA ---
+    map_x = int(px / CELL)
+    map_y = int(py / CELL)
+
+    delta_dist_x = abs(CELL / cos_r)
+    delta_dist_y = abs(CELL / sin_r)
+
+    step_x = 0
+    step_y = 0
+    side_dist_x = 0.0
+    side_dist_y = 0.0
+
+    if cos_r < 0 {
+      step_x = -1
+      side_dist_x = (px - map_x * CELL) * delta_dist_x / CELL
+    } else {
+      step_x = 1
+      side_dist_x = ((map_x + 1) * CELL - px) * delta_dist_x / CELL
+    }
+
+    if sin_r < 0 {
+      step_y = -1
+      side_dist_y = (py - map_y * CELL) * delta_dist_y / CELL
+    } else {
+      step_y = 1
+      side_dist_y = ((map_y + 1) * CELL - py) * delta_dist_y / CELL
+    }
+
+    hit = false
+    lado = 0
+    tipo_bloque = 1
+
+    while not hit {
+      if side_dist_x < side_dist_y {
+        side_dist_x += delta_dist_x
+        map_x += step_x
+        lado = 0
+      } else {
+        side_dist_y += delta_dist_y
+        map_y += step_y
+        lado = 1
+      }
+
+      if map_x < 0 or map_x >= MAP_W or map_y < 0 or map_y >= MAP_H {
+        hit = true
+        tipo_bloque = 1
+      } else {
+        idx = map_y * MAP_W + map_x
+        if mapa[idx] > 0 {
+          hit = true
+          tipo_bloque = mapa[idx]
+        }
+      }
+    }
+
+    if lado == 0 {
+      dist_perp = (side_dist_x - delta_dist_x)
+    } else {
+      dist_perp = (side_dist_y - delta_dist_y)
+    }
+
+    dc = dist_perp * cos(ar - pangulo)
+    if dc < 0.1 { dc = 0.1 }
+
+    h = int((CELL * HEIGHT) / dc)
+    py_col = (HEIGHT / 2) - (h / 2)
+
+    # --- PALETA Y SOMBREADO ---
+    base_r = 240
+    base_g = 180
+    base_b = 40
+
+    if tipo_bloque == 1 {
+      base_r = 0
+      base_g = 180
+      base_b = 220
+    } else {
+      if tipo_bloque == 2 {
+        base_r = 220
+        base_g = 40
+        base_b = 60
+      }
+    }
+
+    factor_sombra = 1.0
+    if lado == 1 { factor_sombra = 0.7 }
+
+    factor_niebla = 1.0 - (dc / 600.0)
+    if factor_niebla < 0.1 { factor_niebla = 0.1 }
+
+    r_final = int(base_r * factor_sombra * factor_niebla)
+    g_final = int(base_g * factor_sombra * factor_niebla)
+    b_final = int(base_b * factor_sombra * factor_niebla)
+
+    col_hex = "rgb(" + r_final + "," + g_final + "," + b_final + ")"
+
+    fill_rect(rayo * ANCHO_RAYO, py_col, ANCHO_RAYO, h, color: col_hex)
+
+    rayo += 1
+  }
+
+  # --- MINIMAPA 2D ---
+  ox = WIDTH - 110
+  my = 0
+  while my < MAP_H {
+    mx = 0
+    while mx < MAP_W {
+      val = mapa[my * MAP_W + mx]
+      col_m = "#111"
+      if val == 1 { col_m = "#00b4dc" }
+      if val == 2 { col_m = "#dc283c" }
+      if val == 3 { col_m = "#f0b428" }
+      
+      fill_rect(ox + mx * 10, 15 + my * 10, 9, 9, color: col_m)
+      mx += 1
+    }
+    my += 1
+  }
+
+  mpx = ox + int(px / CELL * 10)
+  mpy = 15 + int(py / CELL * 10)
+  fill_rect(mpx - 2, mpy - 2, 4, 4, color: "#00ff00")
+
+  text("SPORK DDA 3D ENGINE", x: 15, y: 15, size: 14, color: "#00ffcc")
+}

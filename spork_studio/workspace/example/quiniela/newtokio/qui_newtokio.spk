@@ -1,0 +1,59 @@
+#@rs-spk
+# TARGET: rust
+# qui_tokio.spk — Descarga paralela de 65 jornadas usando tokio.
+#
+# tokio::spawn_blocking aísla ureq (síncrono) del executor async,
+# evitando pánico en tiempo de ejecución. Patrón recomendado para
+# mezclar clientes HTTP síncronos con tokio sin añadir reqwest.
+
+@crate "tokio" '{ version = "1", features = ["rt-multi-thread", "macros"] }'
+
+printn("Descargando 65 jornadas (rust{} + tokio)...")
+
+urls = map(range(1, 66), -> |i| { "http://www.quinielista.es/xml2/porcentajes.asp?jornada=#{i}&temporada=2016" })
+
+contents = []
+rust {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("no se pudo crear el runtime de tokio");
+
+    let url_list: Vec<String> = match &urls {
+        SporkValue::Array(a) => a.borrow().iter().map(spork_to_str).collect(),
+        _ => vec![],
+    };
+
+    let resultados: Vec<String> = rt.block_on(async {
+        let tareas: Vec<_> = url_list.into_iter().map(|u| {
+            tokio::task::spawn_blocking(move || {
+                match ureq::get(&u).call() {
+                    Ok(resp) => {
+                        let mut bytes = Vec::new();
+                        use std::io::Read;
+                        if resp.into_reader().read_to_end(&mut bytes).is_err() {
+                            return String::new();
+                        }
+                        bytes.iter().map(|&b| b as char).collect()
+                    }
+                    Err(_) => String::new(),
+                }
+            })
+        }).collect();
+
+        let mut out = Vec::with_capacity(tareas.len());
+        for t in tareas {
+            out.push(t.await.unwrap_or_default());
+        }
+        out
+    });
+
+    contents = SporkValue::Array(Rc::new(RefCell::new(
+        resultados.into_iter().map(SporkValue::Str).collect()
+    )));
+}
+
+for i in 1..65 {
+  print("Jornada #{i}")
+  print(contents[i-1])
+}

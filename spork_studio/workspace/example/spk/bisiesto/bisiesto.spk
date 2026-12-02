@@ -1,0 +1,11 @@
+#@kt
+def bisiesto(anno) {
+  if anno % 4 == 0 and not (anno % 100 == 0) or anno % 400 == 0 {
+    print("el año #{anno} es bisiesto")
+  } else {
+    print(f"el año {anno} es normal")
+  }
+}
+
+bisiesto(1992)
+bisiesto(2015)

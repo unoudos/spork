@@ -1,0 +1,8 @@
+# Consumidor: llama al .wasm desde Spork (Bun/JS) con el pegamento  wasm "archivo" { def ... }
+wasm "mates.wasm" {
+  def suma_cuadrados(n: int): int
+  def hipotenusa(a: float, b: float): float
+}
+
+print("suma de cuadrados 1..1000 = #{suma_cuadrados(1000)}")
+print("hipotenusa(3, 4)          = #{hipotenusa(3.0, 4.0)}")

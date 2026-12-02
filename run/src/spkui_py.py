@@ -36,7 +36,6 @@ _lib.spkui_set_message_callback.argtypes = [_CB, ctypes.c_void_p]
 _lib.spkui_eval.argtypes = [ctypes.c_char_p]
 _lib.spkui_run_html.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32, ctypes.c_uint32,
                                ctypes.c_char_p, ctypes.c_uint32]
-_lib.spkui_open.argtypes = [ctypes.c_char_p, ctypes.c_uint32]
 _keep = []   # el callback tiene que seguir vivo mientras la librería lo pueda llamar
 
 def version():
@@ -59,8 +58,3 @@ def run(html, title="spkui", width=800, height=600, base_dir=".", flags=0):
     return _lib.spkui_run_html(html.encode("utf-8"), title.encode("utf-8"), width, height,
                               base_dir.encode("utf-8"), flags)
 
-
-def open(path, flags=0):
-    """Abre un .htv / .spk / .wsk en este proceso (sin spkui.exe) y NO vuelve hasta que se cierra.
-    Si el archivo trae código Spork hace falta spork.exe en el PATH o SPORK_EXE=ruta."""
-    return _lib.spkui_open(os.fspath(path).encode("utf-8"), flags)

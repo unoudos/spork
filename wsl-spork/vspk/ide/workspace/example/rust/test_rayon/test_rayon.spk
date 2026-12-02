@@ -1,0 +1,28 @@
+# test_rayon.spk — validar paralelismo vía rust{} + rayon
+# El @crate va PEGADO al rust{}, sin # y con versión.
+
+notas: num_array = [5.5, 8.0, 3.25, 9.5, 6.75, 4.0, 7.5]
+
+# ── Referencia secuencial (camino nativo que ya funciona) ──────
+print("secuencial (map+0.5, sum):")
+print(notas.map(-> |n| { n + 0.5 }).sum())      # 48
+
+# ── @crate PEGADO al bloque rust{} — así el parser lo registra ─
+@crate "rayon" "1"
+rust {
+    use rayon::prelude::*;
+    let total: f64 = notas.par_iter()
+        .copied()
+        .map(|n| n + 0.5)
+        .sum();
+    println!("paralelo (rayon):        {}", total);
+
+    let pesado: f64 = (0..1_000_000i64)
+        .into_par_iter()
+        .map(|i| (i as f64).sqrt())
+        .sum();
+    println!("suma de raices 0..1M:    {}", pesado);
+}
+
+print("=== fin rayon ===")
+

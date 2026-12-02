@@ -1,0 +1,17 @@
+
+# @title "Bach"
+# @windowW 560
+# @windowH 260
+
+import web
+
+app "Bach" {
+  page Inicio "/" {
+  html {
+  <div style="max-width:420px;margin:30px auto;padding:30px 20px;background:#222;color:white;font-family:Arial;text-align:center;border-radius:12px;">
+    <h2 style="margin:0 0 20px 0;font-size:20px;">Bach - Suite para violonchelo n.º 1</h2>
+    <audio controls autoplay src="https://tinyurl.com/bach-cello-suite-1-ogg" style="width:100%"></audio>
+  </div>
+}
+  }
+}

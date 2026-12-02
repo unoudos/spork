@@ -1,0 +1,674 @@
+# @title "Naves 3D"
+import "zero"
+
+# Juego de naves con "falso 3D": todo vive en un mundo (x, y, z) y se proyecta a la pantalla
+# con perspectiva (pantalla = centro + posición * FOCAL / z). Sin WebGL: solo Canvas 2D.
+#
+#   Flechas / WASD ... mover la nave      ESPACIO / Z / X ... disparar      ENTER ... reiniciar      M ... silenciar
+
+WIDTH      = 800
+HEIGHT     = 600
+TARGET_FPS = 60
+TITLE      = "Naves 3D"
+BG         = "#02020c"
+
+# ── Cámara y mundo ────────────────────────────────────────────────────────────
+CX      = 400.0     # punto de fuga
+CY      = 262.0
+FOCAL   = 320.0
+ZNAVE   = 150.0     # profundidad a la que está nuestra nave
+ZFAR    = 1500.0    # aparición de los enemigos
+SUELO_Y = 230.0     # altura del suelo (y positiva = abajo)
+LIM_X   = 300.0
+LIM_Y   = 190.0
+
+# ── Ajustes de juego ──────────────────────────────────────────────────────────
+VEL_NAVE      = 400.0
+BALA_VZ       = 1250.0
+BALA_COOLDOWN = 0.13
+EBALA_VZ      = 520.0
+INVUL_TIME    = 2.2
+
+# ── Estado ────────────────────────────────────────────────────────────────────
+nave_x   = 0.0
+nave_y   = 40.0
+nave_vx  = 0.0
+nave_vy  = 0.0
+escudo   = 100.0
+vidas    = 3
+puntos   = 0
+record   = 0
+oleada   = 1
+cooldown = 0.0
+invul    = 0.0
+reloj    = 0.0
+scroll   = 0.0
+spawn_cd = 1.0
+game_over = false
+
+enemigos   = []
+balas      = []
+ebalas     = []
+particulas = []
+estrellas  = []
+
+# ── Utilidades ────────────────────────────────────────────────────────────────
+def clamp(v, a, b) {
+  if v < a { return a }
+  if v > b { return b }
+  return v
+}
+
+def niebla(z) {
+  # más lejos = más transparente
+  return clamp(1.15 - z / ZFAR, 0.12, 1.0)
+}
+
+def cam_x() { return nave_x * 0.72 }
+def cam_y() { return nave_y * 0.72 }
+
+def proy_x(x, z) { return CX + (x - cam_x()) * FOCAL / z }
+def proy_y(y, z) { return CY + (y - cam_y()) * FOCAL / z }
+
+def poly_regular(cx, cy, r, n, rot) {
+  xs = []
+  ys = []
+  i = 0
+  while i < n {
+    a = rot + i * 6.28318 / n
+    xs.push(cx + cos(a) * r)
+    ys.push(cy + sin(a) * r)
+    i += 1
+  }
+  return [xs, ys]
+}
+
+# ── Inicio ────────────────────────────────────────────────────────────────────
+def nueva_estrella(lejos) {
+  z = ZFAR
+  if not lejos { z = 60 + random() * (ZFAR - 60) }
+  est = { x: (random() * 2 - 1) * 1700, y: -30 - random() * 1100, z: z }   # solo en el cielo (por encima del horizonte)
+  return est
+}
+
+# ── Sonido (todo sintético con Web Audio, sin archivos) ───────────────────────
+audio_ctx = null
+motor_osc = null
+motor_gain = null
+sonido_on = true
+
+def audio_init() {
+  if audio_ctx != null { return }
+  audio_ctx = window._spkAudioInit()
+  if audio_ctx == null { return }
+  motor_osc = audio_ctx.createOscillator()
+  motor_osc.type = "sawtooth"
+  motor_osc.frequency.value = 55
+  flt = audio_ctx.createBiquadFilter()
+  flt.type = "lowpass"
+  flt.frequency.value = 220
+  motor_gain = audio_ctx.createGain()
+  motor_gain.gain.value = 0.0
+  motor_osc.connect(flt)
+  flt.connect(motor_gain)
+  motor_gain.connect(audio_ctx.destination)
+  motor_osc.start()
+}
+
+def tono(tipo, f0, f1, dur, vol) {
+  if audio_ctx == null or not sonido_on { return }
+  t = audio_ctx.currentTime
+  osc = audio_ctx.createOscillator()
+  osc.type = tipo
+  osc.frequency.setValueAtTime(f0, t)
+  osc.frequency.exponentialRampToValueAtTime(f1, t + dur)
+  gn = audio_ctx.createGain()
+  gn.gain.setValueAtTime(vol, t)
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur)
+  osc.connect(gn)
+  gn.connect(audio_ctx.destination)
+  osc.start(t)
+  osc.stop(t + dur + 0.02)
+}
+
+def ruido(dur, f0, f1, vol) {
+  if audio_ctx == null or not sonido_on { return }
+  t = audio_ctx.currentTime
+  bsz = int(audio_ctx.sampleRate * dur)
+  buf = audio_ctx.createBuffer(1, bsz, audio_ctx.sampleRate)
+  dat = buf.getChannelData(0)
+  bi = 0
+  while bi < bsz {
+    dat[bi] = ((random() * 2.0) - 1.0) * (1.0 - bi / bsz)
+    bi += 1
+  }
+  src = audio_ctx.createBufferSource()
+  src.buffer = buf
+  flt = audio_ctx.createBiquadFilter()
+  flt.type = "lowpass"
+  flt.frequency.setValueAtTime(f0, t)
+  flt.frequency.exponentialRampToValueAtTime(f1, t + dur)
+  gn = audio_ctx.createGain()
+  gn.gain.setValueAtTime(vol, t)
+  gn.gain.exponentialRampToValueAtTime(0.001, t + dur)
+  src.connect(flt)
+  flt.connect(gn)
+  gn.connect(audio_ctx.destination)
+  src.start(t)
+}
+
+def snd_disparo() { tono("square", 1100, 260, 0.09, 0.07) }
+def snd_impacto() { tono("triangle", 700, 300, 0.06, 0.10) }
+def snd_boom(g) { ruido(0.25 + g * 0.45, 1400, 60, 0.35 + g * 0.35) }
+def snd_danio() {
+  ruido(0.4, 900, 50, 0.7)
+  tono("sawtooth", 160, 40, 0.35, 0.25)
+}
+def snd_disparo_enemigo() { tono("sawtooth", 420, 140, 0.18, 0.06) }
+def snd_oleada() {
+  tono("square", 440, 440, 0.12, 0.10)
+  tono("square", 660, 660, 0.12, 0.10)
+  tono("square", 880, 880, 0.25, 0.10)
+}
+def snd_game_over() {
+  tono("sawtooth", 220, 110, 0.5, 0.25)
+  tono("sawtooth", 165, 55, 0.9, 0.25)
+  ruido(0.9, 700, 40, 0.6)
+}
+
+def actualizar_motor() {
+  if audio_ctx == null or motor_osc == null { return }
+  if game_over or not sonido_on {
+    motor_gain.gain.setTargetAtTime(0.0, audio_ctx.currentTime, 0.1)
+    return
+  }
+  mov = abs(nave_vx) / VEL_NAVE + abs(nave_vy) / VEL_NAVE
+  motor_osc.frequency.setTargetAtTime(52 + mov * 18, audio_ctx.currentTime, 0.1)
+  motor_gain.gain.setTargetAtTime(0.10 + mov * 0.03, audio_ctx.currentTime, 0.1)
+}
+
+def reiniciar() {
+  nave_x = 0.0
+  nave_y = 40.0
+  nave_vx = 0.0
+  nave_vy = 0.0
+  escudo = 100.0
+  vidas = 3
+  puntos = 0
+  oleada = 1
+  cooldown = 0.0
+  invul = INVUL_TIME
+  spawn_cd = 1.0
+  game_over = false
+  enemigos = []
+  balas = []
+  ebalas = []
+  particulas = []
+}
+
+def iniciar() {
+  i = 0
+  while i < 110 {
+    estrellas.push(nueva_estrella(false))
+    i += 1
+  }
+  reiniciar()
+}
+iniciar()
+
+# ── Enemigos ──────────────────────────────────────────────────────────────────
+def crear_enemigo() {
+  r = random()
+  ex = (random() * 2 - 1) * (LIM_X + 20)
+  ey = (random() * 2 - 1) * (LIM_Y - 10)
+  base = 1.0 + oleada * 0.05
+  zz = ZFAR + random() * 250
+  en = {}
+  if r < 0.5 {
+    en = { tipo: "caza", x: ex, y: ey, z: zz, vz: 300 * base, r: 38, hp: 1, t: random() * 6, fx: 0.8 + random() * 1.4, cd: 0.8 + random() * 1.6, rot: 0.0, giro: 0.0, puntos: 100 }
+  } elif r < 0.8 {
+    forma = []
+    i = 0
+    while i < 9 {
+      forma.push(0.72 + random() * 0.5)
+      i += 1
+    }
+    en = { tipo: "roca", x: ex, y: ey, z: zz, vz: 230 * base, r: 55, hp: 3, t: 0.0, fx: 0.0, cd: 99, rot: random() * 6, giro: (random() - 0.5) * 2.2, forma: forma, puntos: 150 }
+  } else {
+    en = { tipo: "mina", x: ex, y: ey, z: zz, vz: 380 * base, r: 30, hp: 1, t: 0.0, fx: 0.0, cd: 99, rot: 0.0, giro: 0.0, puntos: 200 }
+  }
+  return en
+}
+
+def explosion(x, y, z, n, color) {
+  s = FOCAL / z
+  px = proy_x(x, z)
+  py = proy_y(y, z)
+  i = 0
+  while i < n {
+    a = random() * 6.28318
+    v = (40 + random() * 220) * (0.5 + s)
+    particulas.push({ x: px, y: py, vx: cos(a) * v, vy: sin(a) * v, vida: 0.5 + random() * 0.6, max: 1.1, r: 1.5 + random() * 3.5 * (0.5 + s), color: color })
+    i += 1
+  }
+}
+
+def danar_nave(cantidad) {
+  if invul > 0 { return }
+  escudo -= cantidad
+  explosion(nave_x, nave_y, ZNAVE, 10, "#ffaa33")
+  snd_danio()
+  if escudo <= 0 {
+    explosion(nave_x, nave_y, ZNAVE, 40, "#ff5522")
+    vidas -= 1
+    if vidas <= 0 {
+      vidas = 0
+      game_over = true
+      snd_game_over()
+      if puntos > record { record = puntos }
+    } else {
+      escudo = 100.0
+      invul = INVUL_TIME
+    }
+  } else {
+    invul = 0.35
+  }
+}
+
+# ── Actualización ─────────────────────────────────────────────────────────────
+def update(dt) {
+  reloj += dt
+  actualizar_motor()
+  scroll += 520 * dt
+
+  # estrellas
+  i = 0
+  while i < len(estrellas) {
+    estrellas[i].z -= 760 * dt
+    if estrellas[i].z < 120 { estrellas[i] = nueva_estrella(true) }
+    i += 1
+  }
+
+  # partículas (siguen vivas en pantalla de game over)
+  nuevas = []
+  i = 0
+  while i < len(particulas) {
+    p = particulas[i]
+    p.x += p.vx * dt
+    p.y += p.vy * dt
+    p.vida -= dt
+    if p.vida > 0 { nuevas.push(p) }
+    i += 1
+  }
+  particulas = nuevas
+
+  if game_over {
+    if keyboard.enter or keyboard.space { reiniciar() }
+    return
+  }
+
+  if invul > 0 { invul -= dt }
+  if cooldown > 0 { cooldown -= dt }
+
+  # movimiento suave de la nave
+  dx = 0.0
+  dy = 0.0
+  if keyboard.left  or keyboard.KeyA { dx -= 1 }
+  if keyboard.right or keyboard.KeyD { dx += 1 }
+  if keyboard.up    or keyboard.KeyW { dy -= 1 }
+  if keyboard.down  or keyboard.KeyS { dy += 1 }
+  k = clamp(9 * dt, 0, 1)
+  nave_vx += (dx * VEL_NAVE - nave_vx) * k
+  nave_vy += (dy * VEL_NAVE - nave_vy) * k
+  nave_x = clamp(nave_x + nave_vx * dt, -LIM_X, LIM_X)
+  nave_y = clamp(nave_y + nave_vy * dt, -LIM_Y, LIM_Y)
+
+  # disparo (dos cañones)
+  if (keyboard.space or keyboard.KeyZ or keyboard.KeyX) and cooldown <= 0 {
+    cooldown = BALA_COOLDOWN
+    snd_disparo()
+    balas.push({ x: nave_x - 16, y: nave_y + 6, z: ZNAVE + 20 })
+    balas.push({ x: nave_x + 16, y: nave_y + 6, z: ZNAVE + 20 })
+  }
+
+  # generar enemigos
+  spawn_cd -= dt
+  if spawn_cd <= 0 {
+    enemigos.push(crear_enemigo())
+    spawn_cd = max(0.4, 1.35 - oleada * 0.1) * (0.6 + random() * 0.8)
+  }
+
+  # balas del jugador
+  nb = []
+  i = 0
+  while i < len(balas) {
+    b = balas[i]
+    b.z += BALA_VZ * dt
+    if b.z < ZFAR + 200 { nb.push(b) }
+    i += 1
+  }
+  balas = nb
+
+  # enemigos
+  ne = []
+  i = 0
+  while i < len(enemigos) {
+    e = enemigos[i]
+    e.t += dt
+    e.z -= e.vz * dt
+    vivo = true
+
+    if e.tipo == "caza" {
+      e.x += sin(e.t * e.fx) * 90 * dt
+      e.y += cos(e.t * e.fx * 0.7) * 50 * dt
+      e.x = clamp(e.x, -LIM_X - 40, LIM_X + 40)
+      e.y = clamp(e.y, -LIM_Y, LIM_Y)
+      e.cd -= dt
+      if e.cd <= 0 and e.z < 1150 and e.z > 450 {
+        e.cd = 1.4 + random() * 1.6
+        tt = (e.z - ZNAVE) / EBALA_VZ
+        snd_disparo_enemigo()
+        ebalas.push({ x: e.x, y: e.y, z: e.z, vx: (nave_x - e.x) / tt, vy: (nave_y - e.y) / tt })
+      }
+    } elif e.tipo == "roca" {
+      e.rot += e.giro * dt
+    }
+
+    # impactos de nuestras balas
+    j = 0
+    while j < len(balas) and vivo {
+      b = balas[j]
+      if abs(b.z - e.z) < 75 and abs(b.x - e.x) < e.r and abs(b.y - e.y) < e.r {
+        e.hp -= 1
+        balas[j].z = ZFAR + 999
+        explosion(b.x, b.y, e.z, 4, "#ffee88")
+        snd_impacto()
+        if e.hp <= 0 {
+          vivo = false
+          puntos += e.puntos
+          viejo = oleada
+          oleada = 1 + floor(puntos / 1500)
+          if oleada > viejo { snd_oleada() }
+          snd_boom(e.r / 60)
+          explosion(e.x, e.y, e.z, 26, "#ff8833")
+        }
+      }
+      j += 1
+    }
+
+    # choque con la nave
+    if vivo and e.z < ZNAVE + 35 and e.z > ZNAVE - 70 and abs(nave_x - e.x) < e.r + 22 and abs(nave_y - e.y) < e.r + 18 {
+      danar_nave(35)
+      explosion(e.x, e.y, e.z, 22, "#ff8833")
+      vivo = false
+    }
+
+    if vivo and e.z > ZNAVE - 90 { ne.push(e) }
+    i += 1
+  }
+  enemigos = ne
+
+  # balas enemigas
+  neb = []
+  i = 0
+  while i < len(ebalas) {
+    b = ebalas[i]
+    b.x += b.vx * dt
+    b.y += b.vy * dt
+    b.z -= EBALA_VZ * dt
+    golpe = false
+    if b.z < ZNAVE + 12 and b.z > ZNAVE - 60 and abs(nave_x - b.x) < 30 and abs(nave_y - b.y) < 24 {
+      danar_nave(18)
+      golpe = true
+    }
+    if not golpe and b.z > ZNAVE - 70 { neb.push(b) }
+    i += 1
+  }
+  ebalas = neb
+}
+
+# ── Dibujo ────────────────────────────────────────────────────────────────────
+def dibujar_suelo() {
+  cy = cam_y()
+  # horizonte tenue
+  fill_rect(0, CY - 1, WIDTH, 2, color: "#1b2a66", alpha: 0.5)
+  # líneas que van hacia el fondo
+  xk = -1680
+  while xk <= 1680 {
+    z0 = 70
+    z1 = ZFAR
+    draw_line(proy_x(xk, z0), proy_y(SUELO_Y, z0), proy_x(xk, z1), proy_y(SUELO_Y, z1), color: "#2c4cff", width: 1.2, alpha: 0.55)
+    xk += 280
+  }
+  # líneas transversales que avanzan hacia nosotros
+  m = scroll - floor(scroll / 200) * 200
+  k = 0
+  while k < 9 {
+    z = 70 + k * 200 - m
+    if z > 70 {
+      py = proy_y(SUELO_Y, z)
+      a = niebla(z) * 0.8
+      draw_line(proy_x(-1900, z), py, proy_x(1900, z), py, color: "#3a5cff", width: 1.2, alpha: a)
+    }
+    k += 1
+  }
+}
+
+def dibujar_estrellas() {
+  i = 0
+  while i < len(estrellas) {
+    s = estrellas[i]
+    x0 = proy_x(s.x, s.z)
+    y0 = proy_y(s.y, s.z)
+    x1 = proy_x(s.x, s.z + 55)
+    y1 = proy_y(s.y, s.z + 55)
+    if x0 > -20 and x0 < WIDTH + 20 and y0 > -20 and y0 < HEIGHT + 20 {
+      draw_line(x1, y1, x0, y0, color: "#cfe4ff", width: 1 + (1 - s.z / ZFAR) * 1.6, alpha: niebla(s.z))
+    }
+    i += 1
+  }
+}
+
+def sombra(x, z, r) {
+  s = FOCAL / z
+  py = proy_y(SUELO_Y, z)
+  fill_ellipse(proy_x(x, z), py, r * s, r * s * 0.22, color: "#000000", alpha: 0.45 * niebla(z))
+}
+
+def dibujar_enemigo(e) {
+  s = FOCAL / e.z
+  px = proy_x(e.x, e.z)
+  py = proy_y(e.y, e.z)
+  r = e.r * s
+  a = niebla(e.z)
+
+  if e.tipo == "caza" {
+    bank = sin(e.t * e.fx) * 0.35
+    xs = [px, px - r * 1.35, px - r * 0.45, px, px + r * 0.45, px + r * 1.35]
+    ys = [py + r * 0.55, py - r * (0.3 + bank), py - r * 0.15, py - r * 0.05, py - r * 0.15, py - r * (0.3 - bank)]
+    fill_poly(xs, ys, color: "#d6334a", alpha: a)
+    stroke_poly(xs, ys, color: "#ff9aa6", width: 1.5, alpha: a)
+    fill_poly([px - r * 0.25, px, px + r * 0.25], [py - r * 0.15, py + r * 0.35, py - r * 0.15], color: "#ffd0d0", alpha: a)
+    fill_circle(px - r * 0.45, py - r * 0.1, r * 0.13, color: "#ffee66", alpha: a)
+    fill_circle(px + r * 0.45, py - r * 0.1, r * 0.13, color: "#ffee66", alpha: a)
+  } elif e.tipo == "roca" {
+    xs = []
+    ys = []
+    n = len(e.forma)
+    i = 0
+    while i < n {
+      ang = e.rot + i * 6.28318 / n
+      xs.push(px + cos(ang) * r * e.forma[i])
+      ys.push(py + sin(ang) * r * e.forma[i])
+      i += 1
+    }
+    fill_poly(xs, ys, color: "#86735e", alpha: a)
+    stroke_poly(xs, ys, color: "#c9b49a", width: 1.6, alpha: a)
+    fill_circle(px - r * 0.25, py - r * 0.2, r * 0.18, color: "#4a3d31", alpha: a)
+    fill_circle(px + r * 0.3, py + r * 0.25, r * 0.12, color: "#4a3d31", alpha: a)
+  } else {
+    pulso = 0.6 + 0.4 * sin(e.t * 10)
+    i = 0
+    while i < 8 {
+      ang = i * 0.785398 + e.t
+      draw_line(px + cos(ang) * r * 0.7, py + sin(ang) * r * 0.7, px + cos(ang) * r * 1.35, py + sin(ang) * r * 1.35, color: "#ffcc44", width: 2, alpha: a)
+      i += 1
+    }
+    fill_circle(px, py, r, color: "#2a2f3d", alpha: a)
+    stroke_circle(px, py, r, color: "#7f8bb0", width: 1.5, alpha: a)
+    fill_circle(px, py, r * 0.45 * (0.7 + pulso * 0.4), color: "#ff3322", alpha: a)
+  }
+}
+
+def dibujar_nave() {
+  if invul > 0 and floor(reloj * 14) % 2 == 0 { return }
+  px = proy_x(nave_x, ZNAVE)
+  py = proy_y(nave_y, ZNAVE)
+  b = nave_vx / VEL_NAVE          # alabeo al girar
+  v = nave_vy / VEL_NAVE
+  u = 22
+  # vista trasera: las alas se abren hacia nosotros, el morro se aleja hacia el horizonte
+  ly = py + u * (0.1 + b * 0.7)   # punta ala izquierda
+  ry = py + u * (0.1 - b * 0.7)
+  lx = px - u * 2.7
+  rx = px + u * 2.7
+  top = py - u * (1.0 + v * 0.3)  # morro (lejos, pequeño)
+  # alas
+  fill_poly([px - u * 0.4, lx, lx, px - u * 0.7], [top + u * 0.9, ly, ly + u * 0.7, py + u * 0.95], color: "#2f9fd0")
+  fill_poly([px + u * 0.4, rx, rx, px + u * 0.7], [top + u * 0.9, ry, ry + u * 0.7, py + u * 0.95], color: "#237fa8")
+  stroke_poly([px - u * 0.4, lx, lx, px - u * 0.7], [top + u * 0.9, ly, ly + u * 0.7, py + u * 0.95], color: "#aeeaff", width: 1.5)
+  stroke_poly([px + u * 0.4, rx, rx, px + u * 0.7], [top + u * 0.9, ry, ry + u * 0.7, py + u * 0.95], color: "#aeeaff", width: 1.5)
+  # aletas verticales en las puntas
+  fill_poly([lx, lx + u * 0.5, lx + u * 0.35, lx], [ly + u * 0.7, ly + u * 0.7, ly - u * 0.9, ly - u * 0.9], color: "#e6f4ff")
+  fill_poly([rx, rx - u * 0.5, rx - u * 0.35, rx], [ry + u * 0.7, ry + u * 0.7, ry - u * 0.9, ry - u * 0.9], color: "#c3dbe8")
+  # fuselaje: estrecho al fondo (morro), ancho junto a nosotros (popa)
+  fill_poly([px - u * 0.22, px + u * 0.22, px + u * 0.75, px - u * 0.75], [top, top, py + u * 0.95, py + u * 0.95], color: "#e6f4ff")
+  fill_poly([px, px + u * 0.12, px + u * 0.3, px - u * 0.3, px - u * 0.12], [top + u * 0.1, top + u * 0.1, py + u * 0.2, py + u * 0.2, top + u * 0.1], color: "#7fc4e6")
+  # cabina
+  fill_ellipse(px, py - u * 0.15, u * 0.28, u * 0.5, color: "#1b6a99")
+  fill_ellipse(px - u * 0.07, py - u * 0.28, u * 0.08, u * 0.2, color: "#9fe0ff", alpha: 0.8)
+  # motores traseros: toberas mirando hacia nosotros
+  fl = 0.8 + random() * 0.4
+  fill_circle(px - u * 0.45, py + u * 0.75, u * 0.36, color: "#25384a")
+  fill_circle(px + u * 0.45, py + u * 0.75, u * 0.36, color: "#25384a")
+  fill_circle(px - u * 0.45, py + u * 0.75, u * 0.28 * fl, color: "#ff8833", alpha: 0.9)
+  fill_circle(px + u * 0.45, py + u * 0.75, u * 0.28 * fl, color: "#ff8833", alpha: 0.9)
+  fill_circle(px - u * 0.45, py + u * 0.75, u * 0.14 * fl, color: "#fff2b0")
+  fill_circle(px + u * 0.45, py + u * 0.75, u * 0.14 * fl, color: "#fff2b0")
+  # escudo al recibir daño
+  if invul > 0 { stroke_circle(px, py, u * 2.1, color: "#66ccff", width: 2, alpha: 0.5) }
+}
+
+def dibujar_mira() {
+  x0 = proy_x(nave_x, ZNAVE)
+  y0 = proy_y(nave_y + 6, ZNAVE)
+  zm = 900
+  mx = proy_x(nave_x, zm)
+  my = proy_y(nave_y + 6, zm)
+  draw_line(x0, y0, mx, my, color: "#66ff99", width: 1, alpha: 0.15)
+  stroke_circle(mx, my, 11, color: "#66ff99", width: 1.5, alpha: 0.7)
+  draw_line(mx - 17, my, mx - 6, my, color: "#66ff99", width: 1.5, alpha: 0.7)
+  draw_line(mx + 6, my, mx + 17, my, color: "#66ff99", width: 1.5, alpha: 0.7)
+}
+
+def dibujar_hud() {
+  text("PUNTOS " + puntos, x: 14, y: 12, size: 18, color: "#9fe8ff")
+  text("OLEADA " + oleada, x: 14, y: 36, size: 14, color: "#aab4ff")
+  text("RÉCORD " + record, x: WIDTH - 14, y: 12, size: 14, color: "#aab4ff", align: "right")
+  # escudo
+  fill_rect(14, HEIGHT - 28, 160, 12, color: "#0a1030")
+  w = 160 * clamp(escudo / 100.0, 0, 1)
+  col = "#33dd77"
+  if escudo < 55 { col = "#ffcc33" }
+  if escudo < 28 { col = "#ff4433" }
+  fill_rect(14, HEIGHT - 28, w, 12, color: col)
+  stroke_rect(14, HEIGHT - 28, 160, 12, color: "#8fa0ff", width: 1)
+  text("ESCUDO", x: 14, y: HEIGHT - 46, size: 12, color: "#8fa0ff")
+  # vidas
+  i = 0
+  while i < vidas {
+    vx = WIDTH - 24 - i * 30
+    vy = HEIGHT - 24
+    fill_poly([vx, vx - 11, vx + 11], [vy - 11, vy + 7, vy + 7], color: "#e6f4ff")
+    i += 1
+  }
+}
+
+def draw() {
+  dibujar_suelo()
+  dibujar_estrellas()
+
+  # sombras en el suelo (dan la sensación de altura / profundidad)
+  i = 0
+  while i < len(enemigos) {
+    sombra(enemigos[i].x, enemigos[i].z, enemigos[i].r)
+    i += 1
+  }
+  if not game_over { sombra(nave_x, ZNAVE, 34) }
+
+  # ordenar enemigos del más lejano al más cercano (ordenación por inserción)
+  i = 1
+  while i < len(enemigos) {
+    t = enemigos[i]
+    j = i - 1
+    while j >= 0 and enemigos[j].z < t.z {
+      enemigos[j + 1] = enemigos[j]
+      j -= 1
+    }
+    enemigos[j + 1] = t
+    i += 1
+  }
+  i = 0
+  while i < len(enemigos) {
+    dibujar_enemigo(enemigos[i])
+    i += 1
+  }
+
+  # balas enemigas
+  i = 0
+  while i < len(ebalas) {
+    b = ebalas[i]
+    s = FOCAL / b.z
+    px = proy_x(b.x, b.z)
+    py = proy_y(b.y, b.z)
+    fill_circle(px, py, 11 * s, color: "#ff2255", alpha: 0.35)
+    fill_circle(px, py, 6 * s, color: "#ff7799")
+    i += 1
+  }
+
+  # balas del jugador (rayos que se alejan)
+  i = 0
+  while i < len(balas) {
+    b = balas[i]
+    draw_line(proy_x(b.x, b.z), proy_y(b.y, b.z), proy_x(b.x, b.z - 70), proy_y(b.y, b.z - 70), color: "#7dffb0", width: 3 + 6 * FOCAL / b.z / 4, alpha: niebla(b.z))
+    i += 1
+  }
+
+  if not game_over {
+    dibujar_nave()
+    dibujar_mira()
+  }
+
+  # partículas
+  i = 0
+  while i < len(particulas) {
+    p = particulas[i]
+    al = clamp(p.vida / p.max, 0, 1)
+    fill_circle(p.x, p.y, p.r * (0.4 + al), color: p.color, alpha: al)
+    i += 1
+  }
+
+  dibujar_hud()
+
+  if game_over {
+    fill_rect(0, 0, WIDTH, HEIGHT, color: "#000010", alpha: 0.5)
+    text("GAME OVER", x: WIDTH / 2, y: HEIGHT / 2 - 50, size: 48, color: "#ff3a2a", align: "center")
+    text("PUNTOS " + puntos, x: WIDTH / 2, y: HEIGHT / 2 + 8, size: 24, color: "#ffffff", align: "center")
+    text("ENTER o ESPACIO para volver a jugar", x: WIDTH / 2, y: HEIGHT / 2 + 50, size: 16, color: "#aab4ff", align: "center")
+  }
+}
+
+def on_key_down(key) {
+  audio_init()
+  if key == "KeyM" { sonido_on = not sonido_on }
+}

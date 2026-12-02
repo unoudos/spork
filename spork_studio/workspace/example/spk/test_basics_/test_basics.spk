@@ -1,0 +1,16 @@
+#@py
+
+x = 10
+y = 20
+print(x + y)
+
+name = "Spork"
+print("Hola " & name)
+
+arr = [1, 2, 3, 4, 5]
+print(len(arr))
+
+# EXPECT:
+# 30
+# Hola Spork
+# 5

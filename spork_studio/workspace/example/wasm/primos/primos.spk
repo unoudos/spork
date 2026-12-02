@@ -1,0 +1,27 @@
+wasmc{
+rust{
+#[no_mangle]
+pub extern "C" fn es_primo(n: i64) -> i64 {
+    if n <= 1 {
+        return 0; // No es primo
+    }
+    if n <= 3 {
+        return 1; // 2 y 3 son primos
+    }
+    
+    if n % 2 == 0 || n % 3 == 0 {
+        return 0; // Múltiplos de 2 o 3 no son primos
+    }
+    
+    let mut i = 5;
+    while i * i <= n {
+        if n % i == 0 || n % (i + 2) == 0 {
+            return 0;
+        }
+        i += 6;
+    }
+    
+    1 // Si pasa todo, es primo
+}
+}
+}

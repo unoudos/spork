@@ -1,0 +1,49 @@
+
+# Cálculo de Pascua (algoritmo de Gauss) como "servidor de líneas":
+# lee un año por línea y responde una línea ("25 de Abril"). Termina al cerrarse la entrada.
+# Lo lanza pascua.htx con proc("pascua"): el cálculo corre fuera del WebView, en Rust nativo.
+
+while true {
+    s = input()
+    if (s == "") {
+        exitp(0)
+    }
+    anio = int(s)
+    if (anio < 1583 or anio > 2299) {
+        print("Error: el algoritmo de Gauss solo vale para 1583-2299")
+        continue
+    }
+    case anio {
+        when 1583...1700 { M = 22
+                           N = 2 }
+        when 1700...1800 { M = 23
+                           N = 3 }
+        when 1800...1900 { M = 23
+                           N = 4 }
+        when 1900...2100 { M = 24
+                           N = 5 }
+        when 2100...2200 { M = 24
+                           N = 6 }
+        otherwise        { M = 25
+                           N = 0 }
+    }
+    a = anio % 19
+    b = anio % 4
+    c = anio % 7
+    d = (19 * a + M) % 30
+    e = (2 * b + 4 * c + 6 * d + N) % 7
+    if (d + e < 10) {
+        dia = d + e + 22
+        mes = "Marzo"
+    } else {
+        dia = d + e - 9
+        mes = "Abril"
+    }
+    if ((d + e - 9 == 25) and (mes == "Abril") and (d == 28) and (e == 6) and (a > 10)) {
+        dia = 18
+    }
+    if (d + e - 9 == 26 and mes == "Abril") {
+        dia = 19
+    }
+    print("#{dia} de #{mes}")
+}

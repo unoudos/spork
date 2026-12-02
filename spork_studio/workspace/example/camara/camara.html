@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#6750A4">
+<title>Camara</title>
+<link rel="icon" type="image/x-icon" href="assets/favicon.ico">
+<!--HEAD-->
+<link rel="stylesheet" href="assets/spork.min.css">
+<style>:root{--sz-primary:#6750A4;--sz-bg:#f6f8fa;--sz-surface:#ffffff;--sz-on-surface:#1c1b1f}</style>
+</head>
+<body>
+<div id="app"><div class="sz-page">
+
+<div id="camara-root" style="padding:20px;background:#222;color:white;font-family:Arial;text-align:center;">
+        <h2 id="mensaje" style="margin-bottom:12px;">Iniciando cámara...</h2>
+        <video id="video" autoplay playsinline muted style="width:640px;height:480px;border:2px solid #555;border-radius:8px;display:block;margin:0 auto;background:#000;"></video>
+        <pre id="log" style="margin-top:14px;font-size:11px;color:#aaa;text-align:left;background:#111;padding:10px;border-radius:6px;white-space:pre-wrap;word-break:break-all;"></pre>
+      </div><script>const mensaje = document.getElementById("mensaje");
+const video = document.getElementById("video");
+const log = document.getElementById("log");
+function addLog(msg) {
+  log.textContent += new Date().toISOString().slice(11, 23) + "  " + msg + `
+`;
+}
+addLog("navigator.mediaDevices = " + typeof navigator.mediaDevices);
+addLog("getUserMedia = " + typeof navigator.mediaDevices?.getUserMedia);
+if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+  mensaje.textContent = "❌ getUserMedia no disponible en este contexto";
+  addLog("FALLO: API no disponible (origen no seguro o WebView2 bloqueado)");
+} else {
+  navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } }).then((stream) => {
+    addLog("stream OK — tracks: " + stream.getVideoTracks().length);
+    addLog("track[0] = " + (stream.getVideoTracks()[0]?.label || "sin label"));
+    addLog("track estado = " + (stream.getVideoTracks()[0]?.readyState || "?"));
+    video.srcObject = stream;
+    video.onloadedmetadata = () => {
+      addLog("video metadata cargada — " + video.videoWidth + "x" + video.videoHeight);
+      video.play().then(() => {
+        addLog("video.play() OK");
+        mensaje.textContent = "✔ Cámara activa";
+      }).catch((e) => {
+        addLog("video.play() ERROR: " + e.message);
+      });
+    };
+    video.onerror = (e) => addLog("video.onerror: " + JSON.stringify(e));
+  }).catch((err) => {
+    addLog("CATCH: " + err.name + " — " + err.message);
+    mensaje.textContent = "❌ Error: " + err.name;
+  });
+}
+</script>
+
+
+</div></div>
+<script>
+window.__state = {};
+
+
+
+
+
+
+
+
+
+
+
+</script>
+</body>
+</html>

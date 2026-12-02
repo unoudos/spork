@@ -1,0 +1,8 @@
+python {
+  import numpy as np
+  datos = [3, 1, 4, 1, 5, 9, 2, 6]
+  media = float(np.mean(datos))
+  ordenado = np.sort(datos).tolist()
+}
+print("Media: #{media}")        # las variables vuelven a Spork
+print("Orden: #{ordenado}")
