@@ -1,11 +1,11 @@
-// htx-page.mjs — plantilla base para un .htx: una página fija + sporkc.js + el script Spork.
+// htx-page.mjs — plantilla base para un .htx: una página fija + sporkw.js + el script Spork.
 //   node htx-page.mjs ajedrez.htx            → ajedrez.html  (referencia el .htx: src="ajedrez.htx"; necesita http, p. ej. spkui)
 //   node htx-page.mjs ajedrez.htx --inline   → ajedrez.inline.html (lleva el código dentro; vale con doble clic)
-//   --sporkc ruta/sporkc.js  (por defecto assets/sporkc.js junto a la página)
+//   --sporkw ruta/sporkw.js  (por defecto assets/sporkw.js junto a la página; --sporkc se sigue aceptando)
 import fs from 'node:fs'; import path from 'node:path';
 const [file, ...rest] = process.argv.slice(2);
-if (!file) { console.error('uso: node htx-page.mjs app.htx [--inline] [--sporkc assets/sporkc.js]'); process.exit(1); }
-const inline = rest.includes('--inline'), sc = rest.includes('--sporkc') ? rest[rest.indexOf('--sporkc') + 1] : 'assets/sporkc.js';
+if (!file) { console.error('uso: node htx-page.mjs app.htx [--inline] [--sporkw assets/sporkw.js]'); process.exit(1); }
+const inline = rest.includes('--inline'), fl = rest.includes('--sporkw') ? '--sporkw' : '--sporkc', sc = rest.includes(fl) ? rest[rest.indexOf(fl) + 1] : 'assets/sporkw.js';
 const src = fs.readFileSync(file, 'utf8'), name = path.basename(file).replace(/\.(htx|spk)$/i, '');
 const title = (src.match(/^#\s*@title\s+["']([^"']+)["']/m) || [])[1] || name;
 const dir0 = path.dirname(file), fav = fs.existsSync(path.join(dir0, 'assets', 'favicon.png')) && !fs.existsSync(path.join(dir0, 'assets', 'favicon.ico')) ? 'favicon.png' : 'favicon.ico';   // convención: assets/favicon.ico|png (también es el icono de la ventana en spkui)
@@ -24,4 +24,4 @@ ${body}
 </body></html>
 `;
 const out = path.join(path.dirname(file), name + (inline ? '.inline.html' : '.html'));
-fs.writeFileSync(out, html); console.log('→', out, (html.length / 1024).toFixed(1) + ' KB' + (inline ? ' + sporkc.js' : ''));
+fs.writeFileSync(out, html); console.log('→', out, (html.length / 1024).toFixed(1) + ' KB' + (inline ? ' + sporkw.js' : ''));

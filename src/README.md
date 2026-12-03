@@ -17,7 +17,7 @@ Nota: `sketch.ts` existe dos veces a propósito: `core/sketch.ts` (web, síncron
 ## Scripts (solo Bun; `bun install` una vez para esbuild)
 | comando | qué hace |
 |---|---|
-| `bun run build:core` | `core/` → `dist/core/sporkc.core.js` (spkui y Android) y `dist/core/sporkc.js` (modo Brython) + `dist/core/libs` |
+| `bun run build:core` | `core/` → `dist/core/sporkc.core.js` (spkui y Android) y `dist/core/sporkw.js` (modo Brython) + `dist/core/libs` |
 | `bun run build:cli` | `bun build spork.ts --outfile ../run/src/sporkc.js --target=bun --minify` (el que lleva `spork.exe`; después `cargo build --release` en `run/`) |
 | `bun run sync:spkui` | copia `sporkc.core.js` a `../spkui/src/web/` y a los assets de `spkui-android` (después recompilar spkui) |
 | `bun run build` | los tres anteriores en orden |
@@ -148,8 +148,8 @@ Notas: `noOOB: true` es necesario (con pocos árboles la librería falla en el c
 - `core/` — compilador de apps visuales SIN Bun (`host.ts` = único acoplamiento). `bun run build:core` → `dist/core/sporkc.core.js` (global `SporkCore`).
 Android: assets/spork/sporkc.core.js + bootstrap.html (SporkCore.createCompiler(host)); ruta /__sporkc.core.js en SpkuiServer.kt. Copias: *.bak_shim / *.bak_core.
 
-## Modo Brython (sporkc.js)
-`dist/core/sporkc.js` (342 KB, ~gzip abajo): `<script src="sporkc.js"></script>` + `<script type="text/spork">…</script>` (o `src="x.spk"`, requiere http).
+## Modo Brython (sporkw.js)
+`dist/core/sporkw.js` (~310 KB): `<script src="sporkw.js"></script>` + `<script type="text/spork">…</script>` (o `src="x.spk"`, requiere http).
 Compila a JS en el navegador y lo ejecuta en orden; el runtime (`__spkWeb`, `puts`, input…) solo se incluye si el código lo usa; `print` va a un `<pre id="spork-console">` (se crea si falta).
 ts{} necesita cargar antes `ts-strip.js`. Prueba: `node test-brython.mjs` (jsdom) y abrir `dist/core/demo.html`.
 
@@ -159,7 +159,7 @@ Copias anteriores: `../old/src2_bak_pre_core/` y las carpetas `src2/` y `src-web
 
 ## #@wasm e `import "wasm=…"`
 - `#@wasm` en un `.spk`: el fichero entero es el cuerpo de un `wasmc{}` (un `rust{}` dentro equivale a `wasm{ rust{} }`). `spork run modulo.spk` compila con cargo una sola vez y deja `assets/modulo.wasm` (+ `.wasm.json`, `.wasm.js`).
-- Las apps (`.spk` visual, `.htx`, `.htv`, modo script de sporkc.js) lo usan con `import "wasm=modulo.wasm"`: sus funciones quedan como globales y el programa espera a que cargue. No necesita Bun ni cargo.
+- Las apps (`.spk` visual, `.htx`, `.htv`, modo script de sporkw.js) lo usan con `import "wasm=modulo.wasm"`: sus funciones quedan como globales y el programa espera a que cargue. No necesita Bun ni cargo.
 - `wasm{}`/`wasmc{}` dentro de una app ya no se compilan en `run` (aviso); `SPORK_WASM_INLINE=1` recupera el modo antiguo.
 - Prueba del cargador: `node test-wasm.mjs`.
 

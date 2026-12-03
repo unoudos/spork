@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { JSDOM } = createRequire(path.join(here, '../../../spkui-android/tools/package.json'))('jsdom');
-const js = fs.readFileSync(path.join(here, '../../dist/core/sporkc.js'), 'utf8');
+const js = fs.readFileSync(path.join(here, '../../dist/core/sporkw.js'), 'utf8');
 const page = (body) => `<!doctype html><html><head></head><body>${body}</body></html>`;
 async function t(name, body, check) {
   const errs = []; const dom = new JSDOM(page(body), { runScripts: 'dangerously', url: 'http://localhost/', pretendToBeVisual: true });

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="icon" href="assets/favicon.ico">
+</head>
+<body>
+<script src="assets/sporkw.js"></script>
+<script type="text/spork">
+# @title "Contador"
+# @windowW 360
+# @windowH 260
+#form {"title":"Contador","w":360,"h":260,"color":"#6200ee","state":"","layout":"flow","dark":"0","native":"1","pagex":""}
+
+import "web"
+
+window "Contador", 360, 260, primary: "#6200ee" {
+  #ctl {"id":"Card1","t":"card","x":0,"y":0,"w":200,"h":120,"p":{"bg":"#ffffff","radius":"16","bw":"1","bc":"#e5e5ea"}}
+  card style: "background:#ffffff;border-radius:16px;border:1px solid #e5e5ea" {
+    #ctl {"id":"Heading11","t":"h1","x":0,"y":0,"w":220,"h":40,"p":{"text":"Contador","align":"center","self":"center"},"par":"Card1"}
+    h1 "Contador", style: "text-align:center"
+    #ctl {"id":"Label1","t":"label","x":0,"y":0,"w":100,"h":24,"p":{"text":"Valor: {}","bind":"n","init":"0","self":"center","align":"center"},"par":"Card1"}
+    bind "n", "Valor: {}", style: "text-align:center"
+    #ctl {"id":"Row1","t":"row","x":0,"y":0,"w":200,"h":56,"p":{"wrap":"1","pad":"12"},"par":"Card1"}
+    row style: "padding:12px" {
+      #ctl {"id":"Button1","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"+1","variant":"filled","name":"mas","onClick":"global n\nn = n + 1\nui.set(\"n\", n)","self":"center"},"par":"Row1"}
+      button "mas", "+1"
+      #ctl {"id":"Button2","t":"button","x":0,"y":0,"w":112,"h":40,"p":{"text":"Reset","variant":"outlined","name":"reset","onClick":"global n\nn = 0\nui.set(\"n\", n)"},"par":"Row1"}
+      button "reset", "Reset", variant: "outlined"
+    }
+  }
+  state "n", 0
+}
+
+# <<handlers>>
+ui.on("mas", fn() {
+  global n
+  n = n + 1
+  ui.set("n", n)
+})
+ui.on("reset", fn() {
+  global n
+  n = 0
+  ui.set("n", n)
+})
+# <</handlers>>
+
+n = 0
+</script>
+</body>
+</html>

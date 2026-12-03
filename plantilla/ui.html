@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Contador</title>
+<link rel="icon" href="assets/favicon.ico">
+<link rel="stylesheet" href="assets/spork.min.css">
+</head>
+<body>
+<div id="app"></div>
+
+<!-- 1. widgets: ui.js pinta el árbol (mismos nombres que UI.md) -->
+<script src="assets/ui.min.js"></script>
+
+<script>
+var ui = { on: Ui.on, set: Ui.set, get: Ui.get, every: Ui.every, cancel: Ui.cancel, plot_data: Ui.plot, push: Ui.push, build: Ui.build };
+Ui.build({ theme: "light", state: { n: 0 }, c: [
+  { t: "card", c: [
+    { t: "h1", text: "Contador" },
+    { t: "p",  bind: "n", text: "Valor: {}" },
+    { t: "row", c: [
+      { t: "button", id: "mas",   text: "+1" },
+      { t: "button", id: "reset", text: "Reset", variant: "outlined" }
+    ]}
+  ]}
+]});
+</script>
+
+<!-- 2. lógica: Spork, compilado al abrir la página -->
+<script src="assets/sporkw.js"></script>
+<script type="text/spork">
+n = 0
+
+ui.on("mas", fn() {
+  global n
+  n = n + 1
+  ui.set("n", n)
+})
+
+ui.on("reset", fn() {
+  global n
+  n = 0
+  ui.set("n", n)
+})
+</script>
+</body>
+</html>

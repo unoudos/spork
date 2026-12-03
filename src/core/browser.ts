@@ -1,4 +1,4 @@
-// browser.ts — sporkc.js "tipo Brython": <script src="sporkc.js"></script> + <script type="text/spork">…</script>
+// browser.ts — sporkw.js "tipo Brython": <script src="sporkw.js"></script> + <script type="text/spork">…</script>
 // Compila el Spork de la página a JS en el propio navegador (sin servidor, sin Bun) y lo ejecuta, en orden.
 import './assets_web';
 import { compileScript } from './spork_core';
@@ -19,7 +19,7 @@ const host: Host = {
   transform: (code, loader) => {
     if (loader === 'js') return String(code);
     const sc = window.__sucrase;                                      // ts{}: ts-strip.js opcional (<script src="ts-strip.js">)
-    if (!sc) throw new Error('ts{} necesita ts-strip.js cargado antes que sporkc.js');
+    if (!sc) throw new Error('ts{} necesita ts-strip.js cargado antes que sporkw.js');
     return sc.transform(String(code), { transforms: ['typescript'], disableESTransforms: true }).code;
   },
   cwd: '/', libDirs: ['/spork-libs'],
