@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mis discos</title>
+<!-- App de prueba de ui.js: pestañas, tabla ordenable, búsqueda, diálogo, avisos, preguntas, atajos
+     y datos guardados entre sesiones (SQLite con spkui compilado con --features sql; si no, el navegador). -->
+<link rel="stylesheet" href="spork.min.css">
+<script src="ui.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const GENEROS = "Rock|Pop|Jazz|Electrónica|Clásica|Hip hop|Flamenco|Otro";
+
+Ui.build({ theme: "dark", primary: "#7c4dff", state: { discos: [], vista: [], resumen: "", editar: false }, c: [
+  { t: "row", c: [
+    { t: "h2", text: "💿 Mis discos", grow: 1 },
+    { t: "button", id: "nuevo", text: "+ Añadir", title: "Ctrl+N" } ] },
+
+  { t: "tabs", id: "pestana", persist: true, c: [
+    { t: "tab", text: "Colección", c: [
+      { t: "row", align: "start", c: [
+        { t: "input", id: "buscar", placeholder: "Buscar título, grupo o género…", live: true, grow: 1 },
+        { t: "span", bind: "resumen" } ] },
+      { t: "table", id: "tabla", bind: "vista", cols: "titulo=Título|grupo=Grupo|anio=Año|genero=Género",
+        sort: true, striped: true, empty: "No hay discos. Pulsa «+ Añadir» o Ctrl+N." },
+      { t: "p", text: "Pulsa una fila para borrarla · pulsa una cabecera para ordenar", style: "opacity:.6;font-size:.85rem" } ] },
+    { t: "tab", text: "Ajustes", value: "ajustes", c: [
+      { t: "row", align: "start", c: [ { t: "span", text: "Tema" },
+        { t: "select", id: "tema", options: "dark=Oscuro|light=Claro", persist: true, style: "width:auto" } ] },
+      { t: "row", align: "start", c: [ { t: "button", id: "vaciar", text: "Borrar toda la colección", variant: "danger" } ] } ] } ] },
+
+  { t: "dialog", id: "dlg", show: "editar", text: "Nuevo disco", c: [
+    { t: "input", id: "titulo", placeholder: "Título" },
+    { t: "input", id: "grupo", placeholder: "Grupo o artista" },
+    { t: "row", align: "start", c: [
+      { t: "input", id: "anio", type: "number", min: 1900, max: 2100, value: "" },
+      { t: "select", id: "genero", options: GENEROS, grow: 1 } ] },
+    { t: "row", align: "end", c: [
+      { t: "button", id: "cancelar", text: "Cancelar", variant: "outlined" },
+      { t: "button", id: "guardar", text: "Guardar" } ] } ] },
+
+  { t: "shortcut", keys: "Ctrl+N", emit: "nuevo" },
+  { t: "shortcut", keys: "Ctrl+F", emit: "foco_buscar" }
+] });
+
+Ui.persist("discos");                                   // la colección completa (la tabla muestra «vista», ya filtrada)
+
+// ── vista filtrada + resumen ──
+function refrescar() {
+  const q = String(Ui.get("buscar") || "").trim().toLowerCase(), todos = Ui.get("discos") || [];
+  const v = q ? todos.filter(d => [d.titulo, d.grupo, d.genero, d.anio].join(" ").toLowerCase().includes(q)) : todos;
+  Ui.set("vista", v);
+  Ui.set("resumen", q ? v.length + " de " + todos.length : todos.length + (todos.length === 1 ? " disco" : " discos"));
+}
+Ui.on("ui:ready", () => { Ui.theme(Ui.get("tema")); refrescar(); });
+Ui.on("buscar", refrescar);
+Ui.on("foco_buscar", () => { Ui.set("pestana", "Colección"); document.getElementById("buscar").focus(); });
+
+// ── añadir ──
+Ui.on("nuevo", () => {
+  ["titulo", "grupo", "anio"].forEach(k => Ui.set(k, ""));
+  Ui.set("editar", true);
+  setTimeout(() => document.getElementById("titulo").focus(), 0);
+});
+Ui.on("cancelar", () => Ui.set("editar", false));
+Ui.on("guardar", () => {
+  const titulo = String(Ui.get("titulo") || "").trim();
+  if (!titulo) { Ui.toast("Falta el título", "warning"); return; }
+  const anio = Number(Ui.get("anio")) || "";
+  Ui.set("discos", [...Ui.get("discos"), { id: Date.now(), titulo, grupo: String(Ui.get("grupo") || "").trim(), anio, genero: Ui.get("genero") }]);
+  Ui.set("editar", false);
+  refrescar();
+  Ui.toast("«" + titulo + "» añadido", "success");
+});
+
+// ── borrar ──
+let aBorrar = null;
+Ui.on("tabla:row", d => { aBorrar = d.item; Ui.ask("borrar", "¿Borrar «" + d.item.titulo + "»?", { yes: "Borrar" }); });
+Ui.on("borrar", ok => {
+  if (!ok || !aBorrar) return;
+  Ui.set("discos", Ui.get("discos").filter(x => x.id !== aBorrar.id));
+  refrescar(); Ui.toast("Borrado"); aBorrar = null;
+});
+Ui.on("vaciar", () => Ui.ask("vaciar_ok", "¿Borrar los " + Ui.get("discos").length + " discos? No se puede deshacer.", { yes: "Borrar todo" }));
+Ui.on("vaciar_ok", ok => { if (ok) { Ui.set("discos", []); refrescar(); Ui.toast("Colección vacía", "warning"); } });
+
+// ── ajustes ──
+Ui.on("tema", t => Ui.theme(t));
+</script>
+</body>
+</html>
