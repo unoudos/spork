@@ -1,8 +1,0 @@
-com.spork.vortex_cuantico.app-pngs-0 C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\build\generated\res\pngs\debug
-com.spork.vortex_cuantico.app-updated_navigation_xml-1 C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\build\generated\updated_navigation_xml\debug
-com.spork.vortex_cuantico.app-packageDebugResources-2 C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\build\intermediates\incremental\debug\packageDebugResources\merged.dir
-com.spork.vortex_cuantico.app-packageDebugResources-3 C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\build\intermediates\incremental\debug\packageDebugResources\stripped.dir
-com.spork.vortex_cuantico.app-debug-4 C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\build\intermediates\merged_res\debug\mergeDebugResources
-com.spork.vortex_cuantico.app-debug-5 C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\debug\res
-com.spork.vortex_cuantico.app-main-6 C:\00\spork_studio\workspace\example\three\vortex_cuantico\kt_app\app\src\main\res
-gradleHome-0 C:\Users\uno_u\.gradle

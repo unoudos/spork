@@ -1,2 +1,0 @@
-com.spork.iss_tracker
-style AppTheme

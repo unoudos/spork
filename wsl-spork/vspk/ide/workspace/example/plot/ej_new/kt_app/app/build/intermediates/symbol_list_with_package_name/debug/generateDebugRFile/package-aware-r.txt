@@ -1,2 +1,0 @@
-com.spork.ej_new
-style AppTheme
