@@ -150,7 +150,10 @@ fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
 
 // ── El backend ───────────────────────────────────────────────────────────────────────────────────────────────────
 
+mod lsp;   // puente LSP (servidores de lenguaje de una lista cerrada)
+
 pub struct Studio {
+    lsp: lsp::Hub,
     pub root: String,                 // carpeta del IDE (junto a index.htv)
     ws_override: String,              // "Abrir carpeta": carpeta que contiene el proyecto
     ws_only: String,                  // nombre del proyecto abierto
@@ -162,7 +165,7 @@ pub struct Studio {
 
 impl Studio {
     pub fn new(root: &str) -> Studio {
-        Studio { root: root.to_string(), ws_override: String::new(), ws_only: String::new(), run_child: None, run_script: String::new(), pv: None, startup: Value::Null }
+        Studio { lsp: lsp::Hub::default(), root: root.to_string(), ws_override: String::new(), ws_only: String::new(), run_child: None, run_script: String::new(), pv: None, startup: Value::Null }
     }
     pub fn workspace(&self) -> String { if !self.ws_override.is_empty() { self.ws_override.clone() } else { path_join(&self.root, "workspace") } }
     pub fn set_root(&mut self, root: &str, project: &str) { self.ws_override = root.to_string(); self.ws_only = project.to_string(); }
@@ -305,6 +308,10 @@ impl Studio {
             }
             "php" => format!("php {}", quote_arg(&name)),
             "jl" => format!("julia {}", quote_arg(&name)),
+            // Consola en C / C++ / C#: se compila a un ejecutable temporal y se lanza (C# con dotnet run de fichero suelto, .NET 10+)
+            "c" => format!("gcc {} -O2 -o {} && {}", quote_arg(&name), quote_arg(&tmpexe), quote_arg(&tmpexe)),
+            "cpp" | "cc" | "cxx" => format!("g++ {} -O2 -std=c++17 -o {} && {}", quote_arg(&name), quote_arg(&tmpexe), quote_arg(&tmpexe)),
+            "cs" => format!("dotnet run {}", quote_arg(&name)),
             "java" => {   // app.java + app_ui.java: se compilan juntos y se ejecuta la clase app (hace falta dev.spkui.Spkui en el classpath: ~/.spork/jars)
                 let ui = format!("{stem}_ui.java");
                 let files = if Path::new(&path_join(cwd, &ui)).is_file() { format!("{} {}", quote_arg(&name), quote_arg(&ui)) } else { quote_arg(&name) };
@@ -408,7 +415,7 @@ impl Studio {
         let mut line = self.spork_line(&fa);
         let mut visual = false;
         if !srcabs.is_empty() && Path::new(&srcabs).exists() {
-            let ol = if args.first().map(|x| x.as_str()) == Some("pack") { String::new() } else { self.other_run_line(&srcabs, &cwd) };
+            let ol = if matches!(args.first().map(|x| x.as_str()), Some("pack") | Some("build")) { String::new() } else { self.other_run_line(&srcabs, &cwd) };
             let src_text = fs::read_to_string(&srcabs).unwrap_or_default();
             if !ol.is_empty() {
                 line = ol;
@@ -431,7 +438,7 @@ impl Studio {
                 if h == "@wasm" || h.starts_with("@wasm ") || h == "@wasm-spk" || h.starts_with("@wasm-spk ") { visual = true; break; }
             }
         }
-        if args.first().map(|x| x.as_str()) == Some("pack") { visual = true; }   // `spork pack`: su salida («WSK creado…») se muestra en el panel, sin abrir consola
+        if matches!(args.first().map(|x| x.as_str()), Some("pack") | Some("build")) { visual = true; }   // `spork pack`: su salida («WSK creado…») se muestra en el panel, sin abrir consola
         if visual {
             let log = temp_file("spk_runlog_", ".txt");
             let _ = fs::write(&log, "");
@@ -579,6 +586,15 @@ impl Studio {
             "file" => self.read_one(&s("name")),
             "save" => self.save_one(&s("name"), &s("content")),
             "new" => self.new_project(&s("name"), &s("type")),
+            "lsp_start" => {
+                let lang = a["lang"].as_str().unwrap_or("").to_string();
+                let rel = a["root"].as_str().and_then(safe_rel).unwrap_or_default();
+                let abs = if rel.is_empty() { self.workspace() } else { self.ws_path(&rel) };
+                self.lsp.start(&lang, &abs)
+            }
+            "lsp_send" => { let id = a["id"].as_u64().unwrap_or(0) as u32; let m = a["msg"].as_str().unwrap_or("").to_string(); self.lsp.send(id, &m) }
+            "lsp_poll" => { let id = a["id"].as_u64().unwrap_or(0) as u32; self.lsp.poll(id) }
+            "lsp_stop" => { let id = a["id"].as_u64().unwrap_or(0) as u32; self.lsp.stop(id) }
             "run" => { let args: Vec<String> = a["args"].as_array().map(|v| v.iter().map(|x| x.as_str().map(String::from).unwrap_or_else(|| x.to_string())).collect()).unwrap_or_default(); self.run_spork(&args) }
             "runlog" => self.run_log(a),
             "preview" => self.preview(&s("name")),

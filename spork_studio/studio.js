@@ -529,6 +529,23 @@ const num0 = v => (v === undefined || v === '' || isNaN(+v)) ? 0 : +v;
 
 // ── Lenguaje del programa: el diseño (árbol de ui.js) se escribe en el lenguaje elegido; Spork es el predeterminado ──
 const LANGS = { Spork: null, Python: { ext: 'py', cm: '#' }, TypeScript: { ext: 'ts', cm: '//' }, PHP: { ext: 'php', cm: '//' }, Go: { ext: 'go', cm: '//' }, 'C#': { ext: 'cs', cm: '//' }, C: { ext: 'c', cm: '//' }, 'C++': { ext: 'cpp', cm: '//' }, Rust: { ext: 'rs', cm: '//' }, Java: { ext: 'java', cm: '//' }, Kotlin: { ext: 'kt', cm: '//' }, Julia: { ext: 'jl', cm: '#' } };
+// Consola: los mismos lenguajes + JavaScript (en Visual JS aún no tiene generador de interfaz)
+const CLANGS = {}; for (const k of Object.keys(LANGS)) { CLANGS[k] = LANGS[k]; if (k === 'TypeScript') CLANGS.JavaScript = { ext: 'js', cm: '//' }; }
+const HOLA = {
+  py: n => `print("Hola desde ${n}")\n`,
+  js: n => `console.log("Hola desde ${n}");\n`,
+  ts: n => `const nombre: string = "${n}";\nconsole.log("Hola desde " + nombre);\n`,
+  php: n => `<?php\necho "Hola desde ${n}\\n";\n`,
+  go: n => `package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("Hola desde ${n}")\n}\n`,
+  cs: n => `Console.WriteLine("Hola desde ${n}");\n`,
+  c: n => `#include <stdio.h>\n\nint main(void) {\n    printf("Hola desde ${n}\\n");\n    return 0;\n}\n`,
+  cpp: n => `#include <iostream>\n\nint main() {\n    std::cout << "Hola desde ${n}" << std::endl;\n    return 0;\n}\n`,
+  rs: n => `fn main() {\n    println!("Hola desde ${n}");\n}\n`,
+  java: n => `public class main {\n    public static void main(String[] args) {\n        System.out.println("Hola desde ${n}");\n    }\n}\n`,
+  kt: n => `fun main() {\n    println("Hola desde ${n}")\n}\n`,
+  jl: n => `println("Hola desde ${n}")\n`,
+};
+const MAIN_RE = /\/(app|main)\.spk$|\/main\.(py|js|ts|php|go|cs|c|cpp|rs|java|kt|jl)$/;
 function genLangFiles(base) {   // base = ruta sin extensión → [{name, code, once}]
   const lang = S.form.lang, L = LANGS[lang]; if (!L) return [];
   const T = JSON.parse(genUiTree()), dir = base.slice(0, base.lastIndexOf('/') + 1), nm0 = base.slice(base.lastIndexOf('/') + 1).replace(/\W/g, '_'), nm = /^\d/.test(nm0) ? '_' + nm0 : nm0;
@@ -1950,21 +1967,22 @@ const wShow = v => { $('#welcome').style.display = v ? 'flex' : 'none'; if (v) {
 // Proyectos existentes (carpetas del workspace): se elige uno y se trabaja DENTRO de esa carpeta
 function wProjects() {
   const box = $('#wproj'), tt = $('#wprojt'); if (!box) return;
-  const ps = S.projects.filter(p => p.files.some(f => /\/(app|main)\.spk$/.test(f)));
+  const ps = S.projects.filter(p => p.files.some(f => MAIN_RE.test(f)));
   tt.style.display = ps.length ? '' : 'none'; box.innerHTML = '';
   ps.forEach(p => {
-    const main = p.files.find(f => /\/app\.spk$/.test(f)) || p.files.find(f => /\/main\.spk$/.test(f));
+    const main = p.files.find(f => /\/app\.spk$/.test(f)) || p.files.find(f => /\/main\.spk$/.test(f)) || p.files.find(f => MAIN_RE.test(f));
     const b = document.createElement('button'); b.className = 'b'; b.textContent = '📁 ' + p.name; b.title = main;
     b.onclick = async () => { wShow(0); S.open.add(p.name); setMode(/\/app\.spk$/.test(main) ? 'visual' : 'console'); await openFile(main); };
     box.appendChild(b);
   });
 }
-$('#wl').innerHTML = Object.keys(LANGS).map(k => `<option>${k}${k === 'Spork' ? ' (predeterminado)' : ''}</option>`).join('');
+const wFillLangs = () => { const sel = $('#wl'), cur = sel.value, L = wKind === 'visual' ? LANGS : CLANGS; sel.innerHTML = Object.keys(L).map(k => `<option>${k}${k === 'Spork' ? ' (predeterminado)' : ''}</option>`).join(''); if ([...sel.options].some(o => o.value === cur)) sel.value = cur; };
+wFillLangs();
 const wLang = () => $('#wl').value.replace(' (predeterminado)', '');
 $('#wl').onchange = () => { wPre(); };
-const wPre = () => { const w = $('#wlw'); if (w) w.style.display = wKind === 'visual' ? '' : 'none'; const L = LANGS[wLang()]; $('#wpre').textContent = `workspace/${$('#wn').value || '…'}/${wKind === 'visual' ? 'app.spk' : 'main.spk'}` + (wKind === 'visual' && L ? ` + app.${L.ext}` : ''); };
+const wPre = () => { const L = (wKind === 'visual' ? LANGS : CLANGS)[wLang()], d = `workspace/${$('#wn').value || '…'}/`; $('#wpre').textContent = wKind === 'visual' ? d + 'app.spk' + (L ? ` + app.${L.ext}` : '') : d + 'main.' + (L ? L.ext : 'spk'); };
 const wPre0 = () => $('#wpre').textContent = `workspace/${$('#wn').value || '…'}/${wKind === 'visual' ? 'app.spk' : 'main.spk'}`;
-document.querySelectorAll('.wc').forEach(c => c.onclick = () => { wKind = c.dataset.k; document.querySelectorAll('.wc').forEach(x => x.classList.toggle('on', x === c)); wPre(); wGallery(); });
+document.querySelectorAll('.wc').forEach(c => c.onclick = () => { wKind = c.dataset.k; document.querySelectorAll('.wc').forEach(x => x.classList.toggle('on', x === c)); wFillLangs(); wPre(); wGallery(); });
 wGallery();
 $('#wn').oninput = wPre; wPre();
 $('#wn').onkeydown = e => { if (e.key === 'Enter') $('#wCreate').click(); };
@@ -1974,6 +1992,14 @@ $('#wCreate').onclick = async () => {
     const r = await apiNewProject(name, wKind);
     if (!r || r.ok === false) throw new Error(r?.error || 'no se pudo crear');
     wShow(0); setMode(wKind); S.open.add(r.projectName || name); await loadList();
+    const CL = wKind === 'console' && CLANGS[wLang()];
+    if (CL && r.mainFile) {   // consola en otro lenguaje: solo main.<ext>, sin .spk
+      const f = r.mainFile.replace(/\.spk$/, '.' + CL.ext), code = (HOLA[CL.ext] || (n => `${CL.cm} ${n}\n`))(r.projectName || name);
+      await apiSave(f, code);
+      try { await _call('fsop', { op: 'delete', from: r.mainFile, to: '', dir: false }); } catch (e) { }
+      await loadList(); S.cache[f] = code; await openFile(f, true); status('Proyecto de consola en ' + wLang() + ': ' + f);
+      return;
+    }
     if (r.mainFile) {
       let c = (await apiReadFile(r.mainFile)).content ?? '';
       if (/^\s*import\s+"gui"/m.test(c)) { c = c.replace(/^(\s*import\s+)"gui"/m, '$1"web"'); await apiSave(r.mainFile, c); }
@@ -1994,7 +2020,7 @@ async function pickDir() {
   S.cache = {}; S.dirty = new Set(); S.active = ''; S.open = new Set([r.project]);
   await loadList();
   const p = S.projects.find(x => x.name === r.project);
-  const main = p && (p.files.find(f => /\/app\.spk$/.test(f)) || p.files.find(f => /\/main\.spk$/.test(f)) || p.files[0]);
+  const main = p && (p.files.find(f => /\/app\.spk$/.test(f)) || p.files.find(f => /\/main\.spk$/.test(f)) || p.files.find(f => MAIN_RE.test(f)) || p.files[0]);
   if (!main) { status('La carpeta ' + r.project + ' no tiene app.spk ni main.spk', true); wShow(1); return; }
   wShow(0); setMode(/\/app\.spk$/.test(main) ? 'visual' : 'console'); await openFile(main);
   status('Abierto en su carpeta real: ' + r.root + '/' + main);
@@ -2430,18 +2456,18 @@ function spkParseErr(t) {   // línea de la salida → { file?, line, col?, msg 
   const resolveFile = f => { if (!f) return S.active; const n = f.replace(/\\/g, '/'), all = projFiles(); return all.find(x => x === n) || all.find(x => x.endsWith('/' + n)) || all.find(x => base(x) === base(n)) || S.active; };
   function applyMarkers() {
     if (!S.mon || !S.ed) return; const model = S.ed.getModel(); if (!model) return;
-    S.mon.editor.setModelMarkers(model, 'spork', S.probs.filter(p => p.file === S.active).map(p => {
+    S.mon.editor.setModelMarkers(model, 'spork', S.probs.concat(S.syn || []).filter(p => p.file === S.active).map(p => {
       const ln = Math.max(1, Math.min(p.line, model.getLineCount())), c0 = p.col || model.getLineFirstNonWhitespaceColumn(ln) || 1, w = p.col ? model.getWordAtPosition({ lineNumber: ln, column: p.col }) : null;
-      return { severity: S.mon.MarkerSeverity.Error, message: p.msg, source: 'spork', startLineNumber: ln, startColumn: c0, endLineNumber: ln, endColumn: w ? w.endColumn : model.getLineMaxColumn(ln) };
+      return { severity: p.sev === 'w' ? S.mon.MarkerSeverity.Warning : S.mon.MarkerSeverity.Error, message: p.msg, source: p.kind === 'syn' ? 'sintaxis' : p.kind === 'lsp' ? 'lsp' : 'spork', startLineNumber: ln, startColumn: c0, endLineNumber: ln, endColumn: w ? w.endColumn : model.getLineMaxColumn(ln) };
     }));
   }
   function renderProbs() {
-    const n = S.probs.length, el = $('#prob'), tb = $('#otProb');
+    const all = S.probs.concat(S.syn || []), n = all.length, el = $('#prob'), tb = $('#otProb');
     if (tb) { tb.textContent = 'Problemas' + (n ? ' (' + n + ')' : ''); tb.classList.toggle('has', n > 0); }
     if (!el) return;
-    el.innerHTML = n ? S.probs.map((p, i) => `<div class="pe" data-i="${i}"><i class="ti ti-alert-circle"></i><b>${E(base(p.file))}:${p.line}</b><span>${E(p.msg)}</span></div>`).join('') : '<div class="pn">Sin problemas. Los errores de «Ejecutar» con línea aparecen aquí y subrayados en el editor.</div>';
+    el.innerHTML = n ? all.map((p, i) => `<div class="pe" data-i="${i}"><i class="ti ti-alert-circle"></i><b>${E(base(p.file))}:${p.line}${p.col ? ':' + p.col : ''}</b><span>${E(p.msg)}</span>${p.kind === 'syn' || p.kind === 'lsp' ? '<em style="opacity:.55;margin-left:6px">[' + (p.kind === 'lsp' ? 'lsp' : 'sintaxis') + ']</em>' : ''}</div>`).join('') : '<div class="pn">Sin problemas. Los errores de «Ejecutar» con línea aparecen aquí y subrayados en el editor.</div>';
   }
-  $('#prob') && $('#prob').addEventListener('click', e => { const r = e.target.closest('.pe'); if (!r) return; const p = S.probs[+r.dataset.i]; if (p) openAt(p.file, p.line); });
+  $('#prob') && $('#prob').addEventListener('click', e => { const r = e.target.closest('.pe'); if (!r) return; const p = S.probs.concat(S.syn || [])[+r.dataset.i]; if (p) openAt(p.file, p.line); });
   // Python: «File "x.py", line N» guarda el último marco propio; la línea final «XxxError: …» lo convierte en problema
   let pyFrame = null;
   const pyUser = f => /\.pyw?$/i.test(f) && !/site-packages|dist-packages|[\\/]lib[\\/]python|[\\/]Lib[\\/]|<frozen|[\\/]\.venv[\\/]/.test(f);
@@ -2496,6 +2522,7 @@ function spkParseErr(t) {   // línea de la salida → { file?, line, col?, msg 
   const _setCode = setCode; setCode = function () { const r = _setCode.apply(this, arguments); try { applyMarkers(); } catch (e) { } return r; };
   const _save = save; save = async function () { const r = await _save.apply(this, arguments); if (r && S.active && ext(S.active) === 'spk') fileSyms.set(S.active, spkIndexText(S.active, S.code)); return r; };
   renderProbs();
+  S.renderProbs = renderProbs; S.applyMarkers = applyMarkers;
 
   // ── Buscar en todos los archivos del proyecto ──
   const sp = $('#srch');
@@ -2956,6 +2983,107 @@ function sporkLangs() {
     try { M.languages.setLanguageConfiguration(id, { comments: { lineComment: (lc.match(/\/\/|--|[#;]/) || [''])[0] || undefined, blockComment: BLK[id] ? ['/*', '*/'] : undefined }, brackets: [['{', '}'], ['[', ']'], ['(', ')']], autoClosingPairs: [{ open: '{', close: '}' }, { open: '[', close: ']' }, { open: '(', close: ')' }, { open: '"', close: '"' }, { open: "'", close: "'" }] }); } catch (e) { }
   }
   try { M.languages.register({ id: 'ini' }); } catch (e) { }
+  try { sporkWebLangs(M); } catch (e) { }
+}
+
+// ── HTML, CSS, JS/TS, JSON y XML (tampoco vienen en el Monaco incluido). Usa los mismos tokens que el esquema de colores:
+//    etiquetas = palabras clave, atributos = tipos, valores = cadenas
+function sporkWebLangs(M) {
+  const have = new Set(M.languages.getLanguages().map(l => l.id));
+  const reg = id => { if (!have.has(id)) M.languages.register({ id }); };
+  const conf = (id, c) => { try { M.languages.setLanguageConfiguration(id, c); } catch (e) { } };
+  const pairs = [{ open: '{', close: '}' }, { open: '[', close: ']' }, { open: '(', close: ')' }, { open: '"', close: '"' }, { open: "'", close: "'" }];
+  // JavaScript / TypeScript
+  const JSKW = ['break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do', 'else', 'export', 'extends', 'finally', 'for', 'from', 'function', 'if', 'import', 'in', 'instanceof', 'let', 'new', 'of', 'return', 'super', 'switch', 'this', 'throw', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield', 'async', 'await', 'static', 'get', 'set', 'true', 'false', 'null', 'undefined', 'NaN', 'Infinity'];
+  const TSKW = JSKW.concat(['interface', 'type', 'enum', 'implements', 'namespace', 'declare', 'abstract', 'public', 'private', 'protected', 'readonly', 'as', 'is', 'keyof', 'infer', 'never', 'unknown', 'any', 'string', 'number', 'boolean', 'symbol', 'bigint', 'object', 'satisfies']);
+  const jsTok = kw => ({ defaultToken: '', kw, tokenizer: {
+    root: [
+      [/\/\*/, 'comment', '@block'], [/\/\/.*$/, 'comment'],
+      [/`/, 'string', '@tpl'], [/"(?:[^"\\]|\\.)*"/, 'string'], [/'(?:[^'\\]|\\.)*'/, 'string'],
+      [/\b0[xX][0-9a-fA-F_]+n?\b|\b\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?n?\b/, 'number'],
+      [/[A-Z][\w$]*/, { cases: { '@kw': 'keyword', '@default': 'type' } }],
+      [/[a-z_$][\w$]*(?=\s*\()/, { cases: { '@kw': 'keyword', '@default': 'predefined' } }],
+      [/[a-z_$][\w$]*/, { cases: { '@kw': 'keyword', '@default': 'identifier' } }],
+    ],
+    block: [[/\*\//, 'comment', '@pop'], [/[^*]+|./, 'comment']],
+    tpl: [[/\$\{/, 'keyword', '@tplx'], [/`/, 'string', '@pop'], [/\\./, 'string'], [/[^`\\$]+|./, 'string']],
+    tplx: [[/\}/, 'keyword', '@pop'], { include: 'root' }],
+  } });
+  reg('javascript'); reg('typescript');
+  M.languages.setMonarchTokensProvider('javascript', jsTok(JSKW));
+  M.languages.setMonarchTokensProvider('typescript', jsTok(TSKW));
+  for (const id of ['javascript', 'typescript']) conf(id, { comments: { lineComment: '//', blockComment: ['/*', '*/'] }, brackets: [['{', '}'], ['[', ']'], ['(', ')']], autoClosingPairs: pairs.concat([{ open: '`', close: '`' }]) });
+  // CSS
+  reg('css');
+  M.languages.setMonarchTokensProvider('css', { defaultToken: '', tokenizer: {
+    root: [
+      [/\/\*/, 'comment', '@block'],
+      [/@[\w-]+/, 'keyword'],
+      [/[.#][\w-]+|::?[\w-]+|\*|&/, 'type'],
+      [/[a-zA-Z][\w-]*/, 'keyword'],
+      [/\{/, '', '@decl'],
+      [/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/, 'string'],
+    ],
+    decl: [
+      [/\/\*/, 'comment', '@block'],
+      [/\}/, '', '@pop'],
+      [/--[\w-]+|[a-zA-Z-]+(?=\s*:)/, 'type'],
+      [/:/, '', '@value'],
+      [/\{/, '', '@decl'],
+      [/[.#][\w-]+|::?[\w-]+|[a-zA-Z][\w-]*/, 'keyword'],
+    ],
+    value: [
+      [/\/\*/, 'comment', '@block'],
+      [/;/, '', '@pop'], [/(?=\})/, '', '@pop'],
+      [/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/, 'string'],
+      [/#[0-9a-fA-F]{3,8}\b/, 'number'],
+      [/-?\d*\.?\d+(?:%|[a-zA-Z]+)?/, 'number'],
+      [/!important/, 'keyword'],
+      [/[\w-]+(?=\()/, 'predefined'],
+      [/[\w-]+/, 'string'],
+    ],
+    block: [[/\*\//, 'comment', '@pop'], [/[^*]+|./, 'comment']],
+  } });
+  conf('css', { comments: { blockComment: ['/*', '*/'] }, brackets: [['{', '}'], ['[', ']'], ['(', ')']], autoClosingPairs: pairs });
+  // JSON
+  reg('json');
+  M.languages.setMonarchTokensProvider('json', { defaultToken: '', tokenizer: { root: [
+    [/"(?:[^"\\]|\\.)*"(?=\s*:)/, 'type'], [/"(?:[^"\\]|\\.)*"/, 'string'],
+    [/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/, 'number'], [/\b(?:true|false|null)\b/, 'keyword'], [/\/\/.*$/, 'comment'],
+  ] } });
+  conf('json', { brackets: [['{', '}'], ['[', ']']], autoClosingPairs: pairs });
+  // HTML (con <script> y <style> coloreados como JS y CSS) y XML
+  const tagStates = (embed) => {
+    const t = {
+      root: [
+        [/<!--/, 'comment', '@comment'],
+        [/<!DOCTYPE[^>]*>|<!doctype[^>]*>|<\?[^>]*\?>/, 'metadata'],
+        [/<!\[CDATA\[/, 'string', '@cdata'],
+        [/&[#\w]+;/, 'number'],
+        [/(<\/)([\w:.-]+)(\s*)(>)/, ['delimiter', 'keyword', '', 'delimiter']],
+        [/(<)([\w:.-]+)/, embed ? { cases: { '$2~script': ['delimiter', { token: 'keyword', next: '@tag.script' }], '$2~style': ['delimiter', { token: 'keyword', next: '@tag.style' }], '@default': ['delimiter', { token: 'keyword', next: '@tag.none' }] } } : ['delimiter', { token: 'keyword', next: '@tag.none' }]],
+      ],
+      comment: [[/-->/, 'comment', '@pop'], [/[^-]+|./, 'comment']],
+      cdata: [[/\]\]>/, 'string', '@pop'], [/[^\]]+|./, 'string']],
+      tag: [
+        [/\/>/, 'delimiter', '@pop'],
+        [/>/, { cases: { '$S2==script': { token: 'delimiter', switchTo: '@embJs', nextEmbedded: 'javascript' }, '$S2==style': { token: 'delimiter', switchTo: '@embCss', nextEmbedded: 'css' }, '@default': { token: 'delimiter', next: '@pop' } } }],
+        [/[\w:.-]+(?=\s*=)/, 'type'], [/[\w:.-]+/, 'type'],
+        [/=/, 'delimiter'],
+        [/"[^"]*"|'[^']*'/, 'string'],
+        [/[^\s>"'=\/]+/, 'string'],
+      ],
+    };
+    if (embed) {
+      t.embJs = [[/<\/script\s*>/, { token: '@rematch', next: '@pop', nextEmbedded: '@pop' }], [/[^<]+|</, '']];
+      t.embCss = [[/<\/style\s*>/, { token: '@rematch', next: '@pop', nextEmbedded: '@pop' }], [/[^<]+|</, '']];
+    }
+    return t;
+  };
+  reg('html'); reg('xml');
+  M.languages.setMonarchTokensProvider('html', { defaultToken: '', ignoreCase: true, tokenizer: tagStates(true) });
+  M.languages.setMonarchTokensProvider('xml', { defaultToken: '', tokenizer: tagStates(false) });
+  for (const id of ['html', 'xml']) conf(id, { comments: { blockComment: ['<!--', '-->'] }, brackets: [['<', '>'], ['{', '}'], ['(', ')']], autoClosingPairs: [{ open: '"', close: '"' }, { open: "'", close: "'" }, { open: '<!--', close: '-->' }] });
 }
 
 
@@ -2968,6 +3096,19 @@ const SPKUI_PKG = { '__init__.py': "\"\"\"spkui \u2014 ventanas de escritorio co
     const spk = S.active, main = S.mainOf ? S.mainOf(spk) : '';
     if (!main) return 'fallthrough';
     const x = ext(main);
+    if (['go', 'rs', 'c', 'cpp', 'cs', 'java', 'kt'].includes(x)) {
+      // lenguajes que generan su propio ejecutable: spork build compila y deja exe + spkui.dll + assets/ en dist/
+      if (t === 'wsk') { out('ℹ Para ' + x + ' no hay .wsk: usa EXE (compila y deja la carpeta dist/ con el ejecutable y spkui.dll)', 'w'); return 'done'; }
+      const dir0 = dirOf(spk);
+      out('▶ spork build ' + main, 'i'); status('Compilando…');
+      try {
+        const r = await _call('run', { args: ['build', main] }, 3600000);
+        if (r && r.ok === false) { out('✘ ' + (r.error || 'el servidor no pudo lanzarlo'), 'e'); return 'done'; }
+        if (r && r.log) await pollRun(r.log);
+        out('✔ ' + dir0 + 'dist/ (ejecutable + spkui.dll + assets)', 'k'); status('Compilado'); loadList();
+      } catch (e) { out('✘ ' + e.message, 'e'); }
+      return 'done';
+    }
     if (!['py', 'php', 'js', 'ts', 'mjs', 'jl'].includes(x)) { out('⚠ El empaquetado de ' + x + ' todavía no incluye el código: se empaqueta solo el diseño', 'w'); return 'fallthrough'; }
     const dir = dirOf(spk), base = stemOf(main);
     // spork pack app.py: mete app.py + *_ui.py + assets/ + paquete spkui + run.json; al abrir el .wsk/.exe ejecuta Python (que usa spkui.dll)
@@ -2982,4 +3123,184 @@ const SPKUI_PKG = { '__init__.py': "\"\"\"spkui \u2014 ventanas de escritorio co
     return 'done';
   };
   const _t = treeOf; treeOf = function (files) { return _t.call(this, files.filter(f => !/(^|\/)_wsk\//.test(f))); };
+})();
+
+
+// ── Comprobador de sintaxis al escribir (port del de lite-editor): (), [], {} y cadenas sin cerrar, sin servidor de lenguaje ──
+(() => {
+  const CFAM = { c: 1, cpp: 1, cc: 1, cs: 1, java: 1, kt: 1, go: 1, rs: 1, js: 1, mjs: 1, ts: 1, php: 1 };
+  const OPEN = { ')': '(', ']': '[', '}': '{' };
+  // regiones «html { … }» de Spork: HTML/JS crudo; se tapan con espacios (mismas líneas) para que no confundan al comprobador
+  function maskHtml(t) {
+    const re = /^[ \t]*html[ \t]*\{[ \t]*$/gm; let o = '', last = 0, m;
+    while ((m = re.exec(t))) {
+      const a = m.index + m[0].length; let e = -1;
+      if (/^\s*<(?:!doctype|html)/i.test(t.slice(a, a + 40))) { const k = t.toLowerCase().indexOf('</html>', a); e = k < 0 ? -1 : t.indexOf('}', k); }
+      if (e < 0) { const r = /\n\}[ \t]*(?:\n|$)/g; r.lastIndex = a; const x = r.exec(t); e = x ? x.index + 1 : -1; }
+      if (e < 0) break;
+      o += t.slice(last, a) + t.slice(a, e).replace(/[^\n]/g, ' '); last = e; re.lastIndex = e;
+    }
+    return o + t.slice(last);
+  }
+  function check(text, x) {
+    if (text.length > 400000) return [];
+    let line = '//', block = true;
+    if (x === 'py') { if (/"""|'''/.test(text)) return []; line = '#'; block = false; }
+    else if (x === 'spk') { line = '#'; text = maskHtml(text); if (text.includes('`')) return []; }
+    else if (CFAM[x]) {
+      if (x === 'go' && text.includes('`')) return [];
+      if (x === 'php') { if (/\?>\s*\S/.test(text) || text.includes('<<<')) return []; }
+      if (x === 'rs' && (/'[A-Za-z_]\w*(?!['\w])/.test(text) || /\br#*"|\bb"/.test(text))) return [];
+      if (/^(?:c|cpp|cc|cs|kt|java)$/.test(x) && (/"""|\bR"|@"|\$"|`/.test(text) || /^\s*#\s*(?:if|ifdef|ifndef|define|region)/m.test(text))) return [];
+      if ((x === 'js' || x === 'ts' || x === 'mjs') && (text.includes('`') || /[=(,:!&|?]\s*\/(?![\/*])/.test(text))) return [];
+    } else return [];
+    const out = [], st = [], last = {};
+    let ln = 1, col = 1, i = 0; const n = text.length;
+    const adv = ch => { if (ch === '\n') { ln++; col = 1; } else col++; };
+    while (i < n) {
+      const ch = text[i];
+      if (line.length === 1 ? ch === line : text.startsWith(line, i)) { while (i < n && text[i] !== '\n') { i++; col++; } continue; }
+      if (x === 'php' && ch === '#') { while (i < n && text[i] !== '\n') i++; continue; }
+      if (block && ch === '/' && text[i + 1] === '*') { const e = text.indexOf('*/', i + 2); const stop = e < 0 ? n : e + 2; for (; i < stop; i++) adv(text[i]); continue; }
+      if (ch === '"' || ch === "'") {
+        const sl = ln, sc = col; let j = i + 1, ok = false;
+        while (j < n && text[j] !== '\n') { if (text[j] === '\\') { j += 2; continue; } if (text[j] === ch) { ok = true; break; } j++; }
+        if (!ok) { out.push({ line: sl, col: sc, msg: 'Cadena sin cerrar', kind: 'syn' }); { const e = Math.min(j, n); col += e - i; i = e; } continue; }
+        col += j + 1 - i; i = j + 1; continue;
+      }
+      if (ch === '(' || ch === '[' || ch === '{') st.push({ c: ch, line: ln, col });
+      else if (ch === ')' || ch === ']' || ch === '}') {
+        const want = OPEN[ch]; let d = st.length - 1; while (d >= 0 && st[d].c !== want) d--;
+        if (d < 0) {
+          const lc = last[want];
+          out.push({ line: ln, col, msg: `«${ch}» sin abrir` + (lc && lc.ol !== lc.cl && lc.cl !== ln ? ` (la «${want}» de la línea ${lc.ol} ya se cerró en la línea ${lc.cl})` : ''), kind: 'syn' });
+        } else {
+          for (let j = st.length - 1; j > d; j--) out.push({ line: st[j].line, col: st[j].col, msg: `«${st[j].c}» sin cerrar`, kind: 'syn' });
+          const o = st[d]; st.length = d; last[want] = { ol: o.line, cl: ln };
+        }
+      }
+      adv(ch); i++;
+    }
+    for (const o of st) out.push({ line: o.line, col: o.col, msg: `«${o.c}» sin cerrar`, kind: 'syn' });
+    return out.slice(0, 50);
+  }
+  let tm = 0;
+  function run() {
+    clearTimeout(tm);
+    tm = setTimeout(() => {
+      try {
+        const f = S.active; if (!f) return;
+        const x = ext(f);
+        const txt = (S.ed && S.ed.getValue) ? S.ed.getValue() : (S.code || '');
+        const L = S.lspD && S.lspD[f];
+        S.syn = L ? L.slice() : check(txt, x).map(p => ({ file: f, line: p.line, col: p.col, msg: p.msg, kind: 'syn', sev: 'e' }));
+        S.renderProbs && S.renderProbs(); S.applyMarkers && S.applyMarkers();
+      } catch (e) { }
+    }, 450);
+  }
+  S.synCheck = run;
+  const boot = setInterval(() => {
+    if (S.ed && S.ed.onDidChangeModelContent && !S.ed._synHook) {
+      S.ed._synHook = true;
+      S.ed.onDidChangeModelContent(run);
+      S.ed.onDidChangeModel && S.ed.onDidChangeModel(() => { S.syn = []; run(); });
+      run();
+    }
+    if (S.ed && S.ed._synHook) clearInterval(boot);
+  }, 800);
+  // al cambiar de archivo, los avisos del anterior se quitan
+  const _oF = openFile; openFile = async function () { S.syn = []; const r = await _oF.apply(this, arguments); run(); return r; };
+})();
+
+
+// ── LSP: diagnósticos de servidores de lenguaje (gopls, clangd, rust-analyzer, pylsp, typescript-language-server), port de lite-editor ──
+// El servidor lo lanza studio_rs desde una lista cerrada; aquí solo se habla JSON-RPC (lsp_start / lsp_send / lsp_poll).
+(() => {
+  const LSPID = { go: 'go', c: 'c', h: 'c', cpp: 'cpp', cc: 'cpp', hpp: 'cpp', rs: 'rust', py: 'python', ts: 'typescript', js: 'javascript', mjs: 'javascript' };
+  const GROUP = { go: 'go', c: 'c', h: 'c', cpp: 'c', cc: 'c', hpp: 'c', rs: 'rs', py: 'py', ts: 'ts', js: 'ts', mjs: 'ts' };
+  const MARK = ['go.mod', 'Cargo.toml', 'package.json', 'tsconfig.json', 'pyproject.toml', 'compile_commands.json', 'CMakeLists.txt', '.clangd'];
+  let ON = true; try { ON = localStorage.getItem('lspon') !== '0'; } catch (e) { }
+  const sess = {}, warned = {};
+  S.lspD = S.lspD || {};
+  const norm = p => String(p).replace(/\\/g, '/');
+  const toUri = p => { p = norm(p); return (p[0] === '/' ? 'file://' : 'file:///') + p.split('/').map(encodeURIComponent).join('/'); };
+  const fromUri = u => { let p = decodeURIComponent(String(u).replace(/^file:\/\//, '')); if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1); return norm(p); };
+  const allF = () => new Set(S.projects.flatMap(p => p.files));
+  const dirOfF = f => f.slice(0, f.lastIndexOf('/'));
+  function rootOf(file) {
+    const fs = allF(); let d = dirOfF(file);
+    for (let i = 0; i < 8 && d !== ''; i++) {
+      if (MARK.some(m => fs.has(d + '/' + m))) return d;
+      const u = dirOfF(d); if (u === d) break; d = u;
+    }
+    return dirOfF(file);
+  }
+  const send = (s, o) => { o.jsonrpc = '2.0'; return _call('lsp_send', { id: s.id, msg: JSON.stringify(o) }); };
+  const note = m => { try { status('LSP: ' + m); } catch (e) { } };
+  function fail(s, why) {
+    if (s.failed) return; s.failed = true; s.ready = false; clearInterval(s.timer);
+    for (const k in s.pend) { try { s.pend[k].rej(new Error(why)); } catch (e) { } } s.pend = {};
+    if (!warned[s.group]) { warned[s.group] = 1; note('no se pudo usar el servidor de ' + s.group + ' (' + why + '). Instálalo y ponlo en el PATH; mientras, se usa la comprobación básica.'); }
+  }
+  function req(s, method, params, ms) {
+    return new Promise((res, rej) => {
+      const id = ++s.seq, t = setTimeout(() => { delete s.pend[id]; rej(new Error('tiempo agotado')); }, ms || 8000);
+      s.pend[id] = { res: r => { clearTimeout(t); res(r); }, rej: e => { clearTimeout(t); rej(e); } };
+      send(s, { id, method, params }).catch(e => { clearTimeout(t); delete s.pend[id]; rej(e); });
+    });
+  }
+  function onMsg(s, raw) {
+    let m; try { m = JSON.parse(raw); } catch (e) { return; }
+    if (m.id != null && (m.result !== undefined || m.error) && !m.method) { const p = s.pend[m.id]; if (p) { delete s.pend[m.id]; m.error ? p.rej(new Error(m.error.message || 'error')) : p.res(m.result); } return; }
+    if (m.id != null && m.method) { send(s, { id: m.id, result: m.method === 'workspace/configuration' ? ((m.params && m.params.items) || []).map(() => null) : null }).catch(() => { }); return; }
+    if (m.method === 'textDocument/publishDiagnostics') {
+      const p = fromUri(m.params.uri).toLowerCase(), base = norm(s.rootAbs).replace(/\/+$/, '').toLowerCase();
+      if (!p.startsWith(base + '/')) return;
+      const rel = (s.rootRel ? s.rootRel + '/' : '') + p.slice(base.length + 1);
+      const file = [...allF()].find(f => f.toLowerCase() === rel);
+      if (!file) return;
+      S.lspD[file] = (m.params.diagnostics || []).filter(g => !g.severity || g.severity <= 2).map(g => ({ file, line: g.range.start.line + 1, col: g.range.start.character + 1, msg: String(g.message).split('\n')[0] + (g.source ? ' [' + g.source + ']' : ''), kind: 'lsp', sev: g.severity === 2 ? 'w' : 'e' }));
+      if (file === S.active) { S.syn = S.lspD[file].slice(); S.renderProbs && S.renderProbs(); S.applyMarkers && S.applyMarkers(); }
+    }
+  }
+  function start(group, lang, rootRel) {
+    const key = group + '|' + rootRel; if (sess[key]) return sess[key];
+    const s = sess[key] = { key, group, rootRel, id: 0, seq: 0, pend: {}, ready: false, failed: false, open: {}, rootAbs: '' };
+    s.readyP = (async () => {
+      try {
+        const r = await _call('lsp_start', { lang, root: rootRel });
+        if (!r || r.ok === false) throw new Error((r && r.error) || 'no arranca');
+        s.id = r.id; s.rootAbs = norm(r.root);
+        s.timer = setInterval(async () => {
+          try { const p = await _call('lsp_poll', { id: s.id }); (p.msgs || []).forEach(x => onMsg(s, x)); if (p.alive === false) fail(s, 'el servidor terminó'); } catch (e) { }
+        }, 400);
+        const ini = await req(s, 'initialize', { processId: null, clientInfo: { name: 'spork-studio' }, rootUri: toUri(s.rootAbs), rootPath: s.rootAbs, workspaceFolders: [{ uri: toUri(s.rootAbs), name: 'root' }],
+          capabilities: { textDocument: { synchronization: { didSave: true }, publishDiagnostics: {} }, workspace: { configuration: true, workspaceFolders: true } } }, 45000);
+        await send(s, { method: 'initialized', params: {} });
+        s.ready = true; note('listo (' + group + ')'); return true;
+      } catch (e) { fail(s, (e && e.message) || String(e)); return false; }
+    })();
+    return s;
+  }
+  async function sync() {
+    if (!ON) return;
+    const f = S.active; if (!f) return; const x = (f.split('.').pop() || '').toLowerCase();
+    if (!LSPID[x]) return;
+    const rootRel = rootOf(f), s = start(GROUP[x], x, rootRel);
+    if (!(await s.readyP) || s.failed) return;
+    const text = (S.ed && S.ed.getValue) ? S.ed.getValue() : (S.code || '');
+    const abs = s.rootAbs.replace(/\/+$/, '') + '/' + (rootRel ? f.slice(rootRel.length + 1) : f), o = s.open[f];
+    if (!o) { s.open[f] = { v: 1, text }; await send(s, { method: 'textDocument/didOpen', params: { textDocument: { uri: toUri(abs), languageId: LSPID[x], version: 1, text } } }); }
+    else if (o.text !== text) { o.v++; o.text = text; await send(s, { method: 'textDocument/didChange', params: { textDocument: { uri: toUri(abs), version: o.v }, contentChanges: [{ text }] } }); }
+  }
+  let tm = 0; const later = ms => { clearTimeout(tm); tm = setTimeout(() => { sync().catch(() => { }); }, ms); };
+  const boot = setInterval(() => {
+    if (S.ed && S.ed.onDidChangeModelContent && !S.ed._lspHook) {
+      S.ed._lspHook = true; clearInterval(boot);
+      S.ed.onDidChangeModelContent(() => later(700));
+      S.ed.onDidChangeModel && S.ed.onDidChangeModel(() => later(200));
+      later(500);
+    }
+  }, 900);
+  S.lspToggle = on => { ON = !!on; try { localStorage.setItem('lspon', ON ? '1' : '0'); } catch (e) { } if (!ON) { S.lspD = {}; S.syn = []; S.synCheck && S.synCheck(); } else later(100); return ON; };
 })();
