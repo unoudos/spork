@@ -2923,6 +2923,7 @@ function emitExpr(node: Node, ctx: RustCtx, depth = 0): string {
       }
       const l = emitExpr(n.left,  ctx, depth);
       const r = emitExpr(n.right, ctx, depth);
+      if (n.op === '??') return `{ let __l = ${l}; if matches!(__l, Any::Nil) { ${r} } else { __l } }`;
       switch (n.op) {
         case '+':   return `spork_add(${clTmp(l)}, ${clTmp(r)})`;
         case '-':   return `spork_sub(&${l}, &${r})`;

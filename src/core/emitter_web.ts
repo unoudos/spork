@@ -24,6 +24,7 @@ import { WEB_RUNTIME } from './prelude_web';
 // @ts-ignore
 // @ts-ignore
 import { A } from './assets';
+import { minifyJs } from './jsmin';
 
 /** Chart.js sin red: cambia la URL del CDN por un fichero local (`chart.umd.min.js`) y lo devuelve como asset. Si la página no usa Chart.js, no toca nada. */
 export function chartOffline(html: string): { html: string; assets: Record<string, string> } {
@@ -725,7 +726,7 @@ ${body}
 ${script ? '<pre id="spork-console" class="sz-console"></pre>\n<script>(function(){var a=document.getElementById("app"),h=document.documentElement;function f(){var c=!!a.querySelector("canvas");a.classList.toggle("sz-hc",c);h.classList.toggle("sz-hc",c)}f();new MutationObserver(f).observe(a,{childList:true,subtree:true})})()</script>' : ''}
 ${bodyHtml.join('\n')}
 </div></div>
-${usesBackend ? `<script>window.__bunPort = ${WS_PLACEHOLDER};\n${BACKEND_CLIENT}</script>\n` : ''}${(script || !needsRt) ? '' : (opts.assetsPrefix !== undefined ? `<script src="${opts.assetsPrefix}spork.min.js"></script>\n` : `<script>${safeInline(jsMin())}</script>\n`)}<script>
+${usesBackend ? `<script>window.__bunPort = ${WS_PLACEHOLDER};\n${BACKEND_CLIENT}</script>\n` : ''}${(script || !needsRt) ? '' : (opts.assetsPrefix !== undefined ? `<script src="${opts.assetsPrefix}spork.min.js"></script>\n` : `<script>${safeInline(jsMin())}</script>\n`)}<script>/*@@MAIN@@*/
 ${script ? WEB_RUNTIME : '/*@@RT@@*/'}${stateJs}
 ${safeInline(r.code)}
 ${safeInline(hoisted.join('\n'))}
@@ -742,6 +743,9 @@ ${serverLoadJs}
 `;
   // WEB_RUNTIME (__spkWeb: print, input, workers, ficheros…) solo si el código de la página lo referencia
   doc = doc.replace('/*@@RT@@*/', () => doc.includes('__spkWeb') ? WEB_RUNTIME : '');
+  // el <script> principal (runtime + programa) sin sangrías, comentarios ni espacios de más: jsmin.ts (no renombra nada)
+  { const m = '<script>/*@@MAIN@@*/', a = doc.indexOf(m), z = doc.lastIndexOf('</script>\n</body>');
+    if (a >= 0 && z > a) doc = doc.slice(0, a) + '<script>\n' + minifyJs(doc.slice(a + m.length, z)) + '\n' + doc.slice(z); }
   return { html: doc, backend, meta, errors, warnings, ...(opts.assetsPrefix !== undefined && !script ? { assets: { ...(needsRt ? { [`${opts.assetsPrefix}spork.min.js`]: jsMin() } : {}), [`${opts.assetsPrefix}spork.min.css`]: shakeCss(cssMin(), doc + '\n' + RT_JS) } } : {}) };
 }
 

@@ -276,3 +276,33 @@ ${user}
 `;
   return { html, backend: null, meta, errors, warnings, nodes: [] };
 }
+
+/** Navegador (sporkw.js tipo Brython, `<script type="text/spork">`): el mismo `window "…" { … }`, pero como JS que se ejecuta
+ *  en la página que ya existe. Mete spork.css, spork.js y ui.js (los incrustados, salvo que la página ya cargue los suyos),
+ *  crea #app si falta, define `ui`, ejecuta el programa y pinta el árbol con Ui.build. */
+export function compileWindowJs(abs: string, source: string): { ok: boolean; js: string; errors: string[]; warnings: string[] } {
+  // import "web" / "gui" / "spkui" no aporta nada en la página (ya es web) y haría pedir web.spk al servidor: se quita (mismas líneas)
+  source = source.replace(/^[ \t]*import[ \t]+["'](web|gui|spkui)["'][ \t]*$/gm, '');
+  const r = compileWindow(abs, source) as any;
+  const errors = (r.errors || []).map(String), warnings = (r.warnings || []).map(String);
+  if (errors.length) return { ok: false, js: '', errors, warnings };
+  const html: string = r.html;
+  // el programa y el árbol salen del HTML ya montado: los dos últimos <script> son el código del usuario y Ui.build(…)
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  const build = scripts[scripts.length - 1] ?? '', user = scripts[scripts.length - 2] ?? '';
+  const bodyHtml = (/<div id="app"><\/div>\n([\s\S]*?)<script>/.exec(html)?.[1] ?? '').trim();
+  const J = JSON.stringify;
+  const js = `(function(){var d=document;
+if(!d.querySelector('style[data-spk-ui],link[href*="spork"]')){var s=d.createElement('style');s.setAttribute('data-spk-ui','');s.textContent=${J(cssMin())};d.head.appendChild(s);}
+if(!d.title)d.title=${J(r.meta?.title ?? '')};
+if(!d.getElementById('app')){var a=d.createElement('div');a.id='app';d.body.insertBefore(a,d.body.firstChild);}
+${bodyHtml ? `d.body.insertAdjacentHTML('beforeend',${J(bodyHtml)});` : ''}})();
+if(!window.Spork){${jsMin()}
+}
+if(!window.Ui){${A.uiJs}
+}
+var ui = { on: Ui.on, set: Ui.set, get: Ui.get, every: Ui.every, cancel: Ui.cancel, plot_data: Ui.plot, push: Ui.push, build: Ui.build };
+${user}
+${build}`;
+  return { ok: true, js, errors: [], warnings };
+}

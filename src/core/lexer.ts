@@ -70,6 +70,7 @@ const TWO_CHAR_OPS: Record<string, TokenType> = {
   '=>': 'FAT_ARROW',
   '|>': 'PIPE',
   '..': 'RANGE',
+  '??': 'OPERATOR',  // x ?? defecto (null/undefined)
 };
 
 function isOperatorChar(c: string): boolean {

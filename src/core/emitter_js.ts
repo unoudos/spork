@@ -231,6 +231,7 @@ const NATIVE = new Set(['push','pop','shift','unshift','slice','splice','map','f
   'toLowerCase','toUpperCase','trim','trimStart','trimEnd','starts_with','ends_with','exec','test','toString','valueOf',
   'hasOwnProperty','constructor','run']);
 const ALIAS: Record<string, string> = { append: 'push', starts_with: 'startsWith', ends_with: 'endsWith' };
+const NO_NEW = new Set(['String', 'Number', 'Boolean', 'Symbol', 'BigInt', 'Object', 'Array']);
 const BINOP: Record<string, string> = { '==': '===', '!=': '!==', and: '&&', or: '||', is: '===', 'is not': '!==', strcat: '+' };
 const BIG_FNS = new Set(['bigint', 'big', 'int64', 'long']);
 const PRINT_FNS = new Set(['print', 'printn', 'p', 'puts']);
@@ -245,6 +246,8 @@ const HELPERS: Record<string, string> = {
   let i = f ?? (s < 0 ? n - 1 : 0); const e = t ?? (s < 0 ? -1 : n); const r = [];
   if (s > 0) for (; i < e; i += s) r.push(a[i]); else for (; i > e; i += s) r.push(a[i]); return r; };`,
   __out: `const __out = (...a) => console.log(...a.map(v => typeof v === 'bigint' ? String(v) : v));`,
+  __iter: `const __iter = x => x == null ? [] : typeof x[Symbol.iterator] === 'function' ? x : Object.keys(x);`,
+  __pairs: `const __pairs = x => x == null ? [] : Array.isArray(x) || typeof x === 'string' ? Array.from(x, (v, i) => [i, v]) : x instanceof Map ? x : Object.entries(x);`,
   __memo: `const __memo = f => { const c = new Map(); return (...a) => { const k = JSON.stringify(a, (_, v) => typeof v === 'bigint' ? String(v) : v); if (c.has(k)) return c.get(k); const r = f(...a); c.set(k, r); return r; }; };`,
 };
 
@@ -447,6 +450,9 @@ class Emitter {
     if (n.op === '//') return `Math.trunc((${l}) / (${r}))`;
     const isArr = (x: any) => this.isList(x);
     if (n.op === '+' && (isArr(n.left) || isArr(n.right))) return `(${isArr(n.left) ? l : `(${l})`}).concat(${r})`;   // lista + lista (no el `+` de JS, que la convertiría en texto)
+    const isNil = (x: any) => x?.type === 'Literal' && x.value === 'null';
+    if ((n.op === '==' || n.op === '!=') && (isNil(n.left) || isNil(n.right))) return `(${l} ${n.op} ${r})`;   // x == nil también acepta undefined
+    if (n.op === '??') return `((${l}) ?? (${r}))`;   // JS no deja mezclar ?? con || / && sin paréntesis
     const op = BINOP[n.op] ?? n.op;
     const isBig = (x: any) => (x.type === 'Literal' && /^-?\d+n$/.test(String(x.value))) || (x.type === 'Call' && BIG_FNS.has(x.name) && !x.isMethod);
     const isInt = (x: any) => x.type === 'Literal' && /^-?\d+$/.test(String(x.value));
@@ -580,6 +586,7 @@ class Emitter {
       return `${this.expr(o)}.${m}(${args.join(', ')})`;
     }
 
+    if (NO_NEW.has(n.name) && !this.userFns.has(n.name)) return `${n.name}(${args.join(', ')})`;   // String(5) es conversión, no objeto
     if (/^[A-Z]/.test(n.name) && !this.userFns.has(n.name)) return `new ${san(n.name)}(${args.join(', ')})`;
     return this.callByName(n.name, args);
   }
@@ -819,6 +826,7 @@ class Emitter {
     // Contador que solo vive dentro del bucle (no se reasigna ni se lee fuera): declaración propia con let/const.
     const own = top && !this.web && !v.startsWith('[') && !this.declared.has(v) && this.writeCount.get(v) === 1 && !this.usedOutside(v, n.body);
     if (!own && top && !v.startsWith('[') && !this.declared.has(v)) { this.declared.add(v); if (this.web) this.topVars.add(sv); else decl = `var ${sv};\n`; }
+    if (n.pairs) { this.helpers.add('__pairs'); return `for (let ${sv} of __pairs(${this.expr(n.iterable)})) {\n${ind(body)}\n}`; }
     if (v.startsWith('[')) return `for (const ${sv} of ${this.expr(n.iterable)}) {\n${ind(body)}\n}`;
     const it = n.iterable;
     if (it.type === 'RangeOp') {
@@ -847,7 +855,9 @@ class Emitter {
       if (own) return `for (let ${sv} = ${isLit(a0) ? a0 : `Number(${a0})`}, __t${k} = Number(${a1}); ${sv} < __t${k}; ${sv}++) {\n${ind(body)}\n}`;
       return `${decl}{ const __t${k} = Number(${a1});\nfor (${sv} = Number(${a0}); ${sv} < __t${k}; ${sv}++) {\n${ind(body)}\n} }`;
     }
-    return `${decl}for (${own ? 'const ' : ''}${sv} of ${this.expr(it)}) {\n${ind(body)}\n}`;
+    let src = this.expr(it);
+    if (!this.isList(it) && !/^(Array\.from\(|\[|Object\.(keys|values|entries)\()/.test(src) && it.type !== 'ListLiteral' && it.type !== 'StringLiteral' && !(it.type === 'Literal' && /^["'`]/.test(String(it.value)))) { this.helpers.add('__iter'); src = `__iter(${src})`; }   // un hash recorre sus claves
+    return `${decl}for (${own ? 'const ' : ''}${sv} of ${src}) {\n${ind(body)}\n}`;
   }
 
   caseStmt(n: any): string {

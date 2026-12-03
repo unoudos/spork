@@ -178,6 +178,7 @@ export function compileScript(src: string, name = 'inline'): { ok: boolean; js: 
   const h = getHost(), file = '/__inline/' + name.replace(/[^\w.-]/g, '_') + '.spk';
   setHost({ ...h, readText: (p) => p === file ? src : h.readText(p), readBytes: (p) => p === file ? null : h.readBytes(p), exists: (p) => p === file || h.exists(p) });
   try {
+    if (hasWindow(src)) return compileWindowJs(file, src);   // window "Título" { … } en <script type="text/spork">: ver window.ts
     const errors: string[] = [], warnings: string[] = [];
     const nodes = load(file, new Set([file]), errors, warnings, true);
     const wasmBoot = takeWasm(nodes, 'assets/');
@@ -213,5 +214,5 @@ export function createCompiler(host: Host) {
 }
 
 import { compileSketch } from './sketch';
-import { compileWindow } from './window';
+import { compileWindow, compileWindowJs, hasWindow } from './window';
 export { formatSporkSource, type FormatResult } from './format_safe';

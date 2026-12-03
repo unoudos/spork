@@ -719,6 +719,7 @@ export function emitKtExprBase(node: any, opts: KtExprOpts): string {
         case 'in':     return `(${r}).contains(${l})`;
         case 'not in': return `!(${r}).contains(${l})`;
         case 'is':     return `(${l} is ${r})`;
+        case '??':     return `(${l} ?: ${r})`;
         default:       return `(${ktChild(l, node.left, node.op, true)} ${node.op} ${ktChild(r, node.right, node.op, false)})`;
       }
     }

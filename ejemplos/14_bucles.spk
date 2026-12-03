@@ -4,7 +4,7 @@ for i in 1...5 { print(i) }    # → 1 2 3 4
 
 # Descendente — automático cuando from > to
 for i in 5..1  { print(i) }    # → 5 4 3 2 1
-for i in 5...1  { print(i) }   # → 4 3 2 1
+for i in 5...1  { print(i) }   # → 5 4 3 2  (excluye el final)
 
 # For con range()
 for i in range(5)        { print(i) }   # → 0 1 2 3 4

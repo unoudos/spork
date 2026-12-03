@@ -8,7 +8,7 @@ import "web"
 #  Mismo programa que excel.htv (JS), pero la lógica y la interfaz están
 #  escritas en Spork. Solo el HTML y el CSS van en el bloque html { }.
 #  Reglas del lenguaje que conviene recordar (se comprobaron compilando):
-#   - `x == nil` es estricto (===): para "no existe" usa nil_q(x)
+#   - `x == nil` es estricto (===): para "no existe" usa x == nil
 #   - `??` no existe; `for k, v in algo` solo con arrays de pares
 #   - no llamar a String()/Number(): compilan a `new String`/`new Number`
 #   - `for a...b` cuenta hacia atrás si b < a: solo con b >= a
@@ -261,7 +261,7 @@ def parse_abs(s) {
 }
 def parse_ref(s) {
   p = parse_abs(s)
-  if nil_q(p) { return nil }
+  if p == nil { return nil }
   return { r: p.r, c: p.c }
 }
 def fmt_ref(a) {
@@ -355,7 +355,7 @@ def lex(src) {
 
 def ps_op(ps, v) {
   x = ps.t[ps.p]
-  return !nil_q(x) && x.k == "op" && x.v == v
+  return x != nil && x.k == "op" && x.v == v
 }
 def ps_eat(ps, v) {
   if !ps_op(ps, v) { fail("#ERR!") }
@@ -366,7 +366,7 @@ def p_cmp(ps) {
   l = p_concat(ps)
   while true {
     x = ps.t[ps.p]
-    if nil_q(x) || x.k != "op" || !include_q(CMP_OPS, x.v) { break }
+    if x == nil || x.k != "op" || !include_q(CMP_OPS, x.v) { break }
     ps.p += 1
     l = { k: "bin", op: x.v, a: l, b: p_concat(ps) }
   }
@@ -425,7 +425,7 @@ def p_unary(ps) {
 def p_prim(ps) {
   x = ps.t[ps.p]
   ps.p += 1
-  if nil_q(x) { fail("#ERR!") }
+  if x == nil { fail("#ERR!") }
   if x.k == "num" || x.k == "str" { return { k: "lit", v: x.v } }
   if x.k == "errlit" { fail("#REF!") }
   if x.k == "op" && x.v == "(" {
@@ -454,14 +454,14 @@ def p_prim(ps) {
     if u == "TRUE" || u == "VERDADERO" { return { k: "lit", v: true } }
     if u == "FALSE" || u == "FALSO" { return { k: "lit", v: false } }
     ra = parse_ref(u)
-    if nil_q(ra) { fail("#NAME?") }
+    if ra == nil { fail("#NAME?") }
     if ps_op(ps, ":") {                               # rango A1:B3
       ps.p += 1
       y = ps.t[ps.p]
       ps.p += 1
       rb = nil
-      if !nil_q(y) && y.k == "id" { rb = parse_ref(y.v) }
-      if nil_q(rb) { fail("#ERR!") }
+      if y != nil && y.k == "id" { rb = parse_ref(y.v) }
+      if rb == nil { fail("#ERR!") }
       return {
         k: "range",
         r1: Math.min(ra.r, rb.r), r2: Math.max(ra.r, rb.r),
@@ -499,23 +499,23 @@ def rewrite_formula(src, mapfn) {
       continue
     }
     nx = toks[i + 1]
-    if !nil_q(nx) && nx.k == "op" && nx.v == "(" {      # nombre de función
+    if nx != nil && nx.k == "op" && nx.v == "(" {      # nombre de función
       i += 1
       continue
     }
     a = parse_abs(t.v)
-    if nil_q(a) {
+    if a == nil {
       i += 1
       continue
     }
     t2 = toks[i + 2]
     b = nil
-    if !nil_q(nx) && nx.k == "op" && nx.v == ":" && !nil_q(t2) && t2.k == "id" { b = parse_abs(t2.v) }
-    if !nil_q(b) {
+    if nx != nil && nx.k == "op" && nx.v == ":" && t2 != nil && t2.k == "id" { b = parse_abs(t2.v) }
+    if b != nil {
       rev = a.r > b.r || a.c > b.c
       ma = mapfn(a, rev ? "end" : "start")
       mb = mapfn(b, rev ? "start" : "end")
-      bad = nil_q(ma) || nil_q(mb)
+      bad = ma == nil || mb == nil
       if !bad {
         bad = rev ? (mb.r > ma.r || mb.c > ma.c) : (ma.r > mb.r || ma.c > mb.c)
       }
@@ -524,7 +524,7 @@ def rewrite_formula(src, mapfn) {
       i += 3
     } else {
       m1 = mapfn(a, "single")
-      out += substring(src, pos, t.s) + (nil_q(m1) ? "#REF!" : fmt_ref(m1))
+      out += substring(src, pos, t.s) + (m1 == nil ? "#REF!" : fmt_ref(m1))
       pos = t.e
       i += 1
     }
@@ -552,7 +552,7 @@ def to_literal(raw) {
   if s != "" && is_num_text(s) { return float(s) }
   return raw
 }
-def is_range(v) { return !nil_q(v) && type(v) == "object" && v.rng == true }
+def is_range(v) { return v != nil && type(v) == "object" && v.rng == true }
 def scalar(v) {
   if is_range(v) { fail("#VALUE!") }
   return v
@@ -562,7 +562,7 @@ def to_num(v) {
   tv = type(v)
   if tv == "number" { return v }
   if tv == "boolean" { return v ? 1 : 0 }
-  if nil_q(v) || v == "" { return 0 }
+  if v == nil || v == "" { return 0 }
   if tv == "string" && is_num_text(strip(v)) { return float(strip(v)) }
   fail("#VALUE!")
 }
@@ -576,7 +576,7 @@ def to_str(v) {
   tv = type(v)
   if tv == "number" { return fmt_num(v) }
   if tv == "boolean" { return v ? "VERDADERO" : "FALSO" }
-  if nil_q(v) { return "" }
+  if v == nil { return "" }
   return str(v)
 }
 def to_bool(v) {
@@ -621,8 +621,8 @@ def reset_calc() {
 def get_ast(src) {
   key = "@" + src
   a = AST.cache[key]
-  if !nil_q(a) {
-    if !nil_q(a.e) { fail(a.e) }
+  if a != nil {
+    if a.e != nil { fail(a.e) }
     return a.t
   }
   if len(src) > MAX_FORMULA { fail("#ERR!") }
@@ -645,15 +645,15 @@ def get_ast(src) {
 # Valor de una celda; lanza el error si lo es.  Un ciclo A1 → B1 → A1 da #REF!
 def cell_value(id) {
   c = CALC.cache[id]
-  if !nil_q(c) {
-    if !nil_q(c.e) { fail(c.e) }
+  if c != nil {
+    if c.e != nil { fail(c.e) }
     return c.v
   }
   if CALC.visiting[id] == true { fail("#REF!") }
   if CALC.depth > MAX_DEPTH { fail("#REF!") }
   raw = M.data[id]
   out = nil
-  if nil_q(raw) || raw == "" {
+  if raw == nil || raw == "" {
     out = { v: "", e: nil }
   } elif raw[0] != "=" {
     out = { v: to_literal(raw), e: nil }
@@ -672,7 +672,7 @@ def cell_value(id) {
     }
   }
   CALC.cache[id] = out
-  if !nil_q(out.e) { fail(out.e) }
+  if out.e != nil { fail(out.e) }
   return out.v
 }
 def cell_value_safe(id) {
@@ -785,7 +785,7 @@ def crit_fn(c) {                   # criterio de SUMAR.SI / CONTAR.SI: 5, ">5", 
       if type(v) != "number" { return op == "<>" }
       k = v < rhs ? -1 : (v > rhs ? 1 : 0)
     } else {
-      sa = type(v) == "number" ? fmt_num(v) : (nil_q(v) ? "" : str(v))
+      sa = type(v) == "number" ? fmt_num(v) : (v == nil ? "" : str(v))
       sa = sa.toLowerCase()
       sb = str(rhs).toLowerCase()
       k = sa < sb ? -1 : (sa > sb ? 1 : 0)
@@ -992,7 +992,7 @@ def fmt_es(v, dec) {               # 1234.5 → "1.234,50"
 }
 def fmt_shown(v, nf) {
   if type(v) != "number" { return to_str(v) }
-  if nil_q(nf) || nf == "" { return fmt_num(v) }
+  if nf == nil || nf == "" { return fmt_num(v) }
   if nf == "0" { return v.toFixed(0) }
   if nf == "0.00" { return v.toFixed(2) }
   if nf == "#,##0.00" { return fmt_es(v, 2) }
@@ -1004,7 +1004,7 @@ def disp(id) {                     # { text (sin formato), shown (con formato), 
   try {
     v = cell_value(id)
     f = M.fmt[id]
-    nf = nil_q(f) ? nil : f.nf
+    nf = f == nil ? nil : f.nf
     return { text: type(v) == "number" ? fmt_num(v) : to_str(v), shown: fmt_shown(v, nf), num: type(v) == "number", error: false }
   } except ex {
     code = err_code(ex)
@@ -1078,7 +1078,7 @@ def redo() {
 # ── Cuadrícula ───────────────────────────────────────────────────────────────
 def col_width(c) {
   w = M.colW[c]
-  return nil_q(w) ? DEF_W : w
+  return w ?? DEF_W
 }
 def apply_widths() {
   h = '<col style="width:44px">'
@@ -1092,7 +1092,7 @@ def apply_widths() {
 }
 def focus_active() {
   inp = M.inputs[cell_id(M.active.r, M.active.c)]
-  if !nil_q(inp) { inp.focus({ preventScroll: true }) }
+  if inp != nil { inp.focus({ preventScroll: true }) }
 }
 
 def build_grid() {
@@ -1128,12 +1128,10 @@ def refresh() {                    # recalcula y repinta todas las celdas (la qu
   reset_calc()
   s = sel_rect()
   multi = s.r1 != s.r2 || s.c1 != s.c2
-  for id in keys(M.inputs) {
-    inp = M.inputs[id]
+  for id, inp in M.inputs {
     d = disp(id)
     raw = M.data[id]
-    f = M.fmt[id]
-    if nil_q(f) { f = {} }
+    f = M.fmt[id] ?? {}
     td = inp.parentNode
     r = inp.rr
     c = inp.cc
@@ -1141,7 +1139,7 @@ def refresh() {                    # recalcula y repinta todas las celdas (la qu
     cls = "cell"
     if r == M.active.r && c == M.active.c { cls += " active-cell" }
     if multi && r >= s.r1 && r <= s.r2 && c >= s.c1 && c <= s.c2 { cls += " sel" }
-    if !nil_q(raw) && raw[0] == "=" && !d.error { cls += " formula-cell" }
+    if raw != nil && raw[0] == "=" && !d.error { cls += " formula-cell" }
     if d.error { cls += " error-cell" }
     if d.num { cls += " number-cell" }
     td.className = cls
@@ -1184,8 +1182,7 @@ def mark_headers() {
 
 def sync_bar() {                   # barra de fórmulas, referencia y barra de formato según la celda activa
   id = cell_id(M.active.r, M.active.c)
-  f = M.fmt[id]
-  if nil_q(f) { f = {} }
+  f = M.fmt[id] ?? {}
   dark = document.documentElement.getAttribute("data-theme") != "light"
   el("cell-ref").textContent = id
   el("st-cell").textContent = id
@@ -1205,7 +1202,7 @@ def set_dirty(v) {
   el("st-file").textContent = M.label + (v ? " •" : "")
 }
 def set_data(id, text) {
-  if nil_q(text) || text == "" {
+  if text == nil || text == "" {
     delete(M.data, id)
   } else {
     M.data[id] = str(text)
@@ -1234,7 +1231,7 @@ def go(r, c, extend) {
   c = Math.max(0, Math.min(M.cols - 1, c))
   activate(r, c, extend)
   inp = M.inputs[cell_id(r, c)]
-  if nil_q(inp) { return nil }
+  if inp == nil { return nil }
   inp.focus({ preventScroll: true })
   if inp.scrollIntoView { inp.scrollIntoView({ block: "nearest", inline: "nearest" }) }
 }
@@ -1248,17 +1245,17 @@ def select_rect(r1, c1, r2, c2) {
 }
 
 def start_edit(inp, initial) {
-  if nil_q(inp) { return nil }
+  if inp == nil { return nil }
   id = cell_id(inp.rr, inp.cc)
   M.pre_edit = snapshot()
   M.editing = true
   M.edit_id = id
   M.edit_orig = M.data[id]
   inp.readOnly = false
-  inp.value = nil_q(initial) ? (M.data[id] || "") : initial
+  inp.value = initial ?? (M.data[id] || "")
   n = len(inp.value)
   inp.setSelectionRange(n, n)
-  if !nil_q(initial) { live_edit(inp) }
+  if initial != nil { live_edit(inp) }
 }
 def live_edit(inp) {               # cada pulsación: guarda, actualiza la barra y recalcula las demás celdas
   set_data(M.edit_id, inp.value)
@@ -1269,18 +1266,18 @@ def end_edit(inp, commit) {
   if !M.editing { return nil }
   id = M.edit_id
   if !commit {
-    if nil_q(M.edit_orig) {
+    if M.edit_orig == nil {
       delete(M.data, id)
     } else {
       M.data[id] = M.edit_orig
     }
-  } elif !nil_q(M.pre_edit) && M.data[id] != M.edit_orig {
+  } elif M.pre_edit != nil && M.data[id] != M.edit_orig {
     push_snap(M.pre_edit)
   }
   M.editing = false
   M.edit_id = nil
   M.pre_edit = nil
-  if !nil_q(inp) { inp.readOnly = true }
+  if inp != nil { inp.readOnly = true }
   el("formula-bar").value = M.data[id] || ""
   refresh()
 }
@@ -1305,7 +1302,7 @@ def copy_sel(cut) {
     for c in s.c1..s.c2 {
       id = cell_id(r, c)
       f = M.fmt[id]
-      row.push({ raw: M.data[id], f: nil_q(f) ? nil : copy_obj(f) })
+      row.push({ raw: M.data[id], f: f == nil ? nil : copy_obj(f) })
       tsv.push(disp(id).text.replace(RE_WS, " "))
     }
     cells.push(row)
@@ -1343,7 +1340,7 @@ def paste_internal() {
   }
   push_undo()
   cut = clip.cut
-  if !nil_q(cut) {                 # mover: se vacía el origen y las fórmulas no se desplazan
+  if cut != nil {                 # mover: se vacía el origen y las fórmulas no se desplazan
     for r in cut.r1..cut.r2 {
       for c in cut.c1..cut.c2 {
         delete(M.data, cell_id(r, c))
@@ -1367,13 +1364,13 @@ def paste_internal() {
       src = clip.cells[si][sj]
       id = cell_id(tr + i, tc + j)
       raw = src.raw
-      if !nil_q(raw) && nil_q(cut) { raw = shift_raw(raw, tr + i - (clip.r0 + si), tc + j - (clip.c0 + sj)) }
-      if nil_q(raw) || raw == "" {
+      if raw != nil && cut == nil { raw = shift_raw(raw, tr + i - (clip.r0 + si), tc + j - (clip.c0 + sj)) }
+      if raw == nil || raw == "" {
         delete(M.data, id)
       } else {
         M.data[id] = raw
       }
-      if !nil_q(src.f) {
+      if src.f != nil {
         M.fmt[id] = copy_obj(src.f)
       } else {
         delete(M.fmt, id)
@@ -1453,9 +1450,9 @@ def clip_read(done) {
 
 def do_paste(text) {
   if M.editing { return nil }
-  if !nil_q(M.clip) && (text == M.clip.tsv || text == "" || nil_q(text)) {
+  if M.clip != nil && (text == M.clip.tsv || text == "" || text == nil) {
     paste_internal()
-  } elif !nil_q(text) && text != "" {
+  } elif text != nil && text != "" {
     paste_text(text)
   }
 }
@@ -1466,12 +1463,12 @@ def paste_fallback() {             # si el WebView no lanzó el evento paste, se
 
 def copy_cell(sid, tid, dr, dc) {
   raw = M.data[sid]
-  if nil_q(raw) {
+  if raw == nil {
     delete(M.data, tid)
   } else {
     M.data[tid] = shift_raw(raw, dr, dc)
   }
-  if !nil_q(M.fmt[sid]) {
+  if M.fmt[sid] != nil {
     M.fmt[tid] = copy_obj(M.fmt[sid])
   } else {
     delete(M.fmt, tid)
@@ -1507,9 +1504,8 @@ def apply_fmt(patch) {
   push_undo()
   sel_each(->(r, c, id) {
     f = Object.assign({}, M.fmt[id] || {})
-    for k in keys(patch) {
-      pv = patch[k]
-      if nil_q(pv) || pv == "" || pv == false {
+    for k, pv in patch {
+      if pv == nil || pv == "" || pv == false {
         delete(f, k)
       } else {
         f[k] = pv
@@ -1529,7 +1525,7 @@ def toggle_fmt(k) {
   holder = { all: true }
   sel_each(->(r, c, id) {
     f = M.fmt[id]
-    if nil_q(f) || !f[k] { holder.all = false }
+    if f == nil || !f[k] { holder.all = false }
   })
   patch = {}
   patch[k] = holder.all ? false : 1
@@ -1537,12 +1533,12 @@ def toggle_fmt(k) {
 }
 def align_fmt(a) {
   f = M.fmt[cell_id(M.active.r, M.active.c)]
-  apply_fmt({ al: (!nil_q(f) && f.al == a) ? nil : a })
+  apply_fmt({ al: (f != nil && f.al == a) ? nil : a })
 }
 def clear_format() { apply_fmt({ c: nil, bg: nil, b: false, i: false, al: nil, nf: nil }) }
 def sanitize_fmt(o) {
   f = {}
-  if !nil_q(o) && type(o) == "object" {
+  if o != nil && type(o) == "object" {
     if o.b { f.b = 1 }
     if o.i { f.i = 1 }
     if o.al == "left" || o.al == "center" || o.al == "right" { f.al = o.al }
@@ -1558,28 +1554,28 @@ def restructure(mapfn, nr, nc, shiftw) {
   push_undo()
   nd = {}
   nf = {}
-  for id in keys(M.data) {
+  for id in M.data {
     p = parse_ref(id)
-    m = nil_q(p) ? nil : mapfn({ r: p.r, c: p.c }, "single")
-    if nil_q(m) { continue }
+    m = p == nil ? nil : mapfn({ r: p.r, c: p.c }, "single")
+    if m == nil { continue }
     raw = M.data[id]
     if raw[0] == "=" { raw = "=" + rewrite_formula(substring(raw, 1), mapfn) }
     nd[cell_id(m.r, m.c)] = raw
   }
-  for id in keys(M.fmt) {
+  for id in M.fmt {
     p = parse_ref(id)
-    m = nil_q(p) ? nil : mapfn({ r: p.r, c: p.c }, "single")
-    if !nil_q(m) { nf[cell_id(m.r, m.c)] = M.fmt[id] }
+    m = p == nil ? nil : mapfn({ r: p.r, c: p.c }, "single")
+    if m != nil { nf[cell_id(m.r, m.c)] = M.fmt[id] }
   }
   M.data = nd
   M.fmt = nf
   M.rows = nr
   M.cols = nc
-  if !nil_q(shiftw) {
+  if shiftw != nil {
     w = {}
-    for k in keys(M.colW) {
+    for k in M.colW {
       m = shiftw(int(k))
-      if !nil_q(m) { w[m] = M.colW[k] }
+      if m != nil { w[m] = M.colW[k] }
     }
     M.colW = w
   }
@@ -1707,7 +1703,7 @@ def download(name, text, mime) {
 }
 async def ask_save(name, ext) {
   p = await __spkui.dialog({ kind: "save", title: "Guardar", name: name, filter: [ext] })
-  if nil_q(p) || p == "" { return nil }
+  if p == nil || p == "" { return nil }
   return p.toLowerCase().endsWith("." + ext) ? p : p + "." + ext
 }
 def model_json() {
@@ -1723,8 +1719,8 @@ async def save_sheet(as_new) {
     return nil
   }
   try {
-    path = (!as_new && !nil_q(M.file)) ? M.file : await ask_save("hoja.json", "json")
-    if nil_q(path) { return nil }
+    path = (!as_new && M.file != nil) ? M.file : await ask_save("hoja.json", "json")
+    if path == nil { return nil }
     await __spkui.writeFile(path, json)
     M.file = path
     set_file("💾 " + base_name(path))
@@ -1737,20 +1733,20 @@ async def save_sheet(as_new) {
 
 def ok_id(k) {
   p = parse_ref(k)
-  if nil_q(p) || k != cell_id(p.r, p.c) || p.c >= MAXC || p.r >= MAXR { return nil }
+  if p == nil || k != cell_id(p.r, p.c) || p.c >= MAXC || p.r >= MAXR { return nil }
   return p
 }
 def load_model(text) {             # valida y carga un .json (lanza error si no es una hoja válida)
   o = from_json(text)
-  if nil_q(o) || type(o) != "object" || nil_q(o.data) || type(o.data) != "object" { raise "archivo no válido" }
+  if o == nil || type(o) != "object" || o.data == nil || type(o.data) != "object" { raise "archivo no válido" }
   d = {}
   f = {}
   w = {}
   mc = COLS
   mr = ROWS
-  for k in keys(o.data) {
+  for k in o.data {
     ref = ok_id(k)
-    if nil_q(ref) { continue }
+    if ref == nil { continue }
     v = o.data[k]
     if type(v) != "string" && type(v) != "number" { continue }
     v = str(v)
@@ -1759,10 +1755,10 @@ def load_model(text) {             # valida y carga un .json (lanza error si no 
     mc = Math.max(mc, ref.c + 1)
     mr = Math.max(mr, ref.r + 1)
   }
-  if !nil_q(o.fmt) && type(o.fmt) == "object" {
-    for k in keys(o.fmt) {
+  if o.fmt != nil && type(o.fmt) == "object" {
+    for k in o.fmt {
       ref = ok_id(k)
-      if nil_q(ref) { continue }
+      if ref == nil { continue }
       sf = sanitize_fmt(o.fmt[k])
       if len(keys(sf)) > 0 {
         f[k] = sf
@@ -1775,8 +1771,8 @@ def load_model(text) {             # valida y carga un .json (lanza error si no 
   M.fmt = f
   M.cols = Math.min(MAXC, Math.max(mc, Math.floor(float(o.numCols)) || COLS))
   M.rows = Math.min(MAXR, Math.max(mr, Math.floor(float(o.numRows)) || ROWS))
-  if !nil_q(o.colW) && type(o.colW) == "object" {
-    for k in keys(o.colW) {
+  if o.colW != nil && type(o.colW) == "object" {
+    for k in o.colW {
       c = int(k)
       v = float(o.colW[k])
       if c >= 0 && c < M.cols && isFinite(v) { w[c] = Math.max(MIN_W, Math.min(MAX_W, Math.round(v))) }
@@ -1811,7 +1807,7 @@ async def open_sheet() {
   }
   try {
     p = await __spkui.dialog({ kind: "open", title: "Abrir hoja", filter: ["json"] })
-    if nil_q(p) || p == "" { return nil }
+    if p == nil || p == "" { return nil }
     load_model(await __spkui.readFile(p))
     M.file = p
     after_load(base_name(p))
@@ -1827,9 +1823,9 @@ def csv_cell(s) {
 async def export_csv() {
   max_r = 0
   max_c = 0
-  for k in keys(M.data) {
+  for k in M.data {
     p = parse_ref(k)
-    if !nil_q(p) {
+    if p != nil {
       max_r = Math.max(max_r, p.r)
       max_c = Math.max(max_c, p.c)
     }
@@ -1849,7 +1845,7 @@ async def export_csv() {
   }
   try {
     path = await ask_save("hoja.csv", "csv")
-    if nil_q(path) { return nil }
+    if path == nil { return nil }
     await __spkui.writeFile(path, csv)
     msg("Exportado: " + base_name(path), false)
   } except ex {
@@ -1930,7 +1926,7 @@ def show_menu(x, y) {
   h = ""
   for i in 0...len(MENU) {
     it = MENU[i]
-    if nil_q(it) {
+    if it == nil {
       h += '<div class="ms"></div>'
     } else {
       h += '<div class="mi" data-i="' + str(i) + '"><span>' + it[0] + '</span><span class="k">' + it[1] + "</span></div>"
@@ -2040,7 +2036,7 @@ def on_cell_key(e) {
     start_edit(M.inputs[cell_id(r, c)], nil)
     e.preventDefault()
   } elif k == "Escape" {
-    if !nil_q(M.clip) { M.clip.cut = nil }
+    if M.clip != nil { M.clip.cut = nil }
     select_rect(r, c, r, c)
     e.preventDefault()
   } elif k == "Delete" || k == "Backspace" {
@@ -2098,7 +2094,7 @@ def wire_events() {
   })
   el("grid-head").addEventListener("click", ->(e) {               # letra de columna: selecciona la columna
     t = e.target
-    if t.classList && t.classList.contains("col-hdr") && !nil_q(t.dataset.col) {
+    if t.classList && t.classList.contains("col-hdr") && t.dataset.col != nil {
       c = int(t.dataset.col)
       select_rect(0, c, M.rows - 1, c)
     }
@@ -2115,12 +2111,12 @@ def wire_events() {
     e.stopPropagation()
   })
   document.addEventListener("mousemove", ->(e) {
-    if nil_q(M.rz) { return nil }
+    if M.rz == nil { return nil }
     M.colW[M.rz.c] = Math.max(MIN_W, Math.min(MAX_W, M.rz.w0 + e.clientX - M.rz.x0))
     apply_widths()
   })
   document.addEventListener("mouseup", ->(e) {
-    if nil_q(M.rz) { return nil }
+    if M.rz == nil { return nil }
     if snapshot() != M.rz.snap {
       push_snap(M.rz.snap)
       set_dirty(true)
@@ -2137,7 +2133,7 @@ def wire_events() {
       M.bar_touched = true
     }
     set_data(id, bar.value)
-    if M.editing && M.edit_id == id && !nil_q(M.inputs[id]) { M.inputs[id].value = bar.value }
+    if M.editing && M.edit_id == id && M.inputs[id] != nil { M.inputs[id].value = bar.value }
     refresh()
   })
   bar.addEventListener("blur", ->(e) { M.bar_touched = false })
@@ -2166,10 +2162,10 @@ def wire_events() {
   el("ctx").addEventListener("mousedown", ->(e) { e.preventDefault() })
   el("ctx").addEventListener("click", ->(e) {
     t = e.target.closest ? e.target.closest(".mi") : nil
-    if nil_q(t) { return nil }
+    if t == nil { return nil }
     hide_menu()
     it = MENU[int(t.dataset.i)]
-    if !nil_q(it) { it[2]() }
+    if it != nil { it[2]() }
     if !M.editing { focus_active() }
   })
   document.addEventListener("contextmenu", ->(e) {
@@ -2179,17 +2175,17 @@ def wire_events() {
     cell = t && t.closest ? t.closest("td.cell") : nil
     hdr = t && t.closest ? t.closest(".col-hdr, .row-hdr") : nil
     if M.editing { end_edit(M.inputs[M.edit_id], true) }
-    if !nil_q(cell) {
+    if cell != nil {
       inp = cell.querySelector("input")
       s = sel_rect()
       if !(inp.rr >= s.r1 && inp.rr <= s.r2 && inp.cc >= s.c1 && inp.cc <= s.c2) { activate(inp.rr, inp.cc, false) }
       show_menu(e.clientX, e.clientY)
-    } elif !nil_q(hdr) && !nil_q(hdr.dataset.col) && hdr.dataset.col != "" {
+    } elif hdr != nil && hdr.dataset.col != nil && hdr.dataset.col != "" {
       cc = int(hdr.dataset.col)
       s2 = sel_rect()
       if !(s2.c1 <= cc && cc <= s2.c2 && s2.r1 == 0 && s2.r2 == M.rows - 1) { select_rect(0, cc, M.rows - 1, cc) }
       show_menu(e.clientX, e.clientY)
-    } elif !nil_q(hdr) && !nil_q(hdr.dataset.row) {
+    } elif hdr != nil && hdr.dataset.row != nil {
       rr = int(hdr.dataset.row)
       s3 = sel_rect()
       if !(s3.r1 <= rr && rr <= s3.r2 && s3.c1 == 0 && s3.c2 == M.cols - 1) { select_rect(rr, 0, rr, M.cols - 1) }
@@ -2249,7 +2245,7 @@ def wire_events() {
   }
   el("file-in").addEventListener("change", ->(e) {
     f = e.target.files && e.target.files[0]
-    if nil_q(f) { return nil }
+    if f == nil { return nil }
     rd = new FileReader()
     rd.onload = ->() {
       try {
@@ -2291,7 +2287,7 @@ window.Sheet = {
   rewrite: ->(src, dr, dc) { rewrite_formula(src, shift_map(dr, dc)) },
   copy: copy_sel,
   paste: do_paste,
-  clip: ->() { nil_q(M.clip) ? nil : M.clip.tsv },
+  clip: ->() { M.clip == nil ? nil : M.clip.tsv },
   fill: fill_sel,
   undo: undo,
   redo: redo,

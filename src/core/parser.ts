@@ -113,6 +113,7 @@ export const BP = {
   ASSIGNMENT: 1,   // =  +=  -=  *=  /=
   PIPE:       2,   // |>
   TERNARY:    3,   // ? :
+  NULLISH:    3.5, // ??
   OR:         4,   // or  ||
   AND:        5,   // and  &&
   NOT:        6,   // not  !   (unary, handled in prefix)
@@ -1633,6 +1634,7 @@ export function parseFor(ctx: ParseContext): Node {
   const hasParen = cur.match('LPAREN');
 
   let varName: string;
+  let pairs = false;
   if (cur.check('BRACKET_L')) {
     // for [a, b] in ... — destructuring de array (se emite tal cual, JS lo entiende nativamente)
     cur.advance();
@@ -1647,6 +1649,8 @@ export function parseFor(ctx: ParseContext): Node {
     // Optional type hint before var name: for int x in ...
     if (cur.check('IDENTIFIER') && cur.peek(1)?.type === 'IDENTIFIER') cur.advance();
     varName = cur.expect('IDENTIFIER', "Expected variable name in 'for'").value;
+    // for k, v in hash  →  pares clave/valor (en una lista: índice, valor)
+    if (cur.match('COMMA')) { pairs = true; varName = `[${varName}, ${cur.expect('IDENTIFIER', "Expected second variable name in 'for'").value}]`; }
   }
   cur.expectKW('in');
   ctx.inCondition = !hasParen;
@@ -1660,10 +1664,10 @@ export function parseFor(ctx: ParseContext): Node {
   if (cur.check('BRACE_L')) {
     cur.advance();
     const body = ctx.parseBraceBody();
-    return { type: 'ForLoop', var: varName, iterable, body, step, line } as Node;
+    return { type: 'ForLoop', var: varName, iterable, body, step, line, ...(pairs ? { pairs } : {}) } as Node;
   }
   const stmt = ctx.parseStatement();
-  return { type: 'ForLoop', var: varName, iterable, body: stmt ? [stmt] : [], step, line } as Node;
+  return { type: 'ForLoop', var: varName, iterable, body: stmt ? [stmt] : [], step, line, ...(pairs ? { pairs } : {}) } as Node;
 }
 
 // ── try / except / finally ────────────────────────────────────────────────────
@@ -2303,6 +2307,7 @@ function buildRegistry(): PrattRegistry {
   r.registerInfix('KEYWORD',  new BinaryOpParselet(BP.OR,  'or'),  'or');
   r.registerInfix('OPERATOR', new BinaryOpParselet(BP.AND, 'and'), '&&');
   r.registerInfix('OPERATOR', new BinaryOpParselet(BP.OR,  'or'),  '||');
+  r.registerInfix('OPERATOR', new BinaryOpParselet(BP.NULLISH, '??'), '??');
 
   const bitInfix = (bp: number, fn: string): InfixParselet => ({
     bp,
