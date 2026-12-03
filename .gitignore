@@ -21,3 +21,7 @@ _to_delete/
 *.pdb
 *.log
 .DS_Store
+**/build/intermediates/
+**/build/outputs/
+**/build/tmp/
+*Zone.Identifier
